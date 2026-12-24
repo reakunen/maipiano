@@ -31,6 +31,8 @@ Accept a local recording or video the user has permission to process. Convert it
 
 ## P1 · Discovery and pricing
 
+- Use Next.js App Router paths for Home (`/`), Sheet Music (`/browse`), Favorites (`/favorites`) and My Library (`/library`). Keep old fragment bookmarks working. Show the visitor’s local year in the copyright line automatically.
+
 - Popular sheet music is a responsive carousel. Support keyboard, touch and pointer controls. Offer real licensed or public-domain sheet music including Für Elise and Clair de Lune, working previews, source credits and downloadable PDFs. Keep paid editions distinguishable from free downloads.
 - Maintain a $100 maximum monthly OpenAI review budget with headroom, separate from subscription fees and AWS costs. Confirm provider credits and actual costs before launch. No secrets in the repository.
 - Pricing experiment pending approval — free local preview, then $4.99 per approved transcription up to five minutes, all levels, corrections and repeat downloads included. Compare with bundles after measuring conversion and cost. Avoid a token wallet at launch. Personal exports remain free. Require server-side entitlements before charging.

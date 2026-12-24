@@ -101,7 +101,7 @@ async function run() {
     await expect(dots.first()).toHaveAttribute('aria-current', 'false')
     await expect(page.locator('dialog')).toHaveCount(0)
     await link.tap()
-    await expect(page).toHaveURL(/#browse$/)
+    await expect(page).toHaveURL(/\/browse$/)
     await expect(page.locator('main article')).toHaveCount(count)
     assert.deepEqual(errors, [])
     console.log('Carousel passed desktop, keyboard, drag, resize, touch and browse checks')

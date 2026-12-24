@@ -1,0 +1,162 @@
+'use client'
+
+import Link from 'next/link'
+import {
+  ArrowRight,
+  AudioLines,
+  ChevronDown,
+  ChevronRight,
+  Heart,
+  Music2,
+  Upload as UploadIcon,
+} from 'lucide-react'
+import { catalog } from '@/lib/catalog'
+import { title } from '@/lib/library'
+import { levels, useShop } from './shop-context'
+
+type CollectionProps =
+  { view: 'browse' | 'favorites' | 'library' } | { view: 'search'; matches: (text: string) => boolean }
+
+export function CollectionView(props: CollectionProps) {
+  const {
+    open,
+    card,
+    store,
+    uploads,
+    favorites,
+    showRecording,
+    syncing,
+    failed,
+    play,
+    level,
+    setLevel,
+    sort,
+    setSort,
+    clear,
+  } = useShop()
+  const library = props.view === 'library'
+  const liked = props.view === 'favorites'
+  const searching = props.view === 'search'
+  const pieces = catalog.filter((p) => {
+    if (searching && !props.matches(p.title + ' ' + p.composer)) return false
+    if (library && !store.owned.includes(p.id)) return false
+    if (liked && !favorites.includes(p.id)) return false
+    return level === levels[0] || p.level === level
+  })
+  if (sort === 'Price: low to high') pieces.sort((a, b) => a.price - b.price)
+  if (sort === 'Price: high to low') pieces.sort((a, b) => b.price - a.price)
+  if (sort === 'Title A–Z') pieces.sort((a, b) => a.title.localeCompare(b.title))
+  const results = searching ? uploads.filter((i) => props.matches(title(i))) : uploads
+
+  return (
+    <section className="collection">
+      <div className="section-top">
+        <h1>{searching ? 'Search results' : library ? 'My Library' : liked ? 'Favorites' : 'Sheet Music'}</h1>
+        {library && (
+          <button className="btn primary" onClick={() => open('upload')}>
+            <UploadIcon size={18} />
+            Upload audio
+          </button>
+        )}
+      </div>
+      {library && (
+        <p className="identity">
+          {store.user ? (
+            <>
+              Signed in as {store.user.email} <button onClick={() => open('account')}>Manage account</button>
+            </>
+          ) : (
+            <>
+              Guest library · Saved in this browser.{' '}
+              <button onClick={() => open('account')}>Sign in to sync</button>
+            </>
+          )}
+        </p>
+      )}
+      {(library || (searching && results.length > 0)) && (
+        <>
+          <h2>Transcriptions</h2>
+          {results.length ? (
+            <div className="personal">
+              {results.map((i) => (
+                <div key={i.id}>
+                  <AudioLines size={24} />
+                  <button className="record" onClick={() => showRecording(i)}>
+                    {title(i)}
+                    <small>
+                      {new Date(i.created).toLocaleDateString()} · {'remote' in i ? i.bpm : i.score.bpm} BPM{' '}
+                      {failed[i.id]
+                        ? ' · Sync incomplete'
+                        : syncing.includes(i.id)
+                          ? ' · Saving…'
+                          : i.review === 'queued'
+                            ? ' · Review queued'
+                            : i.review === 'processing'
+                              ? ' · Reviewing'
+                              : i.review === 'applied'
+                                ? ' · Reviewed'
+                                : i.review === 'unavailable'
+                                  ? ' · Review unavailable'
+                                  : i.audioExt
+                                    ? ' · Original audio'
+                                    : ''}
+                    </small>
+                  </button>
+                  {play(i)}
+                  <button className="icon" aria-label={'View ' + title(i)} onClick={() => showRecording(i)}>
+                    <ChevronRight size={20} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="empty">
+              <AudioLines />
+              <p>Upload a recording to create your first score.</p>
+              <button className="inline-link" onClick={() => open('upload')}>
+                Transcribe audio <ArrowRight size={16} />
+              </button>
+            </div>
+          )}
+          <h2>{library ? 'Purchased sheet music' : 'Sheet music'}</h2>
+        </>
+      )}
+      {!library && (
+        <div className="filters">
+          <div>
+            {levels.map((name) => (
+              <button key={name} aria-pressed={name === level} onClick={() => setLevel(name)}>
+                {name}
+              </button>
+            ))}
+          </div>
+          <label>
+            <select value={sort} aria-label="Sort music" onChange={(e) => setSort(e.target.value)}>
+              {['Popular', 'Price: low to high', 'Price: high to low', 'Title A–Z'].map((option) => (
+                <option key={option}>{option}</option>
+              ))}
+            </select>
+            <ChevronDown size={16} />
+          </label>
+        </div>
+      )}
+      {pieces.length ? (
+        <div className="grid">{pieces.map(card)}</div>
+      ) : (
+        <div className="empty">
+          {liked ? <Heart /> : <Music2 />}
+          <p>
+            {library
+              ? 'Your purchases will appear here.'
+              : liked && !favorites.length
+                ? 'Tap the heart on a piece to save it here.'
+                : 'No matching pieces. Try a different title, composer, or level.'}
+          </p>
+          <Link href="/browse" onClick={clear} className="inline-link">
+            Browse all sheet music <ArrowRight size={16} />
+          </Link>
+        </div>
+      )}
+    </section>
+  )
+}

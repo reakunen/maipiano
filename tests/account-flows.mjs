@@ -187,7 +187,7 @@ try {
   const popup = await pending
   await popup.getByText(user.email, { exact: false }).first().click({ timeout: 5000 })
   assert.equal((await loginResponse).status(), 200)
-  await page.waitForURL((url) => url.hash === '#library', { timeout: 20000 })
+  await page.waitForURL((url) => url.pathname === '/library' && !url.hash, { timeout: 20000 })
   await expect(page.locator('.identity')).toContainText(user.email)
   assert.equal((await getStore()).user.id, user.id)
   assert.equal(
@@ -208,7 +208,7 @@ try {
     403,
   )
   console.log('Firebase Google popup, token checks, session and account boundaries passed')
-  await page.locator('nav [href="#home"]').click()
+  await page.locator('nav [href="/"]').click()
   await button('Save to favorites: Clair de Lune').click()
   await expect.poll(async () => (await library.list(0)).favorites.length).toBe(1)
   const source = JSON.parse(await readFile('private/scores/prelude-in-c-major.json', 'utf8'))
@@ -242,7 +242,7 @@ try {
     await expect(page.locator('.info')).toContainText('Review queued')
     await page.reload({ waitUntil: 'networkidle' })
     await queue.deliver(user.id)
-    await page.goto(origin + '/#library')
+    await page.goto(origin + '/library')
     await page.reload({ waitUntil: 'networkidle' })
     await page.locator('.record').click()
   }
@@ -257,7 +257,7 @@ try {
   const [pdf] = await Promise.all([page.waitForEvent('download'), button('PDF').click()])
   assert.equal((await readFile(await pdf.path())).subarray(0, 4).toString(), '%PDF')
   assert.deepEqual(bytes, audio())
-  await page.goto(origin + '/#library')
+  await page.goto(origin + '/library')
   await page.reload({ waitUntil: 'networkidle' })
   await expect(page.locator('.record')).toContainText('My test')
   await page.locator('.record').click()

@@ -8,10 +8,10 @@ export async function GET(request: Request) {
     return failure('Invalid checkout.', 400)
   try {
     const session = await account()
-    if (!session) return redirect(origin + '/?login=1#library')
+    if (!session) return redirect(origin + '/library?login=1')
     const piece = await payments(origin).confirm(id, session.user.id)
     return redirect(origin + '/?purchased=' + encodeURIComponent(piece))
   } catch {
-    return redirect(origin + '/?payment_pending=1#library')
+    return redirect(origin + '/library?payment_pending=1')
   }
 }

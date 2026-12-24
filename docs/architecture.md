@@ -6,7 +6,7 @@ MaiPiano is a Next.js app for buying piano sheet music and turning a recording i
 
 | Area | Current behavior | Main code |
 | --- | --- | --- |
-| Website | Next.js App Router, TypeScript and a Node server. The same account dialog serves the header, library and purchase flow. | [Page](../app/page.tsx), [accounts](../app/account-dialog.tsx) |
+| Website | Next.js App Router pages at `/`, `/browse`, `/favorites` and `/library` share account, playback and library state across client navigation. Old hash bookmarks are upgraded in the browser. The copyright year follows local time. | [Routes](../app/%28shop%29), [shared storefront](../app/storefront.tsx), [accounts](../app/account-dialog.tsx) |
 | Login | Firebase Authentication with Google or verified email and password. Guests can continue without an account. | [Browser SDK](../lib/firebase-browser.ts), [verification](../lib/firebase-server.ts), [session](../lib/account.ts) |
 | Library | Guests use IndexedDB and local storage. Signed-in users sync scores, favorites and optionally original recordings to private S3 storage. They can copy guest items explicitly. | [Library API](../app/api/library/route.ts), [collection](../lib/collection.ts) |
 | Shop | The popular carousel uses native touch scrolling, keyboard navigation, mouse drag and buttons. Stripe-hosted Checkout for individual paid catalog scores. The server sets USD prices and verifies access. Personal transcriptions and the Bach sample are free. The landing page offers US Letter PDFs of Clair de Lune and Für Elise separately from their paid bundles. | [Catalog](../lib/catalog.ts), [payments](../lib/payments.ts), [orders](../lib/orders.ts) |

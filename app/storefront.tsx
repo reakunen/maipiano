@@ -1,28 +1,12 @@
 'use client'
 
-import { useEffect, useState, useRef, useCallback } from 'react'
-import {
-  Search,
-  LibraryBig,
-  Heart,
-  ArrowRight,
-  Sparkles,
-  Upload as UploadIcon,
-  CirclePlay,
-  Download,
-  AudioLines,
-  X,
-  Menu,
-  ChevronDown,
-  Check,
-  Command,
-  Music2,
-  ChevronRight,
-} from 'lucide-react'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { useEffect, useState, useRef, useCallback, type ReactNode } from 'react'
+import { Search, LibraryBig, Heart, Sparkles, Download, X, Menu, Check, Command } from 'lucide-react'
 import { catalog, type Piece } from '@/lib/catalog'
 import {
   type Store,
-  type Item,
   type Upload,
   type Recording,
   pendingReview,
@@ -41,25 +25,40 @@ import { queueRecording } from '@/lib/notation'
 import { Modal, Guide, UploadForm, Details } from './dialogs'
 import { AccountDialog } from './account-dialog'
 import { usePlayer } from './player'
-import { PopularCarousel } from './popular-carousel'
+import { ShopContext, levels, type Dialog } from './shop-context'
+import { CollectionView } from './collection-view'
+import { Copyright } from './copyright'
 
-const views = ['home', 'browse', 'library', 'favorites'] as const
-type View = (typeof views)[number]
-const levels = ['All levels', 'Beginner', 'Intermediate', 'Advanced']
 const clean = (s: string) =>
   s
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .trim()
-const getView = () => views.find((v) => location.hash === '#' + v) || 'home'
+// Fragments don't reach the server. Translate old bookmarks once in the browser.
+const oldBookmarks = new Map([
+  ['#home', '/'],
+  ['#browse', '/browse'],
+  ['#library', '/library'],
+  ['#favorites', '/favorites'],
+])
+function upgradeBookmark() {
+  const path = oldBookmarks.get(location.hash)
+  if (!path) return false
+  if (path === location.pathname) {
+    history.replaceState(null, '', path + location.search)
+    return false
+  }
+  location.replace(path + location.search)
+  return true
+}
 
 function Logo() {
   return (
-    <a href="#home" className="logo" aria-label="MaiPiano.com home">
+    <Link href="/" className="logo" aria-label="MaiPiano.com home">
       <img src="/icon.svg" width="36" height="36" alt="" />
       MaiPiano
-    </a>
+    </Link>
   )
 }
 function Difficulty({ piece }: { piece: Piece }) {
@@ -75,9 +74,9 @@ function Difficulty({ piece }: { piece: Piece }) {
   )
 }
 
-export default function Home() {
-  const [view, setView] = useState<View>('home')
-  const [modal, setModal] = useState<'guide' | 'upload' | 'converter' | 'account' | Item>()
+export function Storefront({ children }: { children: ReactNode }) {
+  const pathname = usePathname()
+  const [modal, setModal] = useState<Dialog>()
   const [favorites, setFavorites] = useState<string[]>([])
   const [uploads, setUploads] = useState<Recording[]>([])
   const [store, setStore] = useState<Store>({
@@ -108,12 +107,11 @@ export default function Home() {
     setSort('Popular')
   }
   useEffect(() => {
-    function navigate() {
-      clear()
-      setView(getView())
-      setModal(undefined)
-      window.scrollTo(0, 0)
-    }
+    clear()
+    setModal(undefined)
+  }, [pathname])
+
+  useEffect(() => {
     function shortcut(e: KeyboardEvent) {
       if (document.querySelector('dialog[open]')) return
       if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) {
@@ -123,11 +121,10 @@ export default function Home() {
       }
       if (e.key === 'Escape') clear()
     }
-    navigate()
-    window.addEventListener('hashchange', navigate)
+    window.addEventListener('hashchange', upgradeBookmark)
     window.addEventListener('keydown', shortcut)
     return () => {
-      window.removeEventListener('hashchange', navigate)
+      window.removeEventListener('hashchange', upgradeBookmark)
       window.removeEventListener('keydown', shortcut)
     }
   }, [])
@@ -148,6 +145,7 @@ export default function Home() {
     return []
   }
   useEffect(() => {
+    if (upgradeBookmark()) return
     let live = true
     let request = 0,
       initialized = false
@@ -475,21 +473,10 @@ export default function Home() {
       </article>
     )
   }
-  const matches = (s: string) => clean(s).includes(clean(query))
   const searching = !!clean(query)
-  const home = view === 'home' && !searching
-  const library = view === 'library' && !searching
-  const liked = view === 'favorites' && !searching
-  const pieces = catalog.filter((p) => {
-    if (searching && !matches(p.title + ' ' + p.composer)) return false
-    if (library && !store.owned.includes(p.id)) return false
-    if (liked && !favorites.includes(p.id)) return false
-    return level === levels[0] || p.level === level
-  })
-  if (sort === 'Price: low to high') pieces.sort((a, b) => a.price - b.price)
-  if (sort === 'Price: high to low') pieces.sort((a, b) => b.price - a.price)
-  if (sort === 'Title A–Z') pieces.sort((a, b) => a.title.localeCompare(b.title))
-  const results = uploads.filter((i) => matches(title(i)))
+  const home = pathname === '/' && !searching
+  const library = pathname === '/library' && !searching
+  const liked = pathname === '/favorites' && !searching
   const toast = msg ? (
     <div className="toast" role="status">
       {msg}
@@ -506,22 +493,22 @@ export default function Home() {
         >
           <Logo />
           <nav className={mobile === 'menu' ? 'expanded' : ''}>
-            <a className={home ? 'active' : ''} href="#home">
+            <Link className={home ? 'active' : ''} href="/">
               Home
-            </a>
-            <a className={view === 'browse' || searching ? 'active' : ''} href="#browse">
+            </Link>
+            <Link className={pathname === '/browse' || searching ? 'active' : ''} href="/browse">
               Sheet Music
-            </a>
+            </Link>
             <button onClick={() => open('upload')}>
               <Sparkles size={17} />
               Transcribe
             </button>
-            <a className="compact" href="#favorites">
+            <Link className="compact" href="/favorites">
               Favorites
-            </a>
-            <a className="compact" href="#library">
+            </Link>
+            <Link className="compact" href="/library">
               My Library
-            </a>
+            </Link>
           </nav>
           <div className="tools">
             <label className={'search ' + (mobile === 'search' ? 'expanded' : '')}>
@@ -565,13 +552,13 @@ export default function Home() {
             >
               {mobile === 'search' ? <X /> : <Search size={22} />}
             </button>
-            <a className={'icon ' + (liked ? 'selected' : '')} href="#favorites" aria-label="Favorites">
+            <Link className={'icon ' + (liked ? 'selected' : '')} href="/favorites" aria-label="Favorites">
               <Heart size={22} fill={liked ? 'currentColor' : 'none'} />
-            </a>
-            <a href="#library" className={'library ' + (library ? 'selected' : '')}>
+            </Link>
+            <Link href="/library" className={'library ' + (library ? 'selected' : '')}>
               <LibraryBig size={21} />
               My Library
-            </a>
+            </Link>
             <button
               className={store.user ? 'account-link avatar' : 'account-link'}
               disabled={!ready}
@@ -591,171 +578,41 @@ export default function Home() {
         </div>
       </header>
       <main className="wrap" onClick={() => setMobile(undefined)}>
-        {home ? (
-          <>
-            <section className="hero">
-              <div className="copy">
-                <div className="eyebrow">
-                  <Sparkles size={17} fill="currentColor" />
-                  AI-powered transcription
-                </div>
-                <h1>
-                  Turn audio into
-                  <br />
-                  <em>piano sheet music</em>
-                </h1>
-                <p>
-                  Upload a recording and turn it into a printable PDF.
-                  <br className="wide" /> Preview the score or edit it with MusicXML.
-                </p>
-                <div className="actions">
-                  <button className="btn primary" onClick={() => open('upload')}>
-                    <UploadIcon size={19} />
-                    Upload audio
-                  </button>
-                  <button className="btn secondary" onClick={() => open('guide')}>
-                    <CirclePlay size={20} />
-                    How it works
-                  </button>
-                </div>
-              </div>
-            </section>
-            <PopularCarousel>{catalog.map(card)}</PopularCarousel>
-          </>
-        ) : (
-          <>
-            <section className="collection">
-              <div className="section-top">
-                <h1>
-                  {searching
-                    ? 'Search results'
-                    : library
-                      ? 'My Library'
-                      : liked
-                        ? 'Favorites'
-                        : 'Sheet Music'}
-                </h1>
-                {library && (
-                  <button className="btn primary" onClick={() => open('upload')}>
-                    <UploadIcon size={18} />
-                    Upload audio
-                  </button>
-                )}
-              </div>
-              {library && (
-                <p className="identity">
-                  {store.user ? (
-                    <>
-                      Signed in as {store.user.email}{' '}
-                      <button onClick={() => open('account')}>Manage account</button>
-                    </>
-                  ) : (
-                    <>
-                      Guest library · Saved in this browser.{' '}
-                      <button onClick={() => open('account')}>Sign in to sync</button>
-                    </>
-                  )}
-                </p>
-              )}
-              {(library || (searching && results.length > 0)) && (
-                <>
-                  <h2>Transcriptions</h2>
-                  {results.length ? (
-                    <div className="personal">
-                      {results.map((i) => (
-                        <div key={i.id}>
-                          <AudioLines size={24} />
-                          <button className="record" onClick={() => showRecording(i)}>
-                            {title(i)}
-                            <small>
-                              {new Date(i.created).toLocaleDateString()} ·{' '}
-                              {'remote' in i ? i.bpm : i.score.bpm} BPM{' '}
-                              {failed[i.id]
-                                ? ' · Sync incomplete'
-                                : syncing.includes(i.id)
-                                  ? ' · Saving…'
-                                  : i.review === 'queued'
-                                    ? ' · Review queued'
-                                    : i.review === 'processing'
-                                      ? ' · Reviewing'
-                                      : i.review === 'applied'
-                                        ? ' · Reviewed'
-                                        : i.review === 'unavailable'
-                                          ? ' · Review unavailable'
-                                          : i.audioExt
-                                            ? ' · Original audio'
-                                            : ''}
-                            </small>
-                          </button>
-                          {player.button(i)}
-                          <button
-                            className="icon"
-                            aria-label={'View ' + title(i)}
-                            onClick={() => showRecording(i)}
-                          >
-                            <ChevronRight size={20} />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="empty">
-                      <AudioLines />
-                      <p>Upload a recording to create your first score.</p>
-                      <button className="inline-link" onClick={() => open('upload')}>
-                        Transcribe audio <ArrowRight size={16} />
-                      </button>
-                    </div>
-                  )}
-                  <h2>{library ? 'Purchased sheet music' : 'Sheet music'}</h2>
-                </>
-              )}
-              {!library && (
-                <div className="filters">
-                  <div>
-                    {levels.map((name) => (
-                      <button key={name} aria-pressed={name === level} onClick={() => setLevel(name)}>
-                        {name}
-                      </button>
-                    ))}
-                  </div>
-                  <label>
-                    <select value={sort} aria-label="Sort music" onChange={(e) => setSort(e.target.value)}>
-                      {['Popular', 'Price: low to high', 'Price: high to low', 'Title A–Z'].map((option) => (
-                        <option key={option}>{option}</option>
-                      ))}
-                    </select>
-                    <ChevronDown size={16} />
-                  </label>
-                </div>
-              )}
-              {pieces.length ? (
-                <div className="grid">{pieces.map(card)}</div>
-              ) : (
-                <div className="empty">
-                  {liked ? <Heart /> : <Music2 />}
-                  <p>
-                    {library
-                      ? 'Your purchases will appear here.'
-                      : liked && !favorites.length
-                        ? 'Tap the heart on a piece to save it here.'
-                        : 'No matching pieces. Try a different title, composer, or level.'}
-                  </p>
-                  <a href="#browse" onClick={clear} className="inline-link">
-                    Browse all sheet music <ArrowRight size={16} />
-                  </a>
-                </div>
-              )}
-            </section>
-          </>
-        )}
+        <ShopContext.Provider
+          value={{
+            open,
+            card,
+            store,
+            uploads,
+            favorites,
+            showRecording,
+            syncing,
+            failed,
+            play: player.button,
+            level,
+            setLevel,
+            sort,
+            setSort,
+            clear,
+          }}
+        >
+          {searching ? (
+            <CollectionView view="search" matches={(text) => clean(text).includes(clean(query))} />
+          ) : (
+            children
+          )}
+        </ShopContext.Provider>
       </main>
       <footer>
         <div className="wrap">
-          <span>© 2026 MaiPiano.com</span>
-          <a href="#browse">Sheet Music</a>
+          <Copyright />
+          <Link href="/browse" onClick={clear}>
+            Sheet Music
+          </Link>
           <button onClick={() => open('guide')}>How it works</button>
-          <a href="#library">My Library</a>
+          <Link href="/library" onClick={clear}>
+            My Library
+          </Link>
           <button onClick={() => open('converter')}>MP3 converter</button>
           <a href="/credits.txt" target="_blank" rel="noreferrer">
             Credits

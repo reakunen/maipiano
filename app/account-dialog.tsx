@@ -187,7 +187,7 @@ export function AccountDialog({
     }
   }
   function enter() {
-    location.replace(piece ? '/?resume=' + encodeURIComponent(piece.id) : '/?signed_in=1#library')
+    location.replace(piece ? '/?resume=' + encodeURIComponent(piece.id) : '/library?signed_in=1')
   }
   async function send() {
     await sdk!.sendVerification(piece?.id)
@@ -209,7 +209,7 @@ export function AccountDialog({
   async function logout(all = false, changed = false) {
     const response = await fetch('/auth/logout' + (all ? '?all=1' : ''), { method: 'POST' })
     if (!response.ok) throw new Error()
-    location.replace(changed ? '/?login=1&changed=1' : '/?signed_out=1#library')
+    location.replace(changed ? '/?login=1&changed=1' : '/library?signed_out=1')
   }
   async function copy() {
     const count = await importLocal()

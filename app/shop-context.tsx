@@ -1,0 +1,32 @@
+'use client'
+
+import { createContext, useContext, type ReactNode } from 'react'
+import type { Piece } from '@/lib/catalog'
+import type { Item, Recording, Store } from '@/lib/library'
+
+export const levels = ['All levels', 'Beginner', 'Intermediate', 'Advanced']
+export type Dialog = 'guide' | 'upload' | 'converter' | 'account' | Item
+
+type Shop = {
+  open: (dialog: Dialog) => void
+  card: (piece: Piece) => ReactNode
+  store: Store
+  uploads: Recording[]
+  favorites: string[]
+  showRecording: (item: Recording) => void
+  syncing: string[]
+  failed: Record<string, unknown>
+  play: (item: Recording) => ReactNode
+  level: string
+  setLevel: (level: string) => void
+  sort: string
+  setSort: (sort: string) => void
+  clear: () => void
+}
+
+export const ShopContext = createContext<Shop | null>(null)
+export function useShop() {
+  const shop = useContext(ShopContext)
+  if (!shop) throw new Error('Missing storefront layout')
+  return shop
+}
