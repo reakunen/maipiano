@@ -1,0 +1,24 @@
+# MyPiano catalog and demo checkout
+
+## Music sources
+
+The [Mutopia Project](https://www.mutopiaproject.org/legal.html) lists each encoding below as public domain. The store uses the unchanged A4 engraving from each page. Its editable downloads and audio use the corresponding LilyPond MIDI event data. No commercial recordings are bundled.
+
+| Score | Historical source or date | Mutopia record |
+| --- | --- | --- |
+| Claude Debussy, Clair de Lune, Suite bergamasque | Fromont, 1905 | [1778](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1778) |
+| Ludwig van Beethoven, Für Elise, WoO 59 | Breitkopf & Härtel, 1888 | [931](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=931) |
+| Erik Satie, Gymnopédie No. 1 | [First published 1888](https://imslp.org/wiki/Trois_Gymnop%C3%A9dies_%28Satie%2C_Erik_Alfred_Leslie%29), Mutopia lists a Dover reprint | [37](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=37) |
+| Frédéric Chopin, Prelude in E Minor, Op. 28 No. 4 | Peters, 1879 | [468](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=468) |
+| Scott Joplin, The Entertainer | Original edition, 1902 | [263](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=263) |
+| Johann Sebastian Bach, Prelude in C Major, BWV 846 | [The Well-Tempered Clavier I, first published 1801](https://imslp.org/wiki/Well-Tempered_Clavier%2C_Book_1_Nos.1-12%2C_BWV_846-857_%28Bach%2C_Johann_Sebastian%29), Mutopia's exact source unspecified | [5](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=5) |
+| Frédéric Chopin, Waltz in B Minor, Op. 69 No. 2 | Peters, edited by Herrmann Scholtz, 1900 | [511](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=511) |
+| Scott Joplin, Maple Leaf Rag | Original edition, 1899 | [23](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=23) |
+
+Prices and difficulty labels in `lib/catalog.ts` are sample merchandising choices. These works and typesettings remain freely available from the linked sources. The PDF preserves the source's dynamics, page layout, repeats, and pedal marks. MIDI-based playback and MusicXML can differ. Timing is rounded to the nearest 32nd note, pickup bars are padded with rests, and the initial key signature and tempo are retained throughout. Review MusicXML exports for accuracy before selling.
+
+The checked-in data is ready to serve. To rebuild it, install Python and [mido](https://mido.readthedocs.io/) in a virtual environment and run `python3 private/scores/import.py`. Check the links and rights before adding or replacing any score. Store files outside `public/`. On custom hosts, include `private/scores/*.pdf` and `private/scores/*.json` with the Node server.
+
+## Checkout setup
+
+See the [backend setup guide](../../docs/backend.md) for Firebase Authentication, private S3 storage, and Stripe Checkout. Paid access uses the signed-in account and the S3 order ledger. Local demo purchases remain browser-only.

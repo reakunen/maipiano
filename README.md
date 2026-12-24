@@ -1,0 +1,44 @@
+# MyPiano.com
+
+A Next.js piano sheet music shop and local audio transcription app. The name is a project name. No domain or hosting account is configured.
+
+[Project architecture](docs/architecture.md) · [Connect S3, Firebase and Stripe](docs/backend.md) · [Desktop preview](docs/desktop.png) · [Phone preview](docs/mobile.png) · [Artwork and generation prompts](docs/artwork.md)
+
+## Run locally
+
+Use Node.js 24 and npm. Install with `npm ci`, then run `npm run dev` and open http://localhost:3000. The install step copies the Verovio WASM module to `public/`. Use the npm scripts so Webpack handles the worker and dynamic imports.
+
+- Open a piece to see the first page of its preview, play up to 30 seconds and download files. Bach’s Prelude in C Major is free. The remaining works have sample prices. Development defaults to clearly marked, no-charge demo checkout.
+- To try transcription without supplying a recording, search for Bach, download the free MP3 and upload it. Solo piano works best. MP3, WAV and M4A are accepted up to 30 MB and five minutes, subject to browser codec support. Only use audio you have permission to transcribe.
+- The settings button on an uploaded score changes its title, meter, and the half-time or double-time interpretation of the beat. Download the printable PDF, editable MusicXML or synthesized piano MP3. MP3 playback follows the score and does not contain the original recording.
+- Sign in with Google or verified email and password to sync scores and favorites through a private S3 bucket. Archiving original recordings is optional. Guests keep their library in the current browser and can copy it into an account later. Stripe purchases follow the signed-in account. Demo purchases are browser-only.
+
+## How it works
+
+`lib/transcribe.worker.ts` runs [Basic Pitch](https://github.com/spotify/basic-pitch-ts) with TensorFlow.js locally. A second pass checks proposed repeat strikes and harmonics against the audio, estimates tempo and key, and rounds note timing to sixteenth notes. The initial meter is 4/4. The worker is terminated after each job. The app uses no paid transcription API. Original recordings go to Amazon S3 only when requested.
+
+`lib/musicxml.ts` builds two-staff MusicXML. `lib/exports.ts` uses Verovio, svg2pdf.js, and jsPDF for score previews and PDF generation. `lib/piano.ts` renders existing note data using a synthesized piano timbre and LAME MP3 encoding. The store uses the original public-domain PDF engraving. Digitally reconstructed playback and MusicXML can differ from that engraving. Automatic transcription can misread notes, meter, sustain, and hand placement, especially with vocals, complex mixes and expressive timing. Edit MusicXML in a notation editor for publication.
+
+YouTube and Spotify links are optional bookmarks. [Spotify's developer policy](https://developer.spotify.com/policy) limits ingesting its content into ML models. [YouTube's developer policy guide](https://developers.google.com/youtube/terms/developer-policies-guide) restricts audio isolation. The app makes no requests to those platforms to obtain tracks.
+
+## Budget and launch plan
+
+Pricing references checked December 2026. Recheck vendor terms at launch. These figures exclude hosting, domain registration, taxes and support.
+
+| Need | Recommendation | Budget basis |
+| --- | --- | --- |
+| Initial transcription | Keep Basic Pitch and export generation on the listener’s device. | No per-track API bill. Original recording storage is optional. Hosting still serves code, weights, artwork and catalog downloads. |
+| Accounts and orders | Firebase Authentication with Google and email/password and private per-account JSON objects in [Amazon S3](https://aws.amazon.com/s3/pricing/). | No separate database required at low volume. Budget for storage, requests and outbound traffic in the selected region. |
+| Optional audio archive | Upload directly to S3 with a short-lived signed URL. | Keep audio opt-in. PDFs, MusicXML and generated MP3s are created on demand. |
+| Payments | [Stripe Checkout](https://stripe.com/payments/pricing?locale=en-US) with server-side price checks. | Standard US domestic cards cost 2.9% plus $0.30 per successful transaction. At $3.99 that is about $0.42. Consider bundles to reduce the impact of the fixed fee. |
+
+For scale, 1,000 three-minute MP3 files at 128 kbps take roughly 2.88 GB before backups or repeated downloads. Saving notes alone avoids that storage.
+
+## Testing and deployment
+
+- `npm test` runs the score, encoder, S3 concurrency, access control and checkout tests. After building, `npm run test:accounts` uses the Firebase Auth emulator to check Google, email verification, password recovery and session handling, library sync, private storage and Stripe events using local provider fixtures. `npm run typecheck` checks TypeScript. With the named AWS profile configured, `npm run test:s3` writes and removes temporary objects in the real bucket.
+- `npm run test:flows` runs a Chrome integration test against a local demo at http://127.0.0.1:3000. Override the address with `TEST_ORIGIN`. It checks the paywall, previews, demo receipt, downloads, transcription, settings, local library, mobile search and filters. Requires installed Google Chrome.
+- `npm run build` creates the production build. `npm start` serves it with paid checkout disabled by default. To preview the production build locally in demo mode, use `STORE_DEMO=true npm start` without a Stripe key.
+- Deploy on an HTTPS Node host with a server runtime for the checkout and score routes. Keep private scores outside the public directory. Read the [backend setup guide](docs/backend.md) and [catalog sources](private/scores/README.md). Test the configured Firebase sign-in, private bucket, and Stripe sandbox before accepting real payments. Review catalog licensing, price settings, tax and refund handling before launch.
+
+See [credits](public/credits.txt) for third-party components.

@@ -1,0 +1,34 @@
+MyPiano.com
+
+Public-domain piano scores and engravings from the Mutopia Project
+https://www.mutopiaproject.org/
+Clair de Lune · Claude Debussy · 1778
+Für Elise · Ludwig van Beethoven · 931
+Gymnopédie No. 1 · Erik Satie · 37
+Prelude in E Minor · Frédéric Chopin · 468
+The Entertainer · Scott Joplin · 263
+Prelude in C Major · Johann Sebastian Bach · 5
+Waltz in B Minor · Frédéric Chopin · 511
+Maple Leaf Rag · Scott Joplin · 23
+
+Note detection uses Basic Pitch by Spotify AB, Apache 2.0
+https://github.com/spotify/basic-pitch-ts
+/model/NOTICE.txt and /model/LICENSE.txt
+
+Engraving uses Verovio 6.5.0, LGPL v3
+https://github.com/rism-digital/verovio
+MP3 encoding uses LAME and @breezystack/lamejs 1.2.7, LGPL
+https://lame.sourceforge.net/
+https://github.com/shijinyu/lamejs
+https://www.gnu.org/licenses/lgpl-3.0.html
+PDF uses jsPDF and svg2pdf.js, MIT
+https://github.com/parallax/jsPDF
+https://github.com/yWorks/svg2pdf.js
+
+Typefaces are DM Sans and Instrument Serif, SIL Open Font License
+https://fonts.google.com/specimen/DM+Sans
+https://fonts.google.com/specimen/Instrument+Serif
+Icons by Lucide, ISC license and MIT
+https://lucide.dev/license
+
+Illustrations created for MyPiano using OpenAI image generation.

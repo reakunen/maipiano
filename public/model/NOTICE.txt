@@ -1,0 +1,7 @@
+Basic Pitch
+Copyright 2022 Spotify AB
+
+model.json and group1-shard1of1.bin are unmodified files distributed
+with @spotify/basic-pitch version 1.0.1 under the Apache License 2.0.
+Source: https://github.com/spotify/basic-pitch-ts
+See LICENSE.txt in this directory.

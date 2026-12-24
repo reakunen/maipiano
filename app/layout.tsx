@@ -1,0 +1,18 @@
+import type { Metadata } from 'next'
+import '@fontsource-variable/dm-sans'
+import '@fontsource/instrument-serif/latin-400-italic.css'
+import './globals.css'
+
+export const metadata: Metadata = {
+  title: 'MyPiano.com — Piano sheet music & audio transcription',
+  description:
+    'Find piano sheet music or transcribe your own recording into a piano score. Download PDF, MusicXML and MP3 files.',
+}
+
+export default function Layout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body>{children}</body>
+    </html>
+  )
+}

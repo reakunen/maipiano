@@ -1,0 +1,106 @@
+import type { Score } from './score'
+
+type Recognition = Pick<Score, 'bpm' | 'notes' | 'fifths'>
+export type DetectionMessage = { progress: number } | { error: string } | Recognition
+
+const durationLimit = 'Choose a recording up to 5 minutes long.'
+
+// Check the duration before allocating the uncompressed audio when the browser
+// can read the metadata. Some variable bitrate files have no duration here.
+async function checkLength(file: File) {
+  const audio = document.createElement('audio')
+  const source = URL.createObjectURL(file)
+  try {
+    await new Promise<void>((resolve) => {
+      // Some mobile browsers defer preloading even with a local source.
+      const timeout = setTimeout(resolve, 4000)
+      const done = () => {
+        clearTimeout(timeout)
+        resolve()
+      }
+      audio.onloadedmetadata = done
+      audio.onerror = done
+      audio.preload = 'metadata'
+      audio.src = source
+    })
+    if (Number.isFinite(audio.duration) && audio.duration > 300.1) {
+      throw new Error(durationLimit)
+    }
+  } finally {
+    URL.revokeObjectURL(source)
+  }
+}
+
+async function decode(file: File) {
+  // decodeAudioData resamples to the context rate without starting playback.
+  const context = new OfflineAudioContext(1, 1, 22050)
+  const audio = await context.decodeAudioData(await file.arrayBuffer()).catch(() => {
+    throw new Error('This recording could not be decoded. Try an MP3 or WAV file.')
+  })
+  if (audio.duration > 300.1) throw new Error(durationLimit)
+  const mono = new Float32Array(audio.length)
+  for (let channel = 0; channel < audio.numberOfChannels; channel++) {
+    const samples = audio.getChannelData(channel)
+    for (let i = 0; i < samples.length; i++) mono[i] += samples[i] / audio.numberOfChannels
+  }
+  let peak = 0
+  for (let i = 0; i < mono.length; i++) peak = Math.max(peak, Math.abs(mono[i]))
+  if (!Number.isFinite(peak) || peak < 0.0001) {
+    throw new Error('This file sounds silent. Choose a recording with audible notes.')
+  }
+  return mono
+}
+
+/** The only network requests are for the worker and its local model weights. */
+export async function transcribe(
+  file: File,
+  onProgress: (fraction: number) => void,
+  signal?: AbortSignal,
+): Promise<Score> {
+  signal?.throwIfAborted()
+  if (!file.size || !/\.(mp3|wav|m4a)$/i.test(file.name)) {
+    throw new Error('Choose a non-empty MP3, WAV or M4A recording.')
+  }
+  if (file.size > 30 * 1024 * 1024) throw new Error('Choose a file up to 30 MB.')
+  onProgress(0.01)
+  await checkLength(file)
+  signal?.throwIfAborted()
+  const mono = await decode(file)
+  signal?.throwIfAborted()
+  onProgress(0.07)
+  signal?.throwIfAborted()
+
+  // A dedicated worker keeps the UI responsive, and releasing the worker
+  // frees the model and all the tensors even if inference is cancelled.
+  const worker = new Worker(new URL('./transcribe.worker.ts', import.meta.url))
+  let cancel: (() => void) | undefined
+  try {
+    const transcription = await new Promise<Recognition>((resolve, reject) => {
+      cancel = () => reject(signal?.reason)
+      signal?.addEventListener('abort', cancel, { once: true })
+      worker.onerror = () =>
+        reject(new Error('The transcriber could not start. Please reload and try again.'))
+      worker.onmessage = ({ data }: MessageEvent<DetectionMessage>) => {
+        if ('progress' in data) onProgress(data.progress)
+        else if ('error' in data) reject(new Error(data.error))
+        else resolve(data)
+      }
+      worker.postMessage(mono, [mono.buffer])
+    })
+    onProgress(1)
+    return {
+      title:
+        file.name
+          .replace(/\.[^.]+$/, '')
+          .replace(/[_\u0000-\u001f]+/g, ' ')
+          .trim()
+          .slice(0, 100) || 'Untitled',
+      composer: 'Personal upload',
+      beats: 4,
+      ...transcription,
+    }
+  } finally {
+    if (cancel) signal?.removeEventListener('abort', cancel)
+    worker.terminate()
+  }
+}

@@ -1,0 +1,150 @@
+import assert from 'node:assert/strict'
+import { expect } from '@playwright/test'
+import { randomBytes } from 'node:crypto'
+import { unsealData, sealData } from 'iron-session'
+
+export async function passwordFlows(browser, origin, secret) {
+  let email = 'piano-' + randomBytes(5).toString('hex') + '@example.test'
+  const password = randomBytes(16).toString('hex') + 'Aa1!'
+  const page = await browser.newPage({ viewport: { width: 390, height: 780 } })
+  page.setDefaultTimeout(7000)
+  const request = page.request
+  const modal = page.locator('dialog')
+  const action = (label) => modal.getByRole('button', { name: label, exact: true })
+  const fill = (label, value) => modal.getByLabel(label, { exact: true }).fill(value)
+  const store = async (p = page) => (await p.request.get(origin + '/api/store')).json()
+  const account = async () => page.getByRole('button', { name: 'Your account' }).click()
+  const signIn = async (p = page, pass = password) => {
+    const dlg = p.locator('dialog')
+    if (!(await dlg.isVisible())) await p.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await dlg.getByLabel('Email address').fill(email)
+    await dlg.getByLabel('Password', { exact: true }).fill(pass)
+    await dlg.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await expect(p.locator('.identity')).toContainText(email)
+  }
+  const host = 'http://127.0.0.1:9099'
+  const codes = async () =>
+    (await (await request.get(host + '/emulator/v1/projects/demo-maipiano/oobCodes')).json()).oobCodes.filter(
+      (c) => c.email === email,
+    )
+  async function redeem(operation, body) {
+    const response = await request.post(
+      host + '/identitytoolkit.googleapis.com/v1/accounts:' + operation + '?key=fixture-api-key',
+      { data: body },
+    )
+    assert.equal(response.status(), 200, operation)
+    return response.json()
+  }
+  try {
+    await page.goto(origin, { waitUntil: 'networkidle' })
+    await page.getByRole('button', { name: 'Clair de Lune', exact: true }).click()
+    await action('Sign in to buy · $4.99').click()
+    await action('Create account').click()
+    await fill('Email address', email)
+    await fill('Password', password)
+    await action('Create account').click()
+    await expect(modal).toContainText('We sent a verification link')
+    assert.equal((await store()).user, null)
+    const pending = await redeem('signInWithPassword', { email, password, returnSecureToken: true })
+    assert.equal(
+      (
+        await request.post(origin + '/auth/login', {
+          headers: { origin },
+          data: { idToken: pending.idToken, refreshToken: pending.refreshToken },
+        })
+      ).status(),
+      401,
+    )
+    const verification = (await codes()).find((c) => c.requestType === 'VERIFY_EMAIL')
+    assert.ok(verification)
+    await redeem('update', { oobCode: verification.oobCode })
+    await action('I’ve verified my email').click()
+    await expect(action('Buy sheet music · $4.99')).toBeVisible()
+    const member = (await store()).user
+    assert.equal(member.email, email)
+    assert.equal(member.password, true)
+    assert.equal(member.google, false)
+    await action('Close window').click()
+    await account()
+    await action('Edit display name').click()
+    await fill('Display name', 'Test pianist')
+    await action('Save changes').click()
+    await expect(modal).toContainText('Display name updated')
+    assert.equal((await store()).user.name, 'Test pianist')
+    const cookie = (await page.context().cookies()).find((c) => c.name === 'maipiano_session')
+    assert.equal(cookie.httpOnly, true)
+    const saved = await unsealData(cookie.value, { password: secret })
+    saved.login.tokens.expires = 1
+    await page.context().addCookies([{ ...cookie, value: await sealData(saved, { password: secret }) }])
+    assert.equal((await store()).user?.id, member.id, 'renewing an expired ID token')
+    console.log('Email signup, verification, checkout return, profile editing and renewal passed')
+    const other = await browser.newPage()
+    await other.goto(origin, { waitUntil: 'networkidle' })
+    await signIn(other)
+    assert.equal((await store(other)).user.id, member.id)
+    await action('Sign out everywhere').click()
+    await action('Sign out all devices').click()
+    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled()
+    assert.equal((await store(other)).user, null)
+    await other.close()
+    await signIn()
+    await account()
+    await action('Change password').click()
+    await fill('Current password', password)
+    await fill('New password', password + 'B')
+    await action('Update password').click()
+    await expect(action('Forgot password?')).toBeVisible()
+    await signIn(page, password + 'B')
+    const beforeReset = await page.context().cookies()
+    const recovery = await browser.newPage()
+    await recovery.goto(origin, { waitUntil: 'networkidle' })
+    await recovery.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await recovery.getByRole('button', { name: 'Forgot password?' }).click()
+    await recovery.getByLabel('Email address').fill(email)
+    await recovery.getByRole('button', { name: 'Send reset link' }).click()
+    await expect(recovery.locator('dialog')).toContainText('Check your inbox')
+    const reset = (await codes()).find((c) => c.requestType === 'PASSWORD_RESET')
+    assert.ok(reset)
+    await redeem('resetPassword', { oobCode: reset.oobCode, newPassword: password + 'C' })
+    await recovery.close()
+    assert.equal((await store()).user, null, 'reset should revoke prior session')
+    await page.goto(origin, { waitUntil: 'networkidle' })
+    await signIn(page, password + 'C')
+    assert.equal((await store()).user.id, member.id)
+    assert.equal((await store()).user.name, 'Test pianist')
+    await account()
+    await action('Sign out').click()
+    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled()
+    await page.context().addCookies(beforeReset)
+    assert.equal((await store()).user, null)
+    await signIn(page, password + 'C')
+    await account()
+    await action('Change email').click()
+    await fill('Current password', password + 'C')
+    const nextEmail = 'new-' + email
+    await fill('New email address', nextEmail)
+    await action('Send confirmation').click()
+    await expect(modal).toContainText('Check ' + nextEmail)
+    assert.equal((await store()).user.email, email)
+    const change = (await codes()).find((c) => c.requestType === 'VERIFY_AND_CHANGE_EMAIL')
+    assert.ok(change)
+    await redeem('update', { oobCode: change.oobCode })
+    email = nextEmail
+    await action('Sign out').click()
+    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled()
+    await signIn(page, password + 'C')
+    assert.equal((await store()).user.id, member.id)
+    assert.equal((await store()).user.name, 'Test pianist')
+    console.log(
+      'Multi-device logout, password change, recovery, verified email change and stable ownership passed',
+    )
+  } catch (error) {
+    console.log(
+      'Account dialog',
+      (await modal.innerText({ timeout: 1000 }).catch(() => '')).replaceAll(email, '[email]').slice(0, 350),
+    )
+    throw error
+  } finally {
+    await page.close()
+  }
+}

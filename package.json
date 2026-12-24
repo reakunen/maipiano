@@ -1,0 +1,50 @@
+{
+  "name": "mypiano",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "postinstall": "node -e \"require('node:fs').copyFileSync('node_modules/verovio/dist/verovio-module.mjs','public/verovio-module.mjs')\"",
+    "test": "node --import tsx --test tests/*.test.mjs",
+    "test:flows": "node tests/flows.cjs",
+    "test:accounts": "firebase emulators:exec --only auth --project demo-maipiano \"node --import tsx tests/account-flows.mjs\"",
+    "test:s3": "node --env-file=.env.local --import tsx tests/s3-live.mjs",
+    "stripe:listen": "node --env-file=.env.local scripts/stripe-listen.mjs"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1197.0",
+    "@aws-sdk/s3-request-presigner": "^3.1197.0",
+    "@breezystack/lamejs": "^1.2.7",
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource/instrument-serif": "^5.3.1",
+    "@spotify/basic-pitch": "^1.0.1",
+    "@tensorflow/tfjs": "^3.21.0",
+    "firebase": "^13.5.1",
+    "firebase-admin": "^14.7.0",
+    "idb-keyval": "^6.3.0",
+    "iron-session": "^9.1.1",
+    "jspdf": "^4.2.1",
+    "lucide-react": "^1.96.0",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.6",
+    "stripe": "^23.4.0",
+    "svg2pdf.js": "^2.10.0",
+    "verovio": "^6.5.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  },
+  "type": "module"
+}

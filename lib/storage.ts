@@ -1,0 +1,122 @@
+import {
+  S3Client,
+  GetObjectCommand,
+  PutObjectCommand,
+  HeadObjectCommand,
+  DeleteObjectCommand,
+} from '@aws-sdk/client-s3'
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
+
+export const storageReady = () => !!(process.env.S3_BUCKET && process.env.AWS_REGION)
+let instance: S3Client | undefined
+function client() {
+  if (!storageReady()) throw new Error('Missing S3 configuration')
+  // The CLI login profile is for local development only. Deployment uses the default IAM role chain.
+  const profile =
+    process.env.NODE_ENV === 'production' ? undefined : process.env.MAIPIANO_AWS_PROFILE || undefined
+  return (instance ??= new S3Client({
+    region: process.env.AWS_REGION,
+    profile,
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    responseChecksumValidation: 'WHEN_REQUIRED',
+    forcePathStyle: !!process.env.AWS_ENDPOINT_URL_S3,
+  }))
+}
+function object(key: string) {
+  if (!/^[a-zA-Z0-9_.\/-]+$/.test(key) || key.includes('..') || key.startsWith('/'))
+    throw new Error('Invalid key')
+  return { Bucket: process.env.S3_BUCKET!, Key: 'app/' + key }
+}
+export function namespace(user: string) {
+  if (!/^[a-f0-9]{64}$/.test(user)) throw new Error('Invalid account')
+  return 'users/' + user
+}
+function status(error: unknown) {
+  return (error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode
+}
+export async function readJson<T>(key: string): Promise<{ value: T; tag: string } | undefined> {
+  try {
+    const response = await client().send(new GetObjectCommand(object(key)))
+    if (!response.Body || !response.ETag) throw new Error('Incomplete object')
+    return { value: JSON.parse(await response.Body.transformToString()), tag: response.ETag }
+  } catch (error) {
+    if (status(error) === 404 && (error as Error).name === 'NoSuchKey') return
+    throw error
+  }
+}
+export async function writeJson(key: string, data: unknown, tag?: string) {
+  return client().send(
+    new PutObjectCommand({
+      ...object(key),
+      Body: JSON.stringify(data),
+      ContentType: 'application/json',
+      CacheControl: 'private, no-store',
+      ...(tag ? { IfMatch: tag } : { IfNoneMatch: '*' }),
+    }),
+  )
+}
+// Each update reads the current version and only writes if that version still exists.
+// Keep callbacks free of side effects, since a concurrent writer can force a retry.
+export async function updateJson<T, R>(key: string, empty: () => T, apply: (value: T) => R): Promise<R> {
+  for (let i = 0; i < 7; i++) {
+    const snapshot = await readJson<T>(key)
+    const value = snapshot?.value ?? empty()
+    const before = snapshot && JSON.stringify(value)
+    const result = apply(value)
+    if (snapshot && before === JSON.stringify(value)) return result
+    try {
+      await writeJson(key, value, snapshot?.tag)
+      return result
+    } catch (error) {
+      if (![409, 412].includes(status(error) ?? 0)) throw error
+      await new Promise((resolve) => setTimeout(resolve, 10 * 2 ** i + Math.random() * 25))
+    }
+  }
+  throw new Error('Concurrent changes, retry')
+}
+export async function removeObject(key: string) {
+  return client().send(new DeleteObjectCommand(object(key)))
+}
+
+const types = { mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4' }
+export type AudioExt = keyof typeof types
+export const audioLimit = 30 * 1024 * 1024
+export async function existingAudio(key: string, ext: AudioExt) {
+  try {
+    const result = await client().send(new HeadObjectCommand(object(key)))
+    if (!result.ContentLength || result.ContentLength > audioLimit || result.ContentType !== types[ext])
+      throw new Error('Invalid recording')
+    return result.ContentLength
+  } catch (error) {
+    if (status(error) === 404) return 0
+    throw error
+  }
+}
+export async function signAudio(key: string, ext: AudioExt, size: number) {
+  if (!Number.isInteger(size) || size < 1 || size > audioLimit) throw new Error('Invalid size')
+  const command = new PutObjectCommand({
+    ...object(key),
+    ContentLength: size,
+    ContentType: types[ext],
+    IfNoneMatch: '*',
+  })
+  const url = await getSignedUrl(client(), command, {
+    expiresIn: 300,
+    signableHeaders: new Set(['content-type', 'content-length', 'if-none-match']),
+  })
+  const headers = new URL(url).searchParams.get('X-Amz-SignedHeaders')?.split(';')
+  if (!['content-type', 'content-length', 'if-none-match'].every((h) => headers?.includes(h)))
+    throw new Error('Missing upload constraints')
+  return url
+}
+export async function downloadAudio(key: string, ext: AudioExt) {
+  return getSignedUrl(
+    client(),
+    new GetObjectCommand({
+      ...object(key),
+      ResponseContentDisposition: 'attachment; filename="recording.' + ext + '"',
+      ResponseCacheControl: 'private, no-store',
+    }),
+    { expiresIn: 60 },
+  )
+}

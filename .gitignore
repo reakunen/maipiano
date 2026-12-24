@@ -1,0 +1,27 @@
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+# Keep .env and all local variants private. Only the root template is shareable.
+.env*
+!/.env.example
+.aws/
+*.pem
+*.key
+*.p12
+*.pfx
+*firebase-adminsdk*.json
+*service-account*.json
+*serviceAccount*.json
+credentials.json
+secrets/
+/.agents/skills/
+.DS_Store
+/public/verovio-module.mjs
+test-results/
+playwright-report/
+
+.firebase/
+firebase-debug*.log
+*-debug.log

@@ -1,0 +1,28 @@
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
+
+## MyPiano project memory
+
+Read [the architecture and decisions](docs/architecture.md) before changing authentication, storage, payments, transcription, or exports. Update that file when a decision or shipped feature changes. Keep [setup and testing instructions](docs/backend.md) in sync. Preserve the distinction between running code and planned features. Never record tokens, credentials, real customer identities, or private media in these files.
+
+- MyPiano at `maipiano.com` is a cost-conscious Next.js sheet music shop and personal transcription library. Run locally at `http://localhost:3000`.
+- Use Firebase Authentication project `maipiano-3896b` with Google and verified email/password sign-in. Keep the server-side library mapping stable across provider and email changes.
+- Store private user content, favorites, and order records in AWS S3 in `us-west-2`. Always pass `--profile maipiano` for local AWS CLI work. Keep deployment credentials scoped to the app. Do not reintroduce Supabase.
+- Stripe Checkout is for individual catalog purchases. Confirm prices and ownership server-side. Keep test and live orders separate.
+- The requested future transcription model is GPT-6.3 Astra. The current implementation uses Basic Pitch in the browser. Only transcribe supplied or authorized audio. Spotify and YouTube links are references. The intended export formats are printable PDF, editable MusicXML, and MP3 playback.
+- After auth changes, run `npm run typecheck`, `npm test`, `npm run build`, and `npm run test:accounts`. The last command uses a demo Firebase emulator, local S3 fixture and test Stripe events. Keep real users and live payments out of automated tests.
