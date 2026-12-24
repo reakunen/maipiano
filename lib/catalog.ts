@@ -7,6 +7,7 @@ export type Piece = {
   key: string
   duration: string
   pages: number
+  freeLetterPdf?: string
 }
 
 export const catalog: Piece[] = [
@@ -19,6 +20,7 @@ export const catalog: Piece[] = [
     key: 'D♭ major',
     duration: '5:23',
     pages: 4,
+    freeLetterPdf: '/sheet-music/clair-de-lune-letter.pdf',
   },
   {
     id: 'fur-elise',
@@ -29,6 +31,7 @@ export const catalog: Piece[] = [
     key: 'A minor',
     duration: '2:11',
     pages: 3,
+    freeLetterPdf: '/sheet-music/fur-elise-letter.pdf',
   },
   {
     id: 'gymnopedie',

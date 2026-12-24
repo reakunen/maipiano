@@ -1,0 +1,4 @@
+interface:
+  display_name: "Piano Sheet Music"
+  short_description: "Engrave clean piano scores for a chosen playing level"
+  default_prompt: "Use $piano-sheet-music to prepare a print-ready piano score from my recording and ask me about difficulty first."

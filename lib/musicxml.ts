@@ -106,10 +106,11 @@ function staffXML(
   barLength: number,
   pulse: number,
   pitches: ReturnType<typeof spelling>,
+  pickup = false,
 ) {
   const voice = `<voice>${staff}</voice>`
   const stave = `<staff>${staff}</staff>`
-  if (!events.length) {
+  if (!events.length && !pickup) {
     return `<note><rest measure="yes"/><duration>${barLength}</duration>${voice}${stave}</note>`
   }
   const group = slices(events, barStart, barLength, pulse)
@@ -171,6 +172,9 @@ export function musicXML(score: Score) {
   const pitches = spelling(fifths)
   const end = events.reduce((max, event) => Math.max(max, event.end), 0)
   const count = Math.ceil(end / barLength)
+  // Only a documented pickup can omit leading padding. Arbitrary silence
+  // in user recordings must remain a rest on both staves.
+  const padding = score.pickup && events[0]?.start < barLength ? events[0].start : 0
   const bars = Array.from({ length: count }, () => ({ treble: [] as Event[], bass: [] as Event[] }))
   // Split sustained lower voices from higher melodic passages even when
   // both hands play above middle C. Keep single lines on the treble staff.
@@ -198,21 +202,25 @@ export function musicXML(score: Score) {
     <staff>1</staff><sound tempo="${tempo}"/>
   </direction>`
   const measures = bars
-    .map(
-      ({ treble, bass }, i) => `<measure number="${i + 1}">
+    .map(({ treble, bass }, i) => {
+      const skip = i === 0 ? padding : 0
+      const start = i * barLength + skip
+      const length = barLength - skip
+      return `<measure number="${padding ? i : i + 1}"${skip ? ' implicit="yes"' : ''}>
   ${i === 0 ? attributes : ''}
-  ${staffXML(treble, 1, i * barLength, barLength, pulse, pitches)}
-  <backup><duration>${barLength}</duration></backup>
-  ${staffXML(bass, 2, i * barLength, barLength, pulse, pitches)}
+  ${staffXML(treble, 1, start, length, pulse, pitches, !!skip)}
+  <backup><duration>${length}</duration></backup>
+  ${staffXML(bass, 2, start, length, pulse, pitches, !!skip)}
   ${i === count - 1 ? '<barline location="right"><bar-style>light-heavy</bar-style></barline>' : ''}
-</measure>`,
-    )
+</measure>`
+    })
     .join('\n')
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
 <score-partwise version="4.0">
   <work><work-title>${escapeXML(score.title)}</work-title></work>
-  <identification><creator type="composer">${escapeXML(score.composer)}</creator></identification>
+  ${score.level ? `<movement-title>${escapeXML(score.title)} (${score.level})</movement-title>` : ''}
+  ${score.composer ? `<identification><creator type="composer">${escapeXML(score.composer)}</creator></identification>` : ''}
   <part-list>
     <score-part id="P1">
       <part-name>Piano</part-name>

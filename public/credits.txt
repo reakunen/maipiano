@@ -1,4 +1,4 @@
-MyPiano.com
+MaiPiano.com
 
 Public-domain piano scores and engravings from the Mutopia Project
 https://www.mutopiaproject.org/
@@ -31,4 +31,4 @@ https://fonts.google.com/specimen/Instrument+Serif
 Icons by Lucide, ISC license and MIT
 https://lucide.dev/license
 
-Illustrations created for MyPiano using OpenAI image generation.
+Illustrations created for MaiPiano using OpenAI image generation.

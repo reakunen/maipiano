@@ -1,0 +1,36 @@
+# MaiPiano product requirements
+
+Use this as the product brief. [Architecture](architecture.md) tracks implemented behavior. [Backend setup](backend.md) and the [SQS runbook](background-jobs.md) cover configuration. A local fixture passing does not imply deployment.
+
+## P0 · Background transcription
+
+**AWS SQS is the selected production queue.** A two-minute MP3 may need eight minutes of processing. This is a design scenario, not a benchmark. A customer must be able to leave after submission and recover the result in My Library.
+
+- Use short authenticated Next.js requests. Send large audio directly to private S3 in us-west-2. Send only opaque IDs to SQS. Keep media, credentials, source links and customer details out of messages and logs.
+- A Lambda consumer claims one job at a time. Persist progress and results under the correct account. Prevent duplicate AI charges on redelivery and protect user edits and deletion. Set a bounded timeout, retry infrastructure failures, route exhausted messages to a dead-letter queue, and clean up temporary audio even after crashes.
+- Show queued, processing, completed and failed states. Preserve an available local score if AI fails. Refresh status across reloads and devices. Never block a Vercel request for the duration of generation.
+- First milestone covers the optional GPT review of locally detected notes. **Remaining target** is end-to-end background generation from authorized audio through validated MusicXML, printable PDF and playback. Persist versioned outputs in S3. Test an eight-minute job, closing the browser, duplicate delivery, malformed responses, timeouts, recovery and deletion before production rollout.
+
+## P0 · Sign-in, uploads and scores
+
+- Brand all customer-facing screens MaiPiano. Google and verified email/password sign-in must restore the same private library. Guests can try a local transcription and explicitly import it later.
+- Accept authorized MP3, WAV and M4A files. Report invalid, oversized, silent or unsupported recordings clearly. Keep original recording storage optional and explain temporary processing separately.
+- Ask which piano version the customer wants before generation. Beginner (easy) emphasizes the melody and sparse bass. Intermediate preserves more rhythm and manageable chords. Advanced keeps all supported notes. Preserve the source so level changes are reversible.
+- Use the [piano sheet music skill](skills/piano-sheet-music/SKILL.md). Aim for professionally engraved piano grand staff, legible rhythms, faithful rests, known pickups, restrained credits and balanced page breaks. Never invent missing notes, tags, dynamics or decorations. Support preview, notation corrections, printable PDF, editable MusicXML and MP3 playback for each level.
+- Target GPT-6.3 Astra for opt-in audio analysis. Verify detected material and schema before publication. Today's detector is Basic Pitch. GPT reviews pulse, meter and key. Full AI transcription remains a separate deliverable.
+
+## P1 · Paste a YouTube or Spotify link
+
+The requested experience starts with a pasted track or video link and ends with a score. Save the link as a reference and ask for a matching recording the customer can supply or access through an authorized file library. Keep the link out of model input. A URL alone cannot start transcription. No MP3 conversion is required for supported uploads.
+
+Do not download, extract, record or send streaming content to GPT. [YouTube API policies, III.I.7](https://developers.google.com/youtube/terms/developer-policies) restrict audio separation. [Spotify Developer Policy, III.13–14](https://developer.spotify.com/policy) prohibits analysis and AI ingestion. Link-only processing depends on a separately authorized audio source and provider permissions. Future file-library matching must confirm the selected recording before submission.
+
+## P1 · MP3 converter
+
+Accept a local recording or video the user has permission to process. Convert its audio locally to MP3. Offer download and a handoff to the playing-level prompt, carrying through any optional Spotify or YouTube bookmark. Conversion must work without sign-in, uploads to third parties or paid AI calls. No URL-only media extraction. Verify mono, stereo, duration, invalid files and privacy.
+
+## P1 · Discovery and pricing
+
+- Popular sheet music is a responsive carousel. Support keyboard, touch and pointer controls. Offer real licensed or public-domain sheet music including Für Elise and Clair de Lune, working previews, source credits and downloadable PDFs. Keep paid editions distinguishable from free downloads.
+- Maintain a $100 maximum monthly OpenAI review budget with headroom, separate from subscription fees and AWS costs. Confirm provider credits and actual costs before launch. No secrets in the repository.
+- Pricing experiment pending approval — free local preview, then $4.99 per approved transcription up to five minutes, all levels, corrections and repeat downloads included. Compare with bundles after measuring conversion and cost. Avoid a token wallet at launch. Personal exports remain free. Require server-side entitlements before charging.

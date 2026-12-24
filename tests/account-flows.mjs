@@ -12,6 +12,8 @@ import { renderMp3 } from '../lib/piano.ts'
 import { readFile } from 'node:fs/promises'
 
 const mock = await fixture()
+const queued = process.env.TEST_QUEUE === '1'
+const queue = queued ? await (await import('./sqs-fixture.mjs')).queueFixture() : undefined
 const password = randomBytes(48).toString('hex')
 const user = {
   id: createHash('sha256').update('google:test-player').digest('hex'),
@@ -37,7 +39,12 @@ const session = {
   mode: 'payment',
   currency: 'usd',
   amount_total: 499,
-  metadata: { app: 'mypiano', user: user.id, order: order.id, piece: order.piece },
+  metadata: {
+    app: 'mypiano',
+    user: user.id,
+    order: order.id,
+    piece: order.piece,
+  },
   payment_intent: 'pi_test',
   status: 'complete',
   payment_status: 'paid',
@@ -49,7 +56,16 @@ const origin = 'http://127.0.0.1:' + port
 const secret = 'whsec_local_integration_test'
 const server = spawn(
   process.execPath,
-  ['node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', String(port)],
+  [
+    '--import',
+    './tests/openai-fixture.mjs',
+    'node_modules/next/dist/bin/next',
+    'start',
+    '-H',
+    '127.0.0.1',
+    '-p',
+    String(port),
+  ],
   {
     stdio: 'inherit',
     env: {
@@ -60,6 +76,10 @@ const server = spawn(
       FIREBASE_WEB_API_KEY: 'fixture-api-key',
       FIREBASE_APP_ID: '1:111111111:web:fixture',
       SESSION_SECRET: password,
+      OPENAI_API_KEY: queued ? '' : 'fixture-openai',
+      REVIEW_QUEUE_URL: queue?.url ?? '',
+      AWS_ENDPOINT_URL_SQS: queue?.origin ?? '',
+      OPENAI_MONTHLY_BUDGET_USD: '90',
       STRIPE_SECRET_KEY: 'sk_test_local',
       STRIPE_WEBHOOK_SECRET: secret,
     },
@@ -82,9 +102,27 @@ try {
   const api = page.request
   const getStore = async () => await (await api.get(origin + '/api/store')).json()
   assert.equal((await getStore()).user, null)
+  assert.equal((await getStore()).audioReview, false)
+  const review = (from) =>
+    api.post(origin + '/api/notation', {
+      headers: {
+        origin: from,
+        'x-piano-user': user.id,
+        'x-piano-tempo': '90',
+        'content-type': queued ? 'application/json' : 'audio/pcm',
+      },
+      data: queued ? { action: 'prepare', id: crypto.randomUUID(), size: 2 } : Buffer.alloc(2),
+    })
+  assert.equal((await review(origin)).status(), 401)
+  assert.equal((await review('https://other.invalid')).status(), 403)
   assert.equal((await api.get(origin + '/api/library')).status(), 401)
   assert.equal(
-    (await api.post(origin + '/api/checkout', { headers: { origin }, data: { id: order.piece } })).status(),
+    (
+      await api.post(origin + '/api/checkout', {
+        headers: { origin },
+        data: { id: order.piece },
+      })
+    ).status(),
     401,
   )
   await button('Sign in').click()
@@ -105,14 +143,19 @@ try {
         requestUri: origin,
         postBody: new URLSearchParams({
           providerId: 'google.com',
-          id_token: JSON.stringify({ sub: 'test-player', email: user.email, email_verified: true }),
+          id_token: JSON.stringify({
+            sub: 'test-player',
+            email: user.email,
+            email_verified: true,
+            picture: origin + '/icon.svg?v=' + 'x'.repeat(1550),
+          }),
         }).toString(),
         returnSecureToken: true,
       },
     },
   )
   assert.ok(fixture.ok())
-  const { idToken } = await fixture.json()
+  const { idToken, refreshToken } = await fixture.json()
   const [header, payload] = idToken.split('.')
   const claims = JSON.parse(Buffer.from(payload, 'base64url').toString())
   for (const invalid of [
@@ -125,6 +168,19 @@ try {
       header + '.' + Buffer.from(JSON.stringify({ ...claims, ...invalid })).toString('base64url') + '.'
     assert.equal((await signIn(token)).status(), 401)
   }
+  // The long picture claim pushes the sealed token pair past the single-cookie limit.
+  const sessionCookies = async () =>
+    (await page.context().cookies()).filter((cookie) => cookie.name.startsWith('maipiano_session'))
+  const longLogin = await api.post(origin + '/auth/login', {
+    headers: { origin },
+    data: { idToken, refreshToken },
+  })
+  assert.equal(longLogin.status(), 200)
+  const chunks = await sessionCookies()
+  assert.ok(chunks.length > 1 && chunks.every((cookie) => cookie.httpOnly))
+  assert.equal((await getStore()).user.id, user.id)
+  assert.equal((await api.post(origin + '/auth/logout', { headers: { origin } })).status(), 200)
+  assert.equal((await sessionCookies()).length, 0)
   const loginResponse = page.waitForResponse((r) => r.url() === origin + '/auth/login', { timeout: 20000 })
   const pending = page.waitForEvent('popup')
   await button('Continue with Google').click()
@@ -135,7 +191,11 @@ try {
   await expect(page.locator('.identity')).toContainText(user.email)
   assert.equal((await getStore()).user.id, user.id)
   assert.equal(
-    (await api.get(origin + '/api/library', { headers: { 'x-piano-user': crypto.randomUUID() } })).status(),
+    (
+      await api.get(origin + '/api/library', {
+        headers: { 'x-piano-user': crypto.randomUUID() },
+      })
+    ).status(),
     401,
   )
   assert.equal(
@@ -166,17 +226,43 @@ try {
   )
   const bytes = Buffer.from(await excerpt.arrayBuffer())
   await button('Upload audio').click()
-  await page
-    .locator('input[type=file]')
-    .setInputFiles({ name: 'My test.mp3', mimeType: 'audio/mpeg', buffer: bytes })
-  await page.locator('input[type=checkbox]').check()
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'My test.mp3',
+    mimeType: 'audio/mpeg',
+    buffer: bytes,
+  })
+  const sendAudio = page.getByLabel(/Send audio to OpenAI/)
+  await expect(sendAudio).not.toBeChecked()
+  await sendAudio.check()
+  await page.getByLabel(/Save original audio/).check()
+  await page.getByRole('radio', { name: 'Intermediate' }).check()
   await button('Create sheet music').click()
   await expect.poll(async () => (await items())[0]?.audioExt, { timeout: 40000 }).toBe('mp3')
+  if (queue) {
+    await expect(page.locator('.info')).toContainText('Review queued')
+    await page.reload({ waitUntil: 'networkidle' })
+    await queue.deliver(user.id)
+    await page.goto(origin + '/#library')
+    await page.reload({ waitUntil: 'networkidle' })
+    await page.locator('.record').click()
+  }
+  await expect(page.locator('.summary')).toContainText('Intermediate')
+  await expect(page.locator('.info')).toContainText('3/8')
+  await expect(page.locator('.info')).toContainText('OpenAI reviewed')
+  const reservedCents = () => {
+    const entry = [...mock.objects.entries()].find(([path]) => path.includes('/app/usage/openai/'))
+    return JSON.parse(entry[1].body.toString()).reservedCents
+  }
+  assert.equal(reservedCents(), 6)
+  const [pdf] = await Promise.all([page.waitForEvent('download'), button('PDF').click()])
+  assert.equal((await readFile(await pdf.path())).subarray(0, 4).toString(), '%PDF')
   assert.deepEqual(bytes, audio())
   await page.goto(origin + '/#library')
   await page.reload({ waitUntil: 'networkidle' })
   await expect(page.locator('.record')).toContainText('My test')
   await page.locator('.record').click()
+  await expect(page.locator('.info')).toContainText('3/8')
+  await expect(page.locator('.info')).toContainText('OpenAI reviewed')
   await expect(page.locator('.original')).toHaveText(/Original recording/)
   const signed = await api.post(origin + '/api/library', {
     headers: { origin, 'x-piano-user': user.id },
@@ -189,9 +275,42 @@ try {
   await button('Delete').click()
   await expect.poll(async () => (await items()).length).toBe(0)
   await expect.poll(audio).toBeUndefined()
+  await button('Upload audio').click()
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'Fallback.mp3',
+    mimeType: 'audio/mpeg',
+    buffer: bytes,
+  })
+  await sendAudio.check()
+  await page.getByRole('radio', { name: 'Intermediate' }).check()
+  await button('Create sheet music').click()
+  if (queue) {
+    await expect(page.locator('.info')).toContainText('Review queued', {
+      timeout: 40000,
+    })
+    await queue.deliver(user.id)
+    await expect(page.locator('.info')).toContainText('Review unavailable', {
+      timeout: 22000,
+    })
+  } else await expect(page.getByRole('status')).toContainText('local score is ready', { timeout: 40000 })
+  await expect(page.locator('.info')).toContainText('4/4')
+  await expect(page.locator('.info')).toContainText('Review unavailable')
+  assert.equal(reservedCents(), 6)
+  const [localPdf] = await Promise.all([page.waitForEvent('download'), button('PDF').click()])
+  assert.equal((await readFile(await localPdf.path())).subarray(0, 4).toString(), '%PDF')
+  await button('Delete transcription').click()
+  await button('Delete').click()
+  await expect.poll(async () => (await items()).length).toBe(0)
+  await expect.poll(audio).toBeUndefined()
+  console.log('Opt-in OpenAI review with a local fixture, PDF export and offline fallback passed')
   console.log('Private upload, reload, retrieval, favorites and deletion passed')
   const hook = async (type, object, invalid = false) => {
-    const payload = JSON.stringify({ id: 'evt_test_' + type, type, livemode: false, data: { object } })
+    const payload = JSON.stringify({
+      id: 'evt_test_' + type,
+      type,
+      livemode: false,
+      data: { object },
+    })
     const signature = Stripe.webhooks.generateTestHeaderString({
       payload,
       secret: invalid ? 'wrong' : secret,
@@ -199,7 +318,10 @@ try {
     return (
       await api.post(origin + '/api/webhooks/stripe', {
         data: payload,
-        headers: { 'stripe-signature': signature, 'Content-Type': 'application/json' },
+        headers: {
+          'stripe-signature': signature,
+          'Content-Type': 'application/json',
+        },
       })
     ).status()
   }
@@ -233,5 +355,6 @@ try {
 } finally {
   await browser.close()
   server.kill()
+  queue?.close()
   mock.close()
 }

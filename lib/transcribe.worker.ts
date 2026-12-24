@@ -1,13 +1,13 @@
 import { BasicPitch, outputToNotesPoly } from '@spotify/basic-pitch'
 import * as tf from '@tensorflow/tfjs'
+import { sampleRate as rate } from './notation'
 import type { Score } from './score'
-import type { DetectionMessage } from './transcribe'
+import type { DetectionInput, DetectionMessage, SampleSettings } from './transcribe'
 
 const send = (message: DetectionMessage) => self.postMessage(message)
 
 // Basic Pitch v1 processes two-second windows with 15 context frames at
 // either end. Keep only the center and use the actual input stride for timing.
-const rate = 22050
 const windowSamples = 2 * rate - 256
 const margin = 15 * 256
 const stride = windowSamples - 2 * margin
@@ -165,19 +165,19 @@ function keySignature(notes: Notes) {
   return best
 }
 
-function quantize(events: Notes) {
+function quantize(events: Notes, sample?: SampleSettings) {
   const attacks: number[] = []
   for (const event of events) {
     // Keep notes struck within 45 ms together as one chord.
     if (!attacks.length || event.start - attacks[attacks.length - 1] > 0.045) attacks.push(event.start)
     event.start = attacks[attacks.length - 1]
   }
-  const bpm = tempo(attacks)
+  const bpm = sample?.bpm ?? tempo(attacks)
   const snap = (seconds: number) => Math.round((seconds * bpm) / 15) / 4
   const notes: Notes = []
   const last = new Map<number, Notes[number]>()
   for (const event of events) {
-    const start = snap(event.start - attacks[0])
+    const start = snap(event.start - attacks[0]) + (sample?.pickupOffset ?? 0)
     const duration = Math.max(0.25, snap(event.duration))
     const prior = last.get(event.pitch)
     if (prior && prior.start === start) {
@@ -193,15 +193,15 @@ function quantize(events: Notes) {
   return { bpm, notes, fifths: keySignature(notes) }
 }
 
-self.onmessage = async ({ data }: MessageEvent<Float32Array>) => {
+self.onmessage = async ({ data }: MessageEvent<DetectionInput>) => {
   try {
-    const events = await detect(data)
+    const events = await detect(data.mono)
     if (!events.length) {
       send({ error: 'No clear notes found. Try a recording with one instrument and less background noise.' })
       return
     }
     send({ progress: 0.96 })
-    send(quantize(events))
+    send(quantize(events, data.sample))
   } catch (error) {
     console.error('Local transcription failed', error)
     send({ error: 'Could not analyze this recording. Reload and try a shorter clip.' })

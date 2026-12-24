@@ -1,6 +1,11 @@
-import type { Score } from './score'
+import { sampleRate } from './notation'
+import type { PlayingLevel, Score } from './score'
 
 type Recognition = Pick<Score, 'bpm' | 'notes' | 'fifths'>
+export type SampleSettings = Pick<Score, 'bpm' | 'beats' | 'denominator' | 'composer' | 'fifths'> & {
+  pickupOffset: number
+}
+export type DetectionInput = { mono: Float32Array; sample?: SampleSettings }
 export type DetectionMessage = { progress: number } | { error: string } | Recognition
 
 const durationLimit = 'Choose a recording up to 5 minutes long.'
@@ -33,15 +38,36 @@ async function checkLength(file: File) {
 
 async function decode(file: File) {
   // decodeAudioData resamples to the context rate without starting playback.
-  const context = new OfflineAudioContext(1, 1, 22050)
+  const context = new OfflineAudioContext(1, 1, sampleRate)
   const audio = await context.decodeAudioData(await file.arrayBuffer()).catch(() => {
     throw new Error('This recording could not be decoded. Try an MP3 or WAV file.')
   })
   if (audio.duration > 300.1) throw new Error(durationLimit)
+  return monoSamples(audio)
+}
+
+export function monoSamples(audio: Pick<AudioBuffer, 'length' | 'numberOfChannels' | 'getChannelData'>) {
   const mono = new Float32Array(audio.length)
+  let strongest = 0
+  let strongestPower = 0
   for (let channel = 0; channel < audio.numberOfChannels; channel++) {
     const samples = audio.getChannelData(channel)
-    for (let i = 0; i < samples.length; i++) mono[i] += samples[i] / audio.numberOfChannels
+    let power = 0
+    for (let i = 0; i < samples.length; i++) {
+      mono[i] += samples[i] / audio.numberOfChannels
+      power += samples[i] * samples[i]
+    }
+    if (power > strongestPower) {
+      strongestPower = power
+      strongest = channel
+    }
+  }
+  // Opposite microphone polarity can cancel a whole recording in mono.
+  // Use the strongest channel if mixing loses more than 20 dB of signal.
+  if (audio.numberOfChannels > 1) {
+    let mixedPower = 0
+    for (const sample of mono) mixedPower += sample * sample
+    if (mixedPower < strongestPower * 0.01) mono.set(audio.getChannelData(strongest))
   }
   let peak = 0
   for (let i = 0; i < mono.length; i++) peak = Math.max(peak, Math.abs(mono[i]))
@@ -56,6 +82,7 @@ export async function transcribe(
   file: File,
   onProgress: (fraction: number) => void,
   signal?: AbortSignal,
+  options?: { capture?: (mono: Float32Array) => void; sample?: SampleSettings; level?: PlayingLevel },
 ): Promise<Score> {
   signal?.throwIfAborted()
   if (!file.size || !/\.(mp3|wav|m4a)$/i.test(file.name)) {
@@ -67,6 +94,8 @@ export async function transcribe(
   signal?.throwIfAborted()
   const mono = await decode(file)
   signal?.throwIfAborted()
+  // Copy any needed samples synchronously. The worker takes ownership below.
+  options?.capture?.(mono)
   onProgress(0.07)
   signal?.throwIfAborted()
 
@@ -85,7 +114,7 @@ export async function transcribe(
         else if ('error' in data) reject(new Error(data.error))
         else resolve(data)
       }
-      worker.postMessage(mono, [mono.buffer])
+      worker.postMessage({ mono, sample: options?.sample } satisfies DetectionInput, [mono.buffer])
     })
     onProgress(1)
     return {
@@ -95,9 +124,13 @@ export async function transcribe(
           .replace(/[_\u0000-\u001f]+/g, ' ')
           .trim()
           .slice(0, 100) || 'Untitled',
-      composer: 'Personal upload',
-      beats: 4,
+      composer: options?.sample?.composer ?? '',
+      level: options?.level,
+      pickup: options?.sample && options.sample.pickupOffset > 0,
+      beats: options?.sample?.beats ?? 4,
+      denominator: options?.sample?.denominator ?? 4,
       ...transcription,
+      fifths: options?.sample?.fifths ?? transcription.fifths,
     }
   } finally {
     if (cancel) signal?.removeEventListener('abort', cancel)

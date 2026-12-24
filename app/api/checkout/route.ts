@@ -12,7 +12,7 @@ export async function POST(request: Request) {
     const store = await openStore()
     if (store.mode === 'disabled') return failure('Checkout unavailable.', 503)
     if (store.mode === 'demo') return json({ url: store.demo(piece.id) })
-    if (!sameSite(request)) return failure('Open the configured MyPiano site to check out.', 403)
+    if (!sameSite(request)) return failure('Open the configured MaiPiano site to check out.', 403)
     if (!store.user || body.userId !== store.user.id) return failure('Sign in again to check out.', 401)
     return json({ url: await payments(siteOrigin()!).checkout(store.user.id, piece) })
   } catch {

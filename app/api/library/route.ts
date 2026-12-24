@@ -4,6 +4,8 @@ import { collection } from '@/lib/collection'
 import { audioLimit } from '@/lib/storage'
 import { catalog } from '@/lib/catalog'
 
+import { playingLevels } from '@/lib/score'
+import { referenceURL } from '@/lib/reference'
 const id = z.uuid()
 const note = z.object({
   pitch: z.number().int().min(0).max(127),
@@ -15,6 +17,8 @@ const note = z.object({
 const score = z
   .object({
     title: z.string().trim().min(1).max(100),
+    level: z.enum(playingLevels).optional(),
+    pickup: z.boolean().optional(),
     composer: z.string().max(100),
     beats: z.number().int().min(2).max(12),
     denominator: z.union([z.literal(4), z.literal(8)]).optional(),
@@ -25,6 +29,7 @@ const score = z
   .refine((s) => s.notes.every((n) => ((n.start + n.duration) * 60) / s.bpm <= 310))
 const document = z.object({
   id,
+  review: z.enum(['applied', 'unavailable']).optional(),
   created: z.number().int().nonnegative(),
   reference: z.string().max(2048).optional(),
   detectedTempo: z.number().min(50).max(175).optional(),
@@ -44,7 +49,11 @@ const action = z.discriminatedUnion('action', [
     size: z.number().int().positive().max(audioLimit),
     ext: z.enum(['mp3', 'wav', 'm4a']),
   }),
-  z.object({ action: z.literal('attach'), id, ext: z.enum(['mp3', 'wav', 'm4a']) }),
+  z.object({
+    action: z.literal('attach'),
+    id,
+    ext: z.enum(['mp3', 'wav', 'm4a']),
+  }),
   z.object({ action: z.literal('download'), id }),
 ])
 
@@ -60,7 +69,12 @@ export async function GET(request: Request) {
       if (!id.safeParse(key).success) return failure('Invalid ID.', 400)
       const item = await library.get(key)
       return item
-        ? json({ ...document.parse(item), audioExt: item.audioExt, owner: session.user.id })
+        ? json({
+            ...document.parse({ ...item, review: undefined }),
+            review: item.review,
+            audioExt: item.audioExt,
+            owner: session.user.id,
+          })
         : failure('Score unavailable.', 404)
     }
     const offset = Number(params.get('offset') || 0)
@@ -89,6 +103,8 @@ export async function POST(request: Request) {
         await library.favorite(input.piece, input.active)
         break
       case 'save':
+        if (input.item.reference && !referenceURL(input.item.reference))
+          return failure('Invalid reference.', 400)
         await library.save(input.item)
         break
       case 'delete':

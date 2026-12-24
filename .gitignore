@@ -25,3 +25,6 @@ playwright-report/
 .firebase/
 firebase-debug*.log
 *-debug.log
+
+/dist/background/
+/.aws-sam/

@@ -39,6 +39,8 @@ export async function sessionCookie() {
   return getIronSession<Session>(await cookies(), {
     password: process.env.SESSION_SECRET!,
     cookieName: 'maipiano_session',
+    // Long provider profiles can push a sealed pair of Firebase tokens above 4 KiB.
+    chunk: true,
     ttl: sessionLifetime,
     cookieOptions: { httpOnly: true, secure: siteOrigin()!.startsWith('https:'), sameSite: 'lax', path: '/' },
   })

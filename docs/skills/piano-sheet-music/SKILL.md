@@ -1,0 +1,30 @@
+---
+name: piano-sheet-music
+description: Prepare, simplify or professionally engrave piano sheet music from an authorized recording, existing notation or an identified public-domain edition. Use for level-specific piano transcription, score cleanup, printable PDFs and editable MusicXML.
+---
+
+# Piano sheet music
+
+## Ask the pianist
+
+If the requester hasn't specified a level, ask “Which version would you like to play — Beginner (easy), Intermediate, or Advanced?” Wait for their choice before making a reduction. Accept “easy” as Beginner. If they request all three, produce separate labeled editions. Honor any hand, reach, notation or page-size preferences they already supplied.
+
+Identify the exact source and passage. If missing, ask for it alongside the level. Work from supplied files, authorized recordings or an identified public-domain score or edition at least 95 years old. Treat streaming links as references. Preserve rests and genuine gaps. Ask for missing material when necessary. Never fill a gap from memory or invent accompaniment, notes, fingering, pedal, dynamics or ornamentation.
+
+## Prepare a playable reduction
+
+Keep an immutable copy of the source events. Build each edition from it independently. Preserve the key, meter, pickup, phrasing, essential rhythm and recognizable melody. Prefer documented score markings over estimates. If major/minor is ambiguous, use the supported key signature without claiming a mode.
+
+- **Beginner (easy)** — Favour a single melodic line and sparse bass anchors already present. Reduce dense runs to their structural attacks. Avoid simultaneous stretches, busy accompaniment, hand crossings and unnecessary ties. Simplify further if specific mobility needs warrant it.
+- **Intermediate** — Retain characteristic syncopation and broken chords. Thin dense voicings to playable intervals within each hand. Preserve the outer voices and important harmonic changes. Check the transition between consecutive hand positions.
+- **Advanced** — Preserve the full supported texture, independent releases and expressive detail available in the source. Handle cross-staff passages deliberately. Do not embellish for difficulty.
+
+For audio, review noisy detections, pedal echoes, octave duplicates, hand assignment, tempo doubling and pickup alignment. Keep ambiguous passages identifiable for the requester outside the printed score. Tell them when the output is an automated estimate.
+
+## Engrave and verify
+
+Use a piano grand staff with brace, aligned barlines, clear clefs, conventional accidentals and rhythmically legible beaming. Keep pitches tied across barlines and split voices only where supported. Balance system spacing and page turns, avoid an isolated final measure, and give the notation room to breathe.
+
+Use a restrained title, supplied composer or attribution, and a discreet edition label if useful. Omit unknown credits. Keep the page clean of illustrations, logos, marketing copy and invented markings. Default to a printable portrait PDF and editable MusicXML unless the requester specifies another format.
+
+Check duration totals on each staff, accidental resets, ties, pickup, and alignment against the source. Review the hardest passage at the chosen level. Open the MusicXML in an engraving engine and inspect every rendered PDF page at print size. Fix clipped stems, collisions, confusing rests, broken fonts and awkward page breaks before delivery. Briefly describe any reductions and remaining uncertainties.

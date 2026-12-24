@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, type ReactNode } from 'react'
+import { useMemo, useState, useRef, useEffect, type ReactNode } from 'react'
 import {
   X,
   Link2,
@@ -16,19 +16,30 @@ import {
   Trash2,
   Check,
   CloudUpload,
+  ChevronLeft,
+  ChevronRight,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react'
+import { Converter } from './converter'
+import { referenceURL } from '@/lib/reference'
+import { playingLevels, type PlayingLevel } from '@/lib/score'
+import { arrangeScore } from '@/lib/arrangement'
+import { catalog } from '@/lib/catalog'
 import {
+  pendingReview,
   type Item,
   changeLibrary,
   type Store,
   type Upload as Recording,
   price,
   title,
-  readScore,
   download,
   artwork,
+  readScore,
 } from '@/lib/library'
-import { transcribe } from '@/lib/transcribe'
+import { transcribe, type SampleSettings } from '@/lib/transcribe'
+import { applyNotation, encodePCM, meters, reviewRecording } from '@/lib/notation'
 
 export function Modal({ children, close }: { children: ReactNode; close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -73,7 +84,8 @@ export function Guide({ start }: { start: () => void }) {
           <div>
             <strong>Choose your audio</strong>
             <p>
-              Use an MP3, WAV or M4A recording you have permission to transcribe. Clear solo piano works best.
+              Use a recording you have permission to transcribe. Choose Beginner, Intermediate or Advanced.
+              Clear solo piano works best.
             </p>
           </div>
         </div>
@@ -82,8 +94,9 @@ export function Guide({ start }: { start: () => void }) {
           <div>
             <strong>Turn notes into a score</strong>
             <p>
-              Basic Pitch detects notes in your browser. MyPiano estimates tempo and groups notes into two
-              piano staves. Complex recordings may need edits.
+              Basic Pitch detects notes in your browser. MaiPiano estimates the tempo and key, then groups the
+              notes on two piano staves. Signed-in users can also send audio to OpenAI for a second estimate
+              of the meter, tempo and key.
             </p>
           </div>
         </div>
@@ -106,24 +119,31 @@ export function Guide({ start }: { start: () => void }) {
   )
 }
 
-function referenceURL(value: string) {
-  try {
-    const url = new URL(value)
-    if (url.protocol === 'https:' && /(^|\.)(youtube\.com|youtu\.be|spotify\.com)$/.test(url.hostname))
-      return url.href
-  } catch {}
-  return ''
-}
-
 export function UploadForm({
+  converter,
   complete,
-  cloud,
+  owner,
+  audioReview,
+  queuedReview,
+  notify,
 }: {
-  complete: (item: Recording, file?: File) => void
-  cloud: boolean
+  converter?: boolean
+  complete: (item: Recording, file?: File, reviewPCM?: ArrayBuffer) => void
+  owner?: string
+  audioReview?: boolean
+  queuedReview?: boolean
+  notify: (message: string) => void
 }) {
+  const cloud = !!owner
+  const [converting, setConverting] = useState(!!converter)
+  const [level, setLevel] = useState<PlayingLevel>()
+  const [review, setReview] = useState(false)
+  const [reviewing, setReviewing] = useState(false)
   const [backup, setBackup] = useState(false)
   const [file, setFile] = useState<File>()
+  const [loadingSample, setLoadingSample] = useState(false)
+  const [sample, setSample] = useState<SampleSettings>()
+  const sampleRequest = useRef(0)
   const [drag, setDrag] = useState(false)
   const [link, setLink] = useState('')
   const [showLink, setShowLink] = useState(false)
@@ -131,9 +151,51 @@ export function UploadForm({
   const [progress, setProgress] = useState<number>()
   const input = useRef<HTMLInputElement>(null)
   const abort = useRef<AbortController | null>(null)
-  useEffect(() => () => abort.current?.abort(), [])
+  useEffect(
+    () => () => {
+      sampleRequest.current++
+      abort.current?.abort()
+    },
+    [],
+  )
+  async function loadSample() {
+    const request = ++sampleRequest.current
+    setLoadingSample(true)
+    setError('')
+    try {
+      const piece = catalog.find((p) => p.id === 'fur-elise')!
+      const [score, { previewAudio }] = await Promise.all([readScore(piece, true), import('@/lib/exports')])
+      if (request !== sampleRequest.current) return
+      const audio = await previewAudio(score)
+      if (request === sampleRequest.current) {
+        choose(new File([audio], 'Für Elise (excerpt).mp3', { type: audio.type }))
+        const { composer, bpm, beats, denominator } = score
+        setSample({
+          composer,
+          bpm,
+          beats,
+          denominator,
+          fifths: score.fifths,
+          pickupOffset: score.notes[0].start,
+        })
+      }
+    } catch {
+      if (request === sampleRequest.current)
+        setError('Could not load the sample. Choose a recording or try again.')
+    } finally {
+      if (request === sampleRequest.current) setLoadingSample(false)
+    }
+  }
   function choose(f?: File) {
     if (!f) return
+    sampleRequest.current++
+    setLoadingSample(false)
+    setSample(undefined)
+    if (file) {
+      setLevel(undefined)
+      setReview(false)
+      setBackup(false)
+    }
     setFile(undefined)
     if (!f.size || !/\.(wav|mp3|m4a)$/i.test(f.name))
       return setError('Choose a non-empty MP3, WAV or M4A file.')
@@ -142,7 +204,7 @@ export function UploadForm({
     setError('')
   }
   async function run() {
-    if (!file) return
+    if (!file || !level) return
     const reference = showLink ? link.trim() : ''
     if (reference && !referenceURL(reference))
       return setError('Enter a valid HTTPS link to Spotify or YouTube.')
@@ -151,27 +213,86 @@ export function UploadForm({
     abort.current = controller
     setProgress(0)
     try {
-      const score = await transcribe(file, setProgress, controller.signal)
+      const reviewOwner = review && audioReview ? owner : undefined
+      let pcm: ArrayBuffer | undefined
+      const local = await transcribe(
+        file,
+        (value) => setProgress(reviewOwner ? value * 0.85 : value),
+        controller.signal,
+        {
+          sample,
+          level,
+          capture: reviewOwner
+            ? (samples) => {
+                pcm = encodePCM(samples)
+              }
+            : undefined,
+        },
+      )
+      controller.signal.throwIfAborted()
+      let score = local
+      let reviewStatus: Recording['review']
+      if (pcm && reviewOwner && !queuedReview) {
+        setReviewing(true)
+        try {
+          score = await reviewRecording(local, pcm, reviewOwner, controller.signal)
+          reviewStatus = 'applied'
+          if (!controller.signal.aborted) notify('OpenAI reviewed the meter, tempo and key.')
+        } catch {
+          controller.signal.throwIfAborted()
+          reviewStatus = 'unavailable'
+          notify('OpenAI review unavailable. Your local score is ready.')
+        }
+      }
       if (!controller.signal.aborted)
         complete(
-          { id: crypto.randomUUID(), created: Date.now(), score, reference: referenceURL(reference) },
+          {
+            id: crypto.randomUUID(),
+            created: Date.now(),
+            score,
+            review: reviewStatus,
+            detectedTempo: local.bpm,
+            reference: referenceURL(reference),
+          },
           backup && cloud ? file : undefined,
+          queuedReview ? pcm : undefined,
         )
     } catch (e) {
+      setReviewing(false)
       if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Unable to read this file.')
       setProgress(undefined)
     }
   }
+  if (converting)
+    return (
+      <Converter
+        initialLink={showLink ? link : ''}
+        onUse={(mp3, reference) => {
+          if (mp3) choose(mp3)
+          setShowLink(!!reference)
+          setLink(reference ?? '')
+          setConverting(false)
+        }}
+      />
+    )
   if (progress !== undefined)
     return (
       <div className="processing">
         <LoaderCircle className="spin" size={42} />
         <h2 id="dialog-heading">
-          {progress < 0.08 ? 'Reading audio…' : progress < 0.95 ? 'Finding notes…' : 'Preparing your score…'}
+          {reviewing
+            ? 'Checking rhythm and key…'
+            : progress < 0.08
+              ? 'Reading audio…'
+              : progress < 0.95
+                ? 'Finding notes…'
+                : 'Preparing your score…'}
         </h2>
         <p>{file?.name}</p>
-        <progress value={progress} max={1} />
-        <p aria-live="polite">{Math.round(progress * 100)}% · Keep this window open</p>
+        <progress value={reviewing ? undefined : progress} max={1} />
+        <p aria-live="polite">
+          {reviewing ? 'OpenAI review' : Math.round(progress * 100) + '%'} · Keep this window open
+        </p>
         <button className="btn secondary" onClick={() => abort.current?.abort()}>
           Cancel transcription
         </button>
@@ -217,6 +338,46 @@ export function UploadForm({
             : 'MP3, WAV or M4A · Up to 30 MB and 5 minutes'}
         </small>
       </button>
+      {file && (
+        <fieldset className="playing-level">
+          <legend>Which version would you like to play?</legend>
+          <div>
+            {playingLevels.map((option) => (
+              <label key={option}>
+                <input
+                  type="radio"
+                  name="playing-level"
+                  value={option}
+                  checked={level === option}
+                  onChange={() => setLevel(option)}
+                />
+                <span>{option}</span>
+              </label>
+            ))}
+          </div>
+          <small aria-live="polite">
+            {level === 'Beginner'
+              ? 'Easy melody with a lighter bass line.'
+              : level === 'Intermediate'
+                ? 'More rhythmic detail and smaller chords.'
+                : level === 'Advanced'
+                  ? 'All detected notes and chords.'
+                  : 'Choose a level. You can change it later.'}
+          </small>
+        </fieldset>
+      )}
+      {sample && (
+        <small className="sample-credit">
+          The sample uses the catalog’s {sample.beats}/{sample.denominator ?? 4} meter and {sample.bpm} BPM.
+          MaiPiano detects the notes from audio.
+        </small>
+      )}
+      {!file && (
+        <button className="inline-link try-sample" disabled={loadingSample} onClick={loadSample}>
+          {loadingSample ? <LoaderCircle size={16} className="spin" /> : <Music2 size={16} />}
+          {loadingSample ? 'Preparing sample…' : 'Try a 30-second sample of Für Elise'}
+        </button>
+      )}
       <button
         className="inline-link"
         aria-expanded={showLink}
@@ -238,10 +399,25 @@ export function UploadForm({
             aria-label="Reference link"
           />
           <small>
-            The link stays with your score. An audio file is required because streaming audio can’t be
-            imported.
+            {link.trim() && !referenceURL(link.trim())
+              ? 'Enter a valid HTTPS link to Spotify or YouTube.'
+              : file
+                ? 'The link is saved with your score. Only the uploaded file is transcribed.'
+                : 'Add your own recording above. The link is saved as a reference.'}
           </small>
         </div>
+      )}
+      {!file && (
+        <button className="inline-link use-mp3" disabled={loadingSample} onClick={() => setConverting(true)}>
+          <Headphones size={16} />
+          Convert a file to MP3
+        </button>
+      )}
+      {cloud && audioReview && (
+        <label className="archive">
+          <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} />
+          Send audio to OpenAI to review meter, tempo and key
+        </label>
       )}
       {cloud && (
         <label className="archive">
@@ -251,10 +427,13 @@ export function UploadForm({
       )}
       <p className="note">
         <LockKeyhole size={16} />
+        {review && cloud && queuedReview
+          ? 'A temporary audio copy goes to private storage for background review. '
+          : ''}
         {cloud
           ? backup
             ? 'Your score and audio will sync to your account.'
-            : 'Only your score and reference link will sync.'
+            : 'Only your score and reference link will sync to your library.'
           : 'Audio stays on this device.'}{' '}
         Only upload music you have permission to transcribe.
       </p>
@@ -263,7 +442,11 @@ export function UploadForm({
           {error}
         </p>
       )}
-      <button className="btn primary full" disabled={!file} onClick={run}>
+      <button
+        className="btn primary full"
+        disabled={!file || !level || !!(showLink && link.trim() && !referenceURL(link.trim()))}
+        onClick={run}
+      >
         <Sparkles size={18} />
         Create sheet music
       </button>
@@ -271,37 +454,106 @@ export function UploadForm({
   )
 }
 
-function Preview({ item }: { item: Item }) {
+function Preview({ item }: { item: Recording }) {
   const [src, setSrc] = useState('')
   const [failed, setFailed] = useState(false)
+  const [page, setPage] = useState(1)
+  const [zoom, setZoom] = useState(false)
+  const [preview, setPreview] = useState<Awaited<ReturnType<typeof import('@/lib/exports').openPreview>>>()
+  const viewport = useRef<HTMLDivElement>(null)
+
+  // Lay out a score once. Render only the page being read and free the WASM
+  // toolkit when the dialog is closed or the score changes.
   useEffect(() => {
-    let cancelled = false,
-      url = ''
-    Promise.all([readScore(item, true), import('@/lib/exports')])
-      .then(async ([score, { previewPage }]) => {
+    let cancelled = false
+    let release: (() => void) | undefined
+    setPage(1)
+    setPreview(undefined)
+    setSrc('')
+    setFailed(false)
+    import('@/lib/exports')
+      .then(async ({ openPreview }) => {
         if (cancelled) return
-        const svg = await previewPage(score)
-        if (cancelled) return
-        url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
-        setSrc(url)
+        const doc = await openPreview(item.score)
+        if (cancelled) return doc.close()
+        release = doc.close
+        setPreview(doc)
       })
       .catch(() => {
         if (!cancelled) setFailed(true)
       })
     return () => {
       cancelled = true
-      if (url) URL.revokeObjectURL(url)
+      release?.()
     }
-  }, [item])
+  }, [item.score])
+
+  useEffect(() => {
+    if (!preview) return
+    try {
+      const svg = preview.render(page)
+      const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
+      setSrc(url)
+      viewport.current?.scrollTo(0, 0)
+      return () => URL.revokeObjectURL(url)
+    } catch {
+      setFailed(true)
+    }
+  }, [page, preview])
+
   return (
-    <div className="preview">
-      {failed ? (
-        'Score preview unavailable'
-      ) : src ? (
-        <img alt={'Sheet music preview of ' + title(item)} src={src} />
-      ) : (
-        <LoaderCircle className="spin" />
+    <div className="score-reader">
+      {preview && !failed && (
+        <div className="reader-tools">
+          {preview.pages > 1 && (
+            <button
+              className="icon"
+              aria-label="Previous page"
+              disabled={page === 1}
+              onClick={() => setPage(page - 1)}
+            >
+              <ChevronLeft size={17} />
+            </button>
+          )}
+          <small aria-live="polite">
+            Page {page} of {preview.pages}
+          </small>
+          {preview.pages > 1 && (
+            <button
+              className="icon"
+              aria-label="Next page"
+              disabled={page === preview.pages}
+              onClick={() => setPage(page + 1)}
+            >
+              <ChevronRight size={17} />
+            </button>
+          )}
+          <button
+            className="inline-link"
+            onClick={() => {
+              setZoom(!zoom)
+              viewport.current?.scrollTo(0, 0)
+            }}
+          >
+            {zoom ? <ZoomOut size={16} /> : <ZoomIn size={16} />}
+            {zoom ? 'Fit width' : 'Zoom in'}
+          </button>
+        </div>
       )}
+      <div
+        ref={viewport}
+        className={zoom ? 'preview zoomed' : 'preview'}
+        tabIndex={0}
+        aria-label="Score preview"
+      >
+        {failed ? (
+          'Score preview unavailable'
+        ) : src ? (
+          <img alt={'Sheet music preview of ' + title(item) + ', page ' + page} src={src} />
+        ) : (
+          <LoaderCircle className="spin" />
+        )}
+      </div>
     </div>
   )
 }
@@ -317,18 +569,20 @@ function Adjust({
 }) {
   const { score } = item
   const detectedTempo = item.detectedTempo ?? score.bpm
+  const [level, setLevel] = useState<PlayingLevel>(score.level ?? 'Advanced')
   const [name, setName] = useState(score.title)
   const [bpm, setBpm] = useState(score.bpm)
   const [meter, setMeter] = useState(score.beats + '/' + (score.denominator ?? 4))
+  const [fifths, setFifths] = useState(score.fifths ?? 0)
   function apply() {
-    const scale = bpm / score.bpm
-    const [beats, denominator] = meter.split('/').map(Number)
-    // Preserve playback timing when counting the pulse at half or double tempo.
-    const notes = score.notes.map((n) => ({ ...n, start: n.start * scale, duration: n.duration * scale }))
     finish({
       ...item,
       detectedTempo,
-      score: { ...score, title: name.trim(), bpm, notes, beats, denominator: denominator === 8 ? 8 : 4 },
+      score: {
+        ...applyNotation(score, bpm, meter, fifths),
+        title: name.trim(),
+        level,
+      },
     })
   }
   return (
@@ -345,10 +599,28 @@ function Adjust({
         <input value={name} maxLength={100} required onChange={(e) => setName(e.target.value)} />
       </label>
       <label>
+        Playing level
+        <select value={level} onChange={(e) => setLevel(e.target.value as PlayingLevel)}>
+          {playingLevels.map((option) => (
+            <option key={option}>{option}</option>
+          ))}
+        </select>
+      </label>
+      <label>
         Time signature
         <select value={meter} onChange={(e) => setMeter(e.target.value)}>
-          {['2/4', '3/4', '4/4', '6/8', '9/8', '12/8'].map((m) => (
+          {meters.map((m) => (
             <option key={m}>{m}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Key signature
+        <select value={fifths} onChange={(e) => setFifths(Number(e.target.value))}>
+          {Array.from({ length: 15 }, (_, i) => i - 7).map((n) => (
+            <option key={n} value={n}>
+              {n === 0 ? 'No sharps or flats' : Math.abs(n) + (n < 0 ? ' ♭' : ' ♯')}
+            </option>
           ))}
         </select>
       </label>
@@ -401,6 +673,8 @@ export function Details({
   const [deleting, setDeleting] = useState(false)
   const [editing, setEditing] = useState(false)
   const personal = 'score' in item
+  const score = personal ? item.score : undefined
+  const noteCount = useMemo(() => score && arrangeScore(score).notes.length, [score])
   if (personal && editing)
     return (
       <Adjust
@@ -458,7 +732,15 @@ export function Details({
         <img src={artwork(item)} alt="" />
         <div>
           <h2 id="dialog-heading">{title(item)}</h2>
-          <p>{personal ? item.score.bpm + ' BPM · ' + item.score.notes.length + ' notes' : item.composer}</p>
+          <p>
+            {personal
+              ? (item.score.level ? item.score.level + ' · ' : '') +
+                item.score.bpm +
+                ' BPM · ' +
+                noteCount +
+                ' notes'
+              : item.composer}
+          </p>
         </div>
         {personal ? (
           <button
@@ -478,7 +760,16 @@ export function Details({
         {play}
         {personal ? (
           <small>
-            Estimated score · {item.score.beats}/{item.score.denominator ?? 4} time
+            {item.review === 'queued'
+              ? 'Review queued'
+              : item.review === 'processing'
+                ? 'Review in progress'
+                : item.review === 'applied'
+                  ? 'OpenAI reviewed'
+                  : item.review === 'unavailable'
+                    ? 'Local only · Review unavailable'
+                    : 'Local estimate'}{' '}
+            · {item.score.beats}/{item.score.denominator ?? 4} time
           </small>
         ) : (
           <small>
@@ -486,12 +777,31 @@ export function Details({
           </small>
         )}
       </div>
+      {personal && pendingReview(item.review) && (
+        <small role="status">
+          You can close this tab. My Library will update when the review finishes. Saving edits keeps your
+          version.
+        </small>
+      )}
       {personal && item.reference && referenceURL(item.reference) && (
         <a className="inline-link source" target="_blank" rel="noreferrer" href={item.reference}>
           Open reference <ArrowUpRight size={16} />
         </a>
       )}
-      <Preview item={item} />
+      {personal ? (
+        <Preview item={item} />
+      ) : (
+        <>
+          <div className="preview">
+            <img src={'/sheet-music/' + item.id + '.webp'} alt={'Sheet music preview of ' + item.title} />
+          </div>
+          {item.freeLetterPdf && (
+            <a className="btn secondary full" href={item.freeLetterPdf} download>
+              <Download size={17} /> Download free PDF · US Letter
+            </a>
+          )}
+        </>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}
@@ -499,10 +809,15 @@ export function Details({
       )}
       {access ? (
         <>
-          <h3>Download files</h3>
+          <h3>{!personal && item.freeLetterPdf ? 'A4 score and digital files' : 'Download files'}</h3>
           <div className="downloads">
             {(['pdf', 'musicxml', 'mp3'] as const).map((f, i) => (
-              <button className="btn secondary" key={f} onClick={() => action(f)} disabled={!!working}>
+              <button
+                className={personal && f === 'pdf' ? 'btn primary' : 'btn secondary'}
+                key={f}
+                onClick={() => action(f)}
+                disabled={!!working}
+              >
                 {working === f ? <LoaderCircle className="spin" size={18} /> : <Download size={17} />}
                 {['PDF', 'MusicXML', 'MP3'][i]}
               </button>
@@ -515,7 +830,10 @@ export function Details({
               onClick={async () => {
                 setWorking('audio')
                 try {
-                  const { url } = await changeLibrary(item.owner!, { action: 'download', id: item.id })
+                  const { url } = await changeLibrary(item.owner!, {
+                    action: 'download',
+                    id: item.id,
+                  })
                   location.assign(url)
                 } catch {
                   setError('Could not load your original recording.')
@@ -556,7 +874,7 @@ export function Details({
         <>
           <p className="bundle">
             <FileText size={16} />
-            PDF &amp; MusicXML <Headphones size={16} />
+            A4 PDF &amp; MusicXML <Headphones size={16} />
             Piano MP3
           </p>
           {store.mode === 'stripe' && !store.user ? (

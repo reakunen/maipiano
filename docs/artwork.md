@@ -1,4 +1,4 @@
-# MyPiano artwork
+# MaiPiano artwork
 
 Generated with the built-in image generation tool. The panoramic banner is saved as `public/art/hero.webp`. Each cover sheet was divided into four individual WebP files for responsive cards.
 

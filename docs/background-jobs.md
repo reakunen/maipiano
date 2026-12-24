@@ -1,0 +1,35 @@
+# Background notation review
+
+**Decision** — Use direct S3 uploads, a standard SQS queue and one Lambda worker in `us-west-2`. The [SAM template](../infra/background.yaml) describes the deployment. Adding these files to the repository creates no cloud resources.
+
+The browser still detects notes with [Basic Pitch](../lib/transcribe.ts) and generates [MusicXML](../lib/musicxml.ts) and [PDF](../lib/exports.ts). The optional [GPT-6.3 Astra review](../lib/openai-notation.ts) estimates meter, key signature and pulse. The local score remains playable if review fails. Full server-side note transcription and saved export files are future work.
+
+[Configuration](../lib/queue.ts) selects the review path. Set `REVIEW_QUEUE_URL` to enable queued review. Without it, only loopback development sites with `OPENAI_API_KEY` can run synchronous reviews. A zero monthly budget disables review. The deployed web server needs no OpenAI key in queue mode.
+
+## Why the audio takes a separate path
+
+A two-minute MP3 becomes 5,292,000 bytes of mono 16-bit PCM at 22,050 Hz. This exceeds the default [Vercel Function request limit](https://vercel.com/docs/functions/limitations#request-body-size) of 4.5 MB. Increasing the request timeout cannot fix HTTP 413. Direct S3 upload keeps the audio out of Next.js. Even the app's five-minute maximum takes about 17.6 MB as base64, within [Astra's limits](https://developers.openai.com/api/docs/guides/audio-understanding#formats-and-limits) of 20 minutes per clip, 50 MiB per inline URL and 64 MiB decoded per request.
+
+An eight-minute **processing time** is a design example. It fits the [worker's](../worker/review.ts) ten-minute OpenAI deadline and 12-minute Lambda timeout. Users need to keep the tab open through local detection, upload and enqueueing. Once the job is queued, they can leave and return to My Library.
+
+[Vercel Workflows](https://vercel.com/docs/workflows/pricing) can checkpoint steps and wait indefinitely, but an individual step inherits its function timeout. [Temporal](https://docs.temporal.io/workers) adds a workflow service and worker processes. A single AWS queue reuses our private bucket and gives this one bounded task a retry policy. Consider a container worker if processing outgrows [Lambda's timeout](https://docs.aws.amazon.com/lambda/latest/dg/configuration-timeout.html).
+
+## Queue contract
+
+1. Save the local score first. Require the verified Firebase session and explicit consent to send authorized audio. Check the origin on mutations. Derive the library owner server-side and verify ownership of the score on each request.
+2. Use [`POST /api/notation`](../app/api/notation/route.ts) with `prepare` to attach a unique job ID to the saved revision. Upload directly to `app/reviews/<owner>/<job-id>/audio.pcm` using a five-minute PUT URL signed for the exact length, PCM type and no overwrite. The `submit` action checks the object and returns HTTP 202 after enqueueing. SQS carries only the opaque owner hash and job ID.
+3. [SQS can deliver duplicates](https://docs.aws.amazon.com/lambda/latest/dg/with-sqs.html). Use an [S3 conditional write](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html) on the library index to claim the saved revision before reserving budget and calling OpenAI. Retry safe storage operations. If a worker dies after submission, keep the reservation and avoid automatically resubmitting an uncertain paid call. An interrupted review may therefore need manual follow-up.
+4. Validate the reply and update only the claimed revision. Discard late results after edits or deletion. [Library status](../lib/collection.ts) moves from queued to processing to applied or unavailable. Queued jobs become unavailable after six hours and processing jobs after 15 minutes. Delete temporary PCM on completion or failure. Original recording storage is a separate opt-in.
+
+## Deployment checklist
+
+1. Keep the existing S3 bucket private. Check [CORS](../infra/cors.json) for the exact browser origin. Add a [lifecycle rule](https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-expire-general-considerations.html) scoped to `app/reviews/` that expires objects after one day, including noncurrent versions if versioning is enabled. Expiry is asynchronous. Preserve existing rules and all permanent library objects.
+2. Store the API key as a plain SecretString in Secrets Manager. The deployment role needs access to resolve it. Restrict access to Lambda configuration and update the function configuration after [secret rotation](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/dynamic-references-secretsmanager.html). The worker uses `store: false`. [OpenAI abuse-monitoring retention](https://developers.openai.com/api/docs/guides/your-data) can still apply.
+3. From the repository root, run `npm run build:worker` to produce `dist/background/index.mjs`. When ready to deploy, use [SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-cli-command-reference-sam-deploy.html) with `sam deploy --guided --template-file infra/background.yaml --region us-west-2 --profile maipiano --capabilities CAPABILITY_IAM`. Supply `PrivateBucket`, `OpenAISecretArn` and `MonthlyBudgetUsd`. Match the web budget.
+4. Set server-only `REVIEW_QUEUE_URL` to the stack's `ReviewQueueUrl`. Verify the [web role](../infra/runtime-policy.json) has `s3:PutObject`, `s3:GetObject` and `s3:DeleteObject` for `app/reviews/*/*/audio.pcm`. Add this [queue permission](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-api-permissions-reference.html), replacing the placeholder with the exact `ReviewQueueArn` output.
+
+   ```json
+   { "Effect": "Allow", "Action": "sqs:SendMessage", "Resource": "<ReviewQueueArn>" }
+   ```
+
+5. Test with authorized audio in staging. Close the tab after enqueueing, replay a duplicate message and edit the score mid-review. Verify one paid attempt at most, preserved edits and PCM cleanup. Monitor queue age and alert on visible dead letters. The [event mapping](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html) processes one message per invocation, up to two at once, with 72 minutes of visibility and redrive after five receives. Retention is one day for the main queue and 14 days for dead letters and logs. Keep private audio, signed URLs and tokens out of logs.

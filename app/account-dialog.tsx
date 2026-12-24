@@ -36,6 +36,10 @@ function explanation(error: unknown) {
   const code = (error as { code?: string }).code
   if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return ''
   if (code === 'auth/popup-blocked') return 'Allow pop-ups for this site and try again.'
+  if (code === 'auth/unauthorized-domain' || code === 'auth/unauthorized-continue-uri')
+    return 'This site is not authorized for sign-in. Open MaiPiano on its configured domain.'
+  if (code === 'auth/operation-not-allowed')
+    return 'This sign-in method is unavailable. Try another method.'
   if (code === 'auth/too-many-requests') return 'Too many attempts. Wait a few minutes and try again.'
   if (code === 'auth/invalid-email') return 'Enter a valid email address.'
   if (code === 'auth/email-already-in-use' || code === 'auth/account-exists-with-different-credential')
@@ -279,7 +283,7 @@ export function AccountDialog({
     <div className="auth-panel">
       <div className="auth-brand">
         <img src="/icon.svg" width={28} height={28} alt="" />
-        MyPiano
+        MaiPiano
       </div>
       {heading && (
         <div className="auth-envelope">
@@ -415,7 +419,7 @@ export function AccountDialog({
               </div>
               {confirmAll ? (
                 <div className="auth-confirm">
-                  <p>Sign out of MyPiano on every device, including this one?</p>
+                  <p>Sign out of MaiPiano on every device, including this one?</p>
                   <button className="btn primary full" onClick={() => run(() => logout(true))}>
                     Sign out all devices
                   </button>
@@ -479,7 +483,7 @@ export function AccountDialog({
           )}
           {signIn ? (
             <p className="auth-switch">
-              {login ? 'New to MyPiano?' : 'Already have an account?'}{' '}
+              {login ? 'New to MaiPiano?' : 'Already have an account?'}{' '}
               <button className="auth-link" onClick={() => go(login ? 'signup' : 'login')}>
                 {login ? 'Create account' : 'Sign in'}
               </button>

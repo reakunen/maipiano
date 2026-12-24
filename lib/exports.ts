@@ -1,4 +1,5 @@
 import type { VerovioModule } from 'verovio'
+import { arrangeScore } from './arrangement'
 import { escapeXML, musicXML } from './musicxml'
 import type { Score } from './score'
 
@@ -58,7 +59,10 @@ async function engrave(score: Score) {
       pageMarginRight: 125,
       spacingStaff: 10,
       spacingSystem: 12,
+      spacingLinear: score.level === 'Beginner' ? 0.45 : 0.35,
       justifyVertically: true,
+      breaksNoWidow: true,
+      minLastJustification: 0.55,
     })
     if (!toolkit.loadData(musicXML(score)) || !toolkit.getPageCount()) {
       throw new Error('Unable to lay out the score.')
@@ -72,23 +76,43 @@ async function engrave(score: Score) {
 
 function pageSVG(toolkit: Awaited<ReturnType<typeof engrave>>, score: Score, page: number) {
   const svg = toolkit.renderToSVG(page)
-  const title = score.title.trim().slice(0, 64)
-  const size = Math.min(76, 3100 / title.length)
+  const title = Array.from(score.title.trim()).slice(0, 64).join('')
+  const size = Math.min(76, 3000 / Math.max(1, title.length))
+  const byline = [score.composer.slice(0, 72), score.level].filter(Boolean).join(' · ')
   const heading = `<g fill="#17161b" font-family="Times New Roman, serif" text-anchor="middle">
-    <text x="1050" y="150" font-size="${size}">${escapeXML(title)}</text>
-    <text x="1050" y="220" font-size="40" font-style="italic">${escapeXML(score.composer.slice(0, 72))}</text>
+    <text class="score-title" x="1050" y="150" font-size="${size}">${escapeXML(title)}</text>
+    <text x="1050" y="220" font-size="40" font-style="italic">${escapeXML(byline)}</text>
     <text x="1050" y="2890" font-size="32">${page} / ${toolkit.getPageCount()}</text>
   </g>`
   return svg.replace(/<\/svg>\s*$/, () => heading + '</svg>')
 }
 
-export async function previewPage(score: Score): Promise<string> {
-  validate(score)
+// The built-in PDF fonts cannot encode many characters found in filenames.
+// Use the browser's fonts for these titles while keeping all notation vector.
+function titleImage(text: string, size: number) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 2100
+  canvas.height = 200
+  const ctx = canvas.getContext('2d')!
+  ctx.font = `${size}px "Times New Roman", serif`
+  ctx.textAlign = 'center'
+  ctx.fillStyle = '#17161b'
+  ctx.fillText(text, 1050, 150, 1850)
+  return canvas.toDataURL('image/png')
+}
+
+function edition(source: Score) {
+  validate(source)
+  return arrangeScore(source)
+}
+
+export async function openPreview(source: Score) {
+  const score = edition(source)
   const toolkit = await engrave(score)
-  try {
-    return pageSVG(toolkit, score, 1)
-  } finally {
-    toolkit.destroy()
+  return {
+    pages: toolkit.getPageCount(),
+    render: (page: number) => pageSVG(toolkit, score, page),
+    close: () => toolkit.destroy(),
   }
 }
 
@@ -97,12 +121,19 @@ async function pdfFile(score: Score) {
   const toolkit = await engrave(score)
   try {
     const pdf = new jsPDF({ format: 'a4', unit: 'mm', compress: true, putOnlyUsedFonts: true })
-    pdf.setProperties({ title: score.title, author: score.composer, creator: 'MyPiano.com' })
+    pdf.setProperties({ title: score.title, author: score.composer, creator: 'MaiPiano.com' })
     const parser = new DOMParser()
+    let image: string | undefined
     for (let page = 1; page <= toolkit.getPageCount(); page++) {
       if (page > 1) pdf.addPage()
       const svg = parser.parseFromString(pageSVG(toolkit, score, page), 'image/svg+xml')
       if (svg.querySelector('parsererror')) throw new Error('Unable to format the score.')
+      const title = svg.querySelector('.score-title')
+      if (title?.textContent && /[^\x20-\x7e]/.test(title.textContent)) {
+        image ??= titleImage(title.textContent, Number(title.getAttribute('font-size')))
+        pdf.addImage(image, 'PNG', 0, 0, 210, 20, 'score-title')
+        title.remove()
+      }
       // svg2pdf uses the PDF viewport for nested SVGs without dimensions.
       // Give Verovio's internal 10x coordinate system its outer page size.
       const scoreLayer = svg.querySelector('svg.definition-scale')
@@ -131,14 +162,14 @@ async function pdfFile(score: Score) {
   }
 }
 
-export async function previewAudio(score: Score): Promise<Blob> {
-  validate(score)
+export async function previewAudio(source: Score): Promise<Blob> {
+  const score = edition(source)
   const { renderMp3 } = await import('./piano')
   return renderMp3(score, 30)
 }
 
-export async function scoreFile(score: Score, format: Format): Promise<Blob> {
-  validate(score)
+export async function scoreFile(source: Score, format: Format): Promise<Blob> {
+  const score = edition(source)
   switch (format) {
     case 'musicxml':
       return new Blob([musicXML(score)], { type: 'application/vnd.recordare.musicxml+xml' })

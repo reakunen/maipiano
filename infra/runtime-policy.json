@@ -13,6 +13,16 @@
     },
     {
       "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject"],
+      "Resource": "arn:aws:s3:::maipiano-private-ddcc5b67a9e4b0/app/usage/openai/????-??.json"
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+      "Resource": "arn:aws:s3:::maipiano-private-ddcc5b67a9e4b0/app/reviews/*/*/audio.pcm"
+    },
+    {
+      "Effect": "Allow",
       "Action": "s3:DeleteObject",
       "Resource": [
         "arn:aws:s3:::maipiano-private-ddcc5b67a9e4b0/app/users/*/audio/*",

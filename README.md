@@ -1,21 +1,22 @@
-# MyPiano.com
+# MaiPiano.com
 
 A Next.js piano sheet music shop and local audio transcription app. The name is a project name. No domain or hosting account is configured.
 
-[Project architecture](docs/architecture.md) · [Connect S3, Firebase and Stripe](docs/backend.md) · [Desktop preview](docs/desktop.png) · [Phone preview](docs/mobile.png) · [Artwork and generation prompts](docs/artwork.md)
+[Requirements](docs/requirements.md) · [SQS setup](docs/background-jobs.md) · [Project architecture](docs/architecture.md) · [Connect S3, Firebase, OpenAI and Stripe](docs/backend.md) · [Desktop preview](docs/desktop.png) · [Phone preview](docs/mobile.png) · [Artwork and generation prompts](docs/artwork.md)
 
 ## Run locally
 
 Use Node.js 24 and npm. Install with `npm ci`, then run `npm run dev` and open http://localhost:3000. The install step copies the Verovio WASM module to `public/`. Use the npm scripts so Webpack handles the worker and dynamic imports.
 
-- Open a piece to see the first page of its preview, play up to 30 seconds and download files. Bach’s Prelude in C Major is free. The remaining works have sample prices. Development defaults to clearly marked, no-charge demo checkout.
-- To try transcription without supplying a recording, search for Bach, download the free MP3 and upload it. Solo piano works best. MP3, WAV and M4A are accepted up to 30 MB and five minutes, subject to browser codec support. Only use audio you have permission to transcribe.
-- The settings button on an uploaded score changes its title, meter, and the half-time or double-time interpretation of the beat. Download the printable PDF, editable MusicXML or synthesized piano MP3. MP3 playback follows the score and does not contain the original recording.
+- Swipe or use the arrow keys in **Popular sheet music**. Open a piece to see the first page of its preview, play up to 30 seconds and download files. Choose **Free PDF** on Clair de Lune or Für Elise for a complete US Letter edition. Bach’s Prelude in C Major is free. The remaining works have sample prices. Development defaults to clearly marked, no-charge demo checkout.
+- To try transcription without supplying a recording, choose **Upload audio** and **Try a 30-second sample of Für Elise**, choose **Beginner**, **Intermediate** or **Advanced**, then **Create sheet music**. The demo uses the catalog meter and tempo. Browse each page and zoom in before downloading the PDF. Solo piano works best. MP3, WAV and M4A are accepted up to 30 MB and five minutes, subject to browser codec support. Only use audio you have permission to transcribe.
+- **MP3 converter** in the footer or **Upload audio → Convert a file to MP3** converts local mono or stereo audio and compatible video files to a 192 kbps MP3. Download it or use it for sheet music. Files up to five minutes and 100 MB are supported, depending on browser codecs. Links are optional references.
+- The settings button on an uploaded score changes its playing level, title, key signature, meter, and the half-time or double-time interpretation of the beat. Download the printable PDF, editable MusicXML or synthesized piano MP3. MP3 playback follows the score and does not contain the original recording.
 - Sign in with Google or verified email and password to sync scores and favorites through a private S3 bucket. Archiving original recordings is optional. Guests keep their library in the current browser and can copy it into an account later. Stripe purchases follow the signed-in account. Demo purchases are browser-only.
 
 ## How it works
 
-`lib/transcribe.worker.ts` runs [Basic Pitch](https://github.com/spotify/basic-pitch-ts) with TensorFlow.js locally. A second pass checks proposed repeat strikes and harmonics against the audio, estimates tempo and key, and rounds note timing to sixteenth notes. The initial meter is 4/4. The worker is terminated after each job. The app uses no paid transcription API. Original recordings go to Amazon S3 only when requested.
+`lib/transcribe.worker.ts` runs [Basic Pitch](https://github.com/spotify/basic-pitch-ts) with TensorFlow.js locally. A second pass checks proposed repeat strikes and harmonics against the audio, estimates tempo and key, and rounds note timing to sixteenth notes. The initial meter is 4/4. The worker is terminated after each job. A signed-in user can opt in to [OpenAI audio review](docs/backend.md#3-enable-optional-openai-audio-review) for meter, key and beat grouping when configured. In production, [S3, SQS and Lambda](docs/background-jobs.md) handle this optional review. Keep the tab open until confirmation that the review is queued, then check My Library later. This sends a mono copy of the recording to GPT-6.3 Astra. If review fails the local score still works. A shared monthly budget defaults to $90 of estimated review costs. Original recordings go to Amazon S3 only when requested.
 
 `lib/musicxml.ts` builds two-staff MusicXML. `lib/exports.ts` uses Verovio, svg2pdf.js, and jsPDF for score previews and PDF generation. `lib/piano.ts` renders existing note data using a synthesized piano timbre and LAME MP3 encoding. The store uses the original public-domain PDF engraving. Digitally reconstructed playback and MusicXML can differ from that engraving. Automatic transcription can misread notes, meter, sustain, and hand placement, especially with vocals, complex mixes and expressive timing. Edit MusicXML in a notation editor for publication.
 
@@ -36,6 +37,7 @@ For scale, 1,000 three-minute MP3 files at 128 kbps take roughly 2.88 GB before 
 
 ## Testing and deployment
 
+- `npm run build:worker` bundles the Lambda handler. After `npm run build`, run `npm run test:queue` for the local SQS, S3, Firebase and OpenAI fixtures. Run `npm run test:converter` and `npm run test:carousel` with a local server on localhost:3000.
 - `npm test` runs the score, encoder, S3 concurrency, access control and checkout tests. After building, `npm run test:accounts` uses the Firebase Auth emulator to check Google, email verification, password recovery and session handling, library sync, private storage and Stripe events using local provider fixtures. `npm run typecheck` checks TypeScript. With the named AWS profile configured, `npm run test:s3` writes and removes temporary objects in the real bucket.
 - `npm run test:flows` runs a Chrome integration test against a local demo at http://127.0.0.1:3000. Override the address with `TEST_ORIGIN`. It checks the paywall, previews, demo receipt, downloads, transcription, settings, local library, mobile search and filters. Requires installed Google Chrome.
 - `npm run build` creates the production build. `npm start` serves it with paid checkout disabled by default. To preview the production build locally in demo mode, use `STORE_DEMO=true npm start` without a Stripe key.

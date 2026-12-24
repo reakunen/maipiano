@@ -1,0 +1,112 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: MaiPiano optional notation review in us-west-2. The private bucket and API secret already exist.
+
+Parameters:
+  PrivateBucket:
+    Type: String
+    Description: Name of the existing private MaiPiano bucket in us-west-2.
+    AllowedPattern: '[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]'
+  OpenAISecretArn:
+    Type: String
+    Description: Secrets Manager ARN for the OpenAI key stored as a plain SecretString.
+    AllowedPattern: 'arn:aws:secretsmanager:us-west-2:[0-9]{12}:secret:[a-zA-Z0-9/_+=.@-]+'
+  MonthlyBudgetUsd:
+    Type: Number
+    Default: 90
+    MinValue: 0
+    MaxValue: 100
+    Description: Shared monthly review budget in USD. Match OPENAI_MONTHLY_BUDGET_USD in the web app.
+
+Resources:
+  DeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      SqsManagedSseEnabled: true
+      MessageRetentionPeriod: 1209600
+  ReviewQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      SqsManagedSseEnabled: true
+      MessageRetentionPeriod: 86400
+      # Six times the worker timeout, with no batching window.
+      VisibilityTimeout: 4320
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt DeadLetterQueue.Arn
+        maxReceiveCount: 5
+  WorkerLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 14
+  WorkerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ReviewOneScore
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [sqs:ReceiveMessage, sqs:DeleteMessage, sqs:GetQueueAttributes]
+                Resource: !GetAtt ReviewQueue.Arn
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt WorkerLogs.Arn
+              # GetObject on a missing index or monthly counter must return 404.
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}'
+              - Effect: Allow
+                Action: [s3:GetObject, s3:DeleteObject]
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}/app/reviews/*/*/audio.pcm'
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}/app/users/*/index.json'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}/app/usage/openai/????-??.json'
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}/app/users/*/scores/*.json'
+  ReviewWorker:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../dist/background/
+      Handler: index.handler
+      Runtime: nodejs24.x
+      Architectures: [arm64]
+      Role: !GetAtt WorkerRole.Arn
+      MemorySize: 1024
+      Timeout: 720
+      LoggingConfig:
+        LogGroup: !Ref WorkerLogs
+      Environment:
+        Variables:
+          S3_BUCKET: !Ref PrivateBucket
+          OPENAI_API_KEY: !Sub '{{resolve:secretsmanager:${OpenAISecretArn}:SecretString}}'
+          OPENAI_MONTHLY_BUDGET_USD: !Ref MonthlyBudgetUsd
+      Events:
+        ReviewRequested:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt ReviewQueue.Arn
+            BatchSize: 1
+            ScalingConfig:
+              MaximumConcurrency: 2
+
+Outputs:
+  ReviewQueueUrl:
+    Description: Set REVIEW_QUEUE_URL on the Next.js server.
+    Value: !Ref ReviewQueue
+  ReviewQueueArn:
+    Description: Restrict the web role's sqs:SendMessage permission to this ARN.
+    Value: !GetAtt ReviewQueue.Arn
+  DeadLetterQueueName:
+    Description: Monitor ApproximateNumberOfMessagesVisible on this queue.
+    Value: !GetAtt DeadLetterQueue.QueueName

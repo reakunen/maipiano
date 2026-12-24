@@ -1,0 +1,28 @@
+// Preloaded only into the account test's Next server. Keep all test audio local.
+import assert from 'node:assert/strict'
+
+const original = globalThis.fetch
+let calls = 0
+globalThis.fetch = async (input, init) => {
+  const url = new URL(input instanceof Request ? input.url : input)
+  if (url.hostname !== 'api.openai.com') return original(input, init)
+  const request = new Request(input, init)
+  assert.equal(request.headers.get('Authorization'), 'Bearer fixture-openai')
+  assert.equal(url.pathname, '/v1/responses')
+  const payload = await request.json()
+  assert.equal(payload.store, false)
+  assert.equal(payload.model, 'gpt-6.3-astra')
+  const [audio] = payload.input[0].content
+  assert.equal(audio.format.sample_rate, 22050)
+  assert.match(audio.audio_url, /^data:audio\/pcm;base64,/)
+  assert.ok(Buffer.from(audio.audio_url.split(',')[1], 'base64').length > 100000)
+  assert.ok(!JSON.stringify(payload).includes('My test.mp3'))
+  assert.equal(payload.text.format.strict, true)
+  assert.equal(payload.text.format.schema.additionalProperties, false)
+  if (++calls > 1) return Response.json({ error: { code: 'credit_balance_exhausted' } }, { status: 429 })
+  const text = JSON.stringify({ meter: '3/8', pulse: 'half', fifths: 0 })
+  return Response.json({
+    status: 'completed',
+    output: [{ type: 'reasoning' }, { type: 'message', content: [{ type: 'output_text', text }] }],
+  })
+}

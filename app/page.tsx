@@ -9,6 +9,7 @@ import {
   Sparkles,
   Upload as UploadIcon,
   CirclePlay,
+  Download,
   AudioLines,
   X,
   Menu,
@@ -16,7 +17,6 @@ import {
   Check,
   Command,
   Music2,
-  ChevronLeft,
   ChevronRight,
 } from 'lucide-react'
 import { catalog, type Piece } from '@/lib/catalog'
@@ -25,6 +25,7 @@ import {
   type Item,
   type Upload,
   type Recording,
+  pendingReview,
   accountLibrary,
   changeLibrary,
   resolveRecording,
@@ -36,9 +37,11 @@ import {
   artwork,
   title,
 } from '@/lib/library'
+import { queueRecording } from '@/lib/notation'
 import { Modal, Guide, UploadForm, Details } from './dialogs'
 import { AccountDialog } from './account-dialog'
 import { usePlayer } from './player'
+import { PopularCarousel } from './popular-carousel'
 
 const views = ['home', 'browse', 'library', 'favorites'] as const
 type View = (typeof views)[number]
@@ -53,9 +56,9 @@ const getView = () => views.find((v) => location.hash === '#' + v) || 'home'
 
 function Logo() {
   return (
-    <a href="#home" className="logo" aria-label="MyPiano.com home">
+    <a href="#home" className="logo" aria-label="MaiPiano.com home">
       <img src="/icon.svg" width="36" height="36" alt="" />
-      MyPiano
+      MaiPiano
     </a>
   )
 }
@@ -74,17 +77,21 @@ function Difficulty({ piece }: { piece: Piece }) {
 
 export default function Home() {
   const [view, setView] = useState<View>('home')
-  const [modal, setModal] = useState<'guide' | 'upload' | 'account' | Item>()
+  const [modal, setModal] = useState<'guide' | 'upload' | 'converter' | 'account' | Item>()
   const [favorites, setFavorites] = useState<string[]>([])
   const [uploads, setUploads] = useState<Recording[]>([])
-  const [store, setStore] = useState<Store>({ mode: 'disabled', owned: [], authEnabled: false, user: null })
+  const [store, setStore] = useState<Store>({
+    mode: 'disabled',
+    owned: [],
+    authEnabled: false,
+    user: null,
+  })
   const [msg, setMsg] = useState('')
   const [returnPiece, setReturnPiece] = useState<Piece>()
   const [fresh, setFresh] = useState(false)
   const [query, setQuery] = useState('')
   const [level, setLevel] = useState(levels[0])
   const [sort, setSort] = useState('Popular')
-  const [group, setGroup] = useState(0)
   const [mobile, setMobile] = useState<'menu' | 'search'>()
   const search = useRef<HTMLInputElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -228,6 +235,43 @@ export default function Home() {
     }
   }, [notify])
 
+  const awaitingReview =
+    uploads.some((i) => pendingReview(i.review)) ||
+    !!(modal && typeof modal === 'object' && 'score' in modal && pendingReview(modal.review))
+  useEffect(() => {
+    if (!owner || !awaitingReview) return
+    let live = true
+    let checking = false
+    async function check(user: string) {
+      if (checking || document.hidden) return
+      checking = true
+      const revision = revisions.current
+      try {
+        const { items } = await accountLibrary(user)
+        if (!live || revision !== revisions.current) return
+        const byId = new Map(items.map((row) => [row.id, row]))
+        setUploads((old) =>
+          old.map((i) => (pendingReview(i.review) && !pending.current.has(i.id) ? (byId.get(i.id) ?? i) : i)),
+        )
+        if (modal && typeof modal === 'object' && 'score' in modal && pendingReview(modal.review)) {
+          const row = byId.get(modal.id)
+          if (!row || pending.current.has(row.id) || modal.review === row.review) return
+          const updated = await resolveRecording(row)
+          if (live && revision === revisions.current) setModal((prev) => (prev === modal ? updated : prev))
+        }
+      } catch {
+        // Preserve the local preview during network interruptions.
+      } finally {
+        checking = false
+      }
+    }
+    const timer = window.setInterval(() => check(owner), 10000)
+    return () => {
+      live = false
+      window.clearInterval(timer)
+    }
+  }, [owner, awaitingReview, modal])
+
   async function importLocal() {
     if (!owner) return 0
     const local = await readUploads()
@@ -267,10 +311,11 @@ export default function Home() {
     setReturnPiece(undefined)
     setModal(value)
   }
-  async function save(item: Upload, file?: File) {
+  async function save(item: Upload, file?: File, reviewPCM?: ArrayBuffer) {
     player.stop()
     revisions.current++
-    const record = owner ? { ...item, owner } : item
+    let record: Upload = owner ? { ...item, owner } : item
+    if (pendingReview(record.review)) record = { ...record, review: undefined }
     const put = (value: Upload) =>
       setUploads((prev) =>
         [value, ...prev.filter((i) => i.id !== value.id)].sort((a, b) => b.created - a.created),
@@ -298,6 +343,18 @@ export default function Home() {
     try {
       await changeLibrary(owner, { action: 'save', item: record })
       saved = true
+      if (reviewPCM) {
+        try {
+          await queueRecording(item.id, owner, reviewPCM)
+          record = { ...record, review: 'queued' }
+        } catch {
+          record = { ...record, review: 'unavailable' }
+          notify('Could not confirm audio review. Your local score is ready.')
+        }
+        put(record)
+        const updated = record
+        setModal((prev) => (typeof prev === 'object' && prev.id === item.id ? updated : prev))
+      }
       if (file) {
         const ext = await archive(owner, item.id, file)
         const complete = { ...record, audioExt: ext }
@@ -354,7 +411,11 @@ export default function Home() {
           if (owner) {
             pending.current.add(piece.id)
             try {
-              await changeLibrary(owner, { action: 'favorite', piece: piece.id, active: !active })
+              await changeLibrary(owner, {
+                action: 'favorite',
+                piece: piece.id,
+                active: !active,
+              })
             } catch {
               setFavorites((prev) => (active ? prev.concat(piece.id) : prev.filter((id) => id !== piece.id)))
               notify('Could not save your favorites.')
@@ -376,10 +437,22 @@ export default function Home() {
     )
   }
   function card(piece: Piece) {
+    const freePdf =
+      piece.freeLetterPdf ?? (piece.price === 0 ? '/api/scores/' + piece.id + '?format=pdf' : null)
     return (
       <article key={piece.id} className="card">
         <div className="cover">
           <img src={artwork(piece)} alt="" />
+          {freePdf && (
+            <a
+              className="free-pdf"
+              href={freePdf}
+              download
+              aria-label={'Download free PDF of ' + piece.title}
+            >
+              <Download size={15} /> Free PDF
+            </a>
+          )}
           {favorite(piece)}
           {player.button(piece)}
           <span className="duration">{piece.duration}</span>
@@ -387,7 +460,14 @@ export default function Home() {
         <div className="card-title">
           <button onClick={() => open(piece)}>{piece.title}</button>
           <strong>
-            {store.owned.includes(piece.id) ? <Check size={18} aria-label="Purchased" /> : price(piece)}
+            {store.owned.includes(piece.id) ? (
+              <Check size={18} aria-label="Purchased" />
+            ) : (
+              <>
+                {piece.freeLetterPdf && <small>Bundle </small>}
+                {price(piece)}
+              </>
+            )}
           </strong>
         </div>
         <p>{piece.composer}</p>
@@ -525,8 +605,8 @@ export default function Home() {
                   <em>piano sheet music</em>
                 </h1>
                 <p>
-                  Upload a recording and get a piano score you can
-                  <br className="wide" /> download as PDF, MusicXML, and MP3.
+                  Upload a recording and turn it into a printable PDF.
+                  <br className="wide" /> Preview the score or edit it with MusicXML.
                 </p>
                 <div className="actions">
                   <button className="btn primary" onClick={() => open('upload')}>
@@ -540,33 +620,7 @@ export default function Home() {
                 </div>
               </div>
             </section>
-            <section className="popular">
-              <div className="section-top">
-                <h2>Popular sheet music</h2>
-                <div className="row">
-                  <a className="inline-link" href="#browse">
-                    View all <ArrowRight size={17} />
-                  </a>
-                  <button
-                    className="round arrow"
-                    aria-label="Previous pieces"
-                    onClick={() => setGroup(group ? 0 : 1)}
-                  >
-                    <ChevronLeft size={19} />
-                  </button>
-                  <button
-                    className="round arrow"
-                    aria-label="Next pieces"
-                    onClick={() => setGroup(group ? 0 : 1)}
-                  >
-                    <ChevronRight size={19} />
-                  </button>
-                </div>
-              </div>
-              <div className="grid" key={group}>
-                {catalog.slice(group * 4, group * 4 + 4).map(card)}
-              </div>
-            </section>
+            <PopularCarousel>{catalog.map(card)}</PopularCarousel>
           </>
         ) : (
           <>
@@ -620,9 +674,17 @@ export default function Home() {
                                 ? ' · Sync incomplete'
                                 : syncing.includes(i.id)
                                   ? ' · Saving…'
-                                  : i.audioExt
-                                    ? ' · Original audio'
-                                    : ''}
+                                  : i.review === 'queued'
+                                    ? ' · Review queued'
+                                    : i.review === 'processing'
+                                      ? ' · Reviewing'
+                                      : i.review === 'applied'
+                                        ? ' · Reviewed'
+                                        : i.review === 'unavailable'
+                                          ? ' · Review unavailable'
+                                          : i.audioExt
+                                            ? ' · Original audio'
+                                            : ''}
                             </small>
                           </button>
                           {player.button(i)}
@@ -690,10 +752,11 @@ export default function Home() {
       </main>
       <footer>
         <div className="wrap">
-          <span>© 2026 MyPiano.com</span>
+          <span>© 2026 MaiPiano.com</span>
           <a href="#browse">Sheet Music</a>
           <button onClick={() => open('guide')}>How it works</button>
           <a href="#library">My Library</a>
+          <button onClick={() => open('converter')}>MP3 converter</button>
           <a href="/credits.txt" target="_blank" rel="noreferrer">
             Credits
           </a>
@@ -714,8 +777,15 @@ export default function Home() {
             />
           ) : modal === 'guide' ? (
             <Guide start={() => open('upload')} />
-          ) : modal === 'upload' ? (
-            <UploadForm complete={save} cloud={!!owner} />
+          ) : modal === 'upload' || modal === 'converter' ? (
+            <UploadForm
+              converter={modal === 'converter'}
+              complete={save}
+              owner={owner}
+              audioReview={store.audioReview}
+              queuedReview={store.queuedReview}
+              notify={notify}
+            />
           ) : (
             <Details
               item={modal}

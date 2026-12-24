@@ -8,15 +8,19 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 
 export const storageReady = () => !!(process.env.S3_BUCKET && process.env.AWS_REGION)
+// A local next start also runs with NODE_ENV=production. Only loopback sites
+// may use the developer profile. Deployments use the server's IAM role.
+export function localAwsProfile(origin: string | undefined, profile: string | undefined) {
+  return origin && /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/?$/.test(origin)
+    ? profile || undefined
+    : undefined
+}
 let instance: S3Client | undefined
 function client() {
   if (!storageReady()) throw new Error('Missing S3 configuration')
-  // The CLI login profile is for local development only. Deployment uses the default IAM role chain.
-  const profile =
-    process.env.NODE_ENV === 'production' ? undefined : process.env.MAIPIANO_AWS_PROFILE || undefined
   return (instance ??= new S3Client({
     region: process.env.AWS_REGION,
-    profile,
+    profile: localAwsProfile(process.env.STORE_ORIGIN, process.env.MAIPIANO_AWS_PROFILE),
     requestChecksumCalculation: 'WHEN_REQUIRED',
     responseChecksumValidation: 'WHEN_REQUIRED',
     forcePathStyle: !!process.env.AWS_ENDPOINT_URL_S3,
@@ -38,7 +42,10 @@ export async function readJson<T>(key: string): Promise<{ value: T; tag: string 
   try {
     const response = await client().send(new GetObjectCommand(object(key)))
     if (!response.Body || !response.ETag) throw new Error('Incomplete object')
-    return { value: JSON.parse(await response.Body.transformToString()), tag: response.ETag }
+    return {
+      value: JSON.parse(await response.Body.transformToString()),
+      tag: response.ETag,
+    }
   } catch (error) {
     if (status(error) === 404 && (error as Error).name === 'NoSuchKey') return
     throw error
@@ -80,11 +87,12 @@ export async function removeObject(key: string) {
 
 const types = { mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4' }
 export type AudioExt = keyof typeof types
+const mediaTypes = { ...types, pcm: 'audio/pcm' }
 export const audioLimit = 30 * 1024 * 1024
-export async function existingAudio(key: string, ext: AudioExt) {
+export async function existingAudio(key: string, ext: keyof typeof mediaTypes) {
   try {
     const result = await client().send(new HeadObjectCommand(object(key)))
-    if (!result.ContentLength || result.ContentLength > audioLimit || result.ContentType !== types[ext])
+    if (!result.ContentLength || result.ContentLength > audioLimit || result.ContentType !== mediaTypes[ext])
       throw new Error('Invalid recording')
     return result.ContentLength
   } catch (error) {
@@ -92,12 +100,12 @@ export async function existingAudio(key: string, ext: AudioExt) {
     throw error
   }
 }
-export async function signAudio(key: string, ext: AudioExt, size: number) {
+export async function signAudio(key: string, ext: keyof typeof mediaTypes, size: number) {
   if (!Number.isInteger(size) || size < 1 || size > audioLimit) throw new Error('Invalid size')
   const command = new PutObjectCommand({
     ...object(key),
     ContentLength: size,
-    ContentType: types[ext],
+    ContentType: mediaTypes[ext],
     IfNoneMatch: '*',
   })
   const url = await getSignedUrl(client(), command, {
@@ -119,4 +127,19 @@ export async function downloadAudio(key: string, ext: AudioExt) {
     }),
     { expiresIn: 60 },
   )
+}
+
+export function reviewAudioKey(owner: string, job: string) {
+  namespace(owner)
+  if (!/^[a-f0-9-]{36}$/.test(job)) throw new Error('Invalid job')
+  return 'reviews/' + owner + '/' + job + '/audio.pcm'
+}
+
+export async function readPCM(key: string, limit: number) {
+  const { Body, ContentType, ContentLength } = await client().send(new GetObjectCommand(object(key)))
+  if (!Body || ContentType !== 'audio/pcm' || !ContentLength || ContentLength % 2 || ContentLength > limit)
+    throw new Error('Invalid review audio')
+  const bytes = await Body.transformToByteArray()
+  if (bytes.length !== ContentLength) throw new Error('Incomplete audio')
+  return new Uint8Array(bytes).buffer
 }

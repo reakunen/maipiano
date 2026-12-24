@@ -1,5 +1,5 @@
 {
-  "name": "mypiano",
+  "name": "maipiano",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -12,10 +12,15 @@
     "test:flows": "node tests/flows.cjs",
     "test:accounts": "firebase emulators:exec --only auth --project demo-maipiano \"node --import tsx tests/account-flows.mjs\"",
     "test:s3": "node --env-file=.env.local --import tsx tests/s3-live.mjs",
-    "stripe:listen": "node --env-file=.env.local scripts/stripe-listen.mjs"
+    "stripe:listen": "node --env-file=.env.local scripts/stripe-listen.mjs",
+    "build:worker": "esbuild worker/review.ts --bundle --platform=node --target=node24 --format=esm --banner:js=\"import {createRequire} from 'node:module'; const require=createRequire(import.meta.url);\" --outfile=dist/background/index.mjs",
+    "test:queue": "TEST_QUEUE=1 npm run test:accounts",
+    "test:carousel": "node tests/carousel.cjs",
+    "test:converter": "node tests/converter.cjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1197.0",
+    "@aws-sdk/client-sqs": "^3.1197.0",
     "@aws-sdk/s3-request-presigner": "^3.1197.0",
     "@breezystack/lamejs": "^1.2.7",
     "@fontsource-variable/dm-sans": "^5.3.1",
@@ -42,6 +47,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
     "prettier": "^3.10.3",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3"

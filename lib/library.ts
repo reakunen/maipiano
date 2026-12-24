@@ -3,7 +3,12 @@ import { set, del, values, createStore } from 'idb-keyval'
 import type { Score } from './score'
 import type { Piece } from './catalog'
 
+export type ReviewState = 'queued' | 'processing' | 'applied' | 'unavailable'
+export function pendingReview(state?: ReviewState) {
+  return state === 'queued' || state === 'processing'
+}
 export type Upload = {
+  review?: ReviewState
   owner?: string
   audioExt?: string
   id: string
@@ -14,6 +19,7 @@ export type Upload = {
 }
 export type Remote = {
   remote: true
+  review?: ReviewState
   owner: string
   id: string
   title: string
@@ -23,8 +29,16 @@ export type Remote = {
 }
 export type Recording = Remote | Upload
 export type Item = Piece | Upload
-export type Account = { id: string; email: string; name: string; password: boolean; google: boolean }
+export type Account = {
+  id: string
+  email: string
+  name: string
+  password: boolean
+  google: boolean
+}
 export type Store = {
+  audioReview?: boolean
+  queuedReview?: boolean
   firebase?: WebConfig | null
   authEnabled: boolean
   user: Account | null
@@ -93,10 +107,11 @@ export async function accountLibrary(owner: string) {
   const items: Remote[] = []
   let favorites: string[] = []
   for (;;) {
-    const page = await libraryRequest<{ items: Remote[]; favorites?: string[]; more: boolean }>(
-      owner,
-      '?offset=' + items.length,
-    )
+    const page = await libraryRequest<{
+      items: Remote[]
+      favorites?: string[]
+      more: boolean
+    }>(owner, '?offset=' + items.length)
     if (page.favorites) favorites = page.favorites
     items.push(...page.items)
     if (!page.more) return { items, favorites }
@@ -104,7 +119,10 @@ export async function accountLibrary(owner: string) {
 }
 export async function archive(owner: string, id: string, file: File) {
   const ext = file.name.toLowerCase().split('.').pop() as 'mp3' | 'wav' | 'm4a'
-  const { url, existing } = await libraryRequest<{ url: string; existing?: boolean }>(owner, '', {
+  const { url, existing } = await libraryRequest<{
+    url: string
+    existing?: boolean
+  }>(owner, '', {
     action: 'sign',
     size: file.size,
     id,

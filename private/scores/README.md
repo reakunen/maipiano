@@ -1,4 +1,4 @@
-# MyPiano catalog and demo checkout
+# MaiPiano catalog and demo checkout
 
 ## Music sources
 
@@ -17,7 +17,9 @@ The [Mutopia Project](https://www.mutopiaproject.org/legal.html) lists each enco
 
 Prices and difficulty labels in `lib/catalog.ts` are sample merchandising choices. These works and typesettings remain freely available from the linked sources. The PDF preserves the source's dynamics, page layout, repeats, and pedal marks. MIDI-based playback and MusicXML can differ. Timing is rounded to the nearest 32nd note, pickup bars are padded with rests, and the initial key signature and tempo are retained throughout. Review MusicXML exports for accuracy before selling.
 
-The checked-in data is ready to serve. To rebuild it, install Python and [mido](https://mido.readthedocs.io/) in a virtual environment and run `python3 private/scores/import.py`. Check the links and rights before adding or replacing any score. Store files outside `public/`. On custom hosts, include `private/scores/*.pdf` and `private/scores/*.json` with the Node server.
+The public catalog offers free US Letter copies of [Clair de Lune](https://www.mutopiaproject.org/ftp/DebussyC/L75/debussy_Ste_Bergamesq_Clair/debussy_Ste_Bergamesq_Clair-let.pdf) and [Für Elise](https://www.mutopiaproject.org/ftp/BeethovenLv/WoO59/fur_Elise_WoO59/fur_Elise_WoO59-let.pdf) in `public/sheet-music/`. The WebP previews there show the first two systems of each engraving, using the Letter version where available and A4 otherwise. Replace previews when updating the corresponding PDFs.
+
+The checked-in data is ready to serve. To rebuild the private bundles, install Python and [mido](https://mido.readthedocs.io/) in a virtual environment and run `python3 private/scores/import.py`. Check the links and rights before adding or replacing any score. Keep the A4 and score data files outside `public/`. On custom hosts, include `private/scores/*.pdf` and `private/scores/*.json` with the Node server.
 
 ## Checkout setup
 
