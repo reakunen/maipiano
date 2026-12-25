@@ -33,6 +33,8 @@ The Next.js server build bundles Firebase Admin and its jwks-rsa and jose depend
 
 ### Cat Orchestra avatars
 
+Use the [Cat Orchestra artwork guide](cat-orchestra.md) to generate another matching set and preserve existing avatar assignments.
+
 The server assigns a random [avatar ID](../lib/avatars.ts) when it creates an identity. Accounts created before avatars get a stable default from their hashed identity until the next sign-in or explicit selection stores the ID. The [profile route](../app/auth/profile/route.ts) accepts one change at a time for the authenticated owner and checks the device again during the write. The display name and avatar can change independently.
 
 The [navbar and account picker](../app/avatar.tsx) use the same [nine-cat sprite sheet](../public/art/cat-orchestra.png). The picker previews selections locally until **Save avatar**. Only the chosen ID is stored in the private identity record. A new session or refreshed page reads the saved choice.

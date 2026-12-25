@@ -1,5 +1,7 @@
 # MaiPiano artwork
 
+For profile pictures, see [Cat Orchestra avatars](cat-orchestra.md) for the approved sprite sheet, original prompt and a template for new musicians.
+
 Generated with the built-in image generation tool. The panoramic banner is saved as `public/art/hero.webp`. Each cover sheet was divided into four individual WebP files for responsive cards.
 
 ## Hero banner
