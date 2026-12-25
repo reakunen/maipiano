@@ -122,14 +122,17 @@ footer .wrap,
   height: var(--header-height);
   gap: clamp(36px, 4vw, 64px);
 }
+.logo,
+.auth-brand {
+  font-family: var(--sans);
+  font-weight: 810;
+  letter-spacing: -0.058em;
+  color: light-dark(#16151d, #f9f8ff);
+}
 .logo {
-  font-family: var(--display);
-  font-size: 36px;
+  font-size: 26px;
   line-height: 1;
-  letter-spacing: -0.035em;
-  font-weight: 400;
-  gap: 8px;
-  color: var(--ink);
+  gap: 10px;
 }
 nav,
 .tools {
@@ -1378,7 +1381,8 @@ dialog h3 {
     display: flex;
   }
   .logo {
-    font-size: 32px;
+    font-size: 21px;
+    gap: 8px;
   }
   .logo img {
     height: 28px;
@@ -1831,9 +1835,7 @@ dialog h3 {
   align-items: center;
 }
 .auth-brand {
-  font-size: 18px;
-  letter-spacing: -0.7px;
-  font-weight: 780;
+  font-size: 20px;
   gap: 8px;
 }
 .auth-panel h2 {
@@ -2003,12 +2005,17 @@ dialog h3 {
 }
 .auth-panel .avatar-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(12px, 4vw, 20px);
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: clamp(12px, 4vw, 16px);
   width: min(100%, 344px);
   margin: 8px auto;
 }
+/* Center the three original trios above the four new players. */
+.avatar-grid label:nth-child(-n + 9):nth-child(3n + 1) {
+  grid-column-start: 2;
+}
 .avatar-grid label {
+  grid-column-end: span 2;
   position: relative;
   cursor: pointer;
 }
@@ -2305,7 +2312,7 @@ option {
 }
 @media (max-width: 350px) {
   .logo {
-    font-size: 28px;
+    font-size: 19px;
     gap: 4px;
   }
   .logo img {

@@ -1,5 +1,5 @@
-// Stable profile IDs in row order on the Cat Orchestra sprite sheet.
-export const avatarIds = [
+// Fixed row order on the first sheet, also used by accounts that predate avatars.
+export const originalAvatarIds = [
   'keyboard',
   'headphones',
   'conductor',
@@ -10,6 +10,7 @@ export const avatarIds = [
   'sheet-music',
   'drum',
 ] as const
+export const avatarIds = [...originalAvatarIds, 'triangle', 'trumpet', 'harp', 'accordion'] as const
 export type AvatarId = (typeof avatarIds)[number]
 
 export const avatarNames: Record<AvatarId, string> = {
@@ -22,4 +23,8 @@ export const avatarNames: Record<AvatarId, string> = {
   guitar: 'Siamese guitarist',
   'sheet-music': 'White cat reading sheet music',
   drum: 'Ginger drummer',
+  triangle: 'Black cat playing the triangle',
+  trumpet: 'Orange tabby playing the trumpet',
+  harp: 'White cat playing the harp',
+  accordion: 'Brown tabby playing the accordion',
 }

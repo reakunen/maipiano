@@ -91,11 +91,11 @@ export async function passwordFlows(browser, origin, secret) {
     await expect(page.locator('footer select[aria-label="Theme"]')).toHaveValue('dark')
     await radio('System').check()
     await expect(page.locator('html')).not.toHaveAttribute('data-theme')
-    const avatar = avatarIds.find((id) => id !== member.avatar)
+    const avatar = member.avatar === 'triangle' ? 'accordion' : 'triangle'
     const headerAvatar = '.tools .account-link .cat-avatar'
     await expect(page.locator(headerAvatar)).toHaveAttribute('data-avatar', member.avatar)
     await action('Change avatar').click()
-    await expect(modal.getByRole('radio')).toHaveCount(9)
+    await expect(modal.getByRole('radio')).toHaveCount(avatarIds.length)
     await expect(modal.locator('input:checked')).toHaveValue(member.avatar)
     await expect
       .poll(() =>

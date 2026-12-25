@@ -307,7 +307,7 @@ export function AccountDialog({
     <div className="auth-panel">
       <div className="auth-brand">
         <img src="/icon.svg" width={28} height={28} alt="" />
-        MaiPiano
+        maipiano
       </div>
       {heading && (
         <div className="auth-envelope">

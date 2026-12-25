@@ -1,6 +1,6 @@
 # MaiPiano artwork
 
-For profile pictures, see [Cat Orchestra avatars](cat-orchestra.md) for the approved sprite sheet, original prompt and a template for new musicians.
+For profile pictures, see [Cat Orchestra avatars](cat-orchestra.md) for the sprite sheets, original prompt and a template for new musicians.
 
 ## Homepage and social preview
 

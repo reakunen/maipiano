@@ -75,8 +75,8 @@ function ScoreThumbnail({ src }: { src: string }) {
 function Logo() {
   return (
     <Link href="/" className="logo" aria-label="MaiPiano.com home">
-      <img src="/icon.svg" width="32" height="32" alt="" />
-      MaiPiano
+      <img src="/icon.svg" width="36" height="36" alt="" />
+      maipiano
     </Link>
   )
 }

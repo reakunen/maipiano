@@ -41,7 +41,7 @@ The [piano renderer](../lib/piano.ts) loads 22 isolated CC0 Steinway B keys on d
 
 ## Catalog search
 
-[Search](../app/catalog-search.tsx) leaves the current page intact while typing. Enter, the magnifier and recent search buttons navigate through the App Router to `/browse?text=...`. The [Browse page](../app/%28shop%29/browse/page.tsx) matches all words on the server against public titles and composer names, ignoring case, accents and word order. Difficulty and sorting apply to the returned catalog. Private recordings stay in My Library.
+[Search](../app/catalog-search.tsx) leaves the current page intact while typing. Enter, the magnifier and recent search buttons navigate through the App Router to `/browse?text=...`. The [Browse page](../app/%28shop%29/browse/page.tsx) matches all words on the server against public titles and composer names, ignoring case, accents and word order. [Catalog matching](../lib/catalog-search.ts) keeps substring matches first, then ranks by the fewest spelling edits. Words of four to seven letters allow one edit and longer words allow two. Swapping adjacent letters counts as one edit. Shorter terms and numbers stay literal. Difficulty and sorting apply to the returned catalog. Private recordings stay in My Library.
 
 Only submitted searches enter the browser’s recent list. It holds up to five distinct terms per signed-in account or signed-out browser. Visiting a link alone adds nothing. Users can remove one entry or clear the list. Submitted terms are visible in the URL and browser history. The mobile header and navigation menu both provide account access.
 
@@ -67,9 +67,9 @@ The [shop layout](../app/%28shop%29/layout.tsx) renders the header per request. 
 
 The avatar is a display hint. Only the account API verifies the current Firebase profile, renews tokens and supplies the authenticated storefront state. My Library and Favorites wait for that verification before showing private content or asking a signed-in visitor to sign in again.
 
-The server assigns a random [avatar ID](../lib/avatars.ts) when it creates an identity. Accounts created before avatars get a stable default from their hashed identity until the next sign-in or explicit selection stores the ID. The [profile route](../app/auth/profile/route.ts) accepts one change at a time for the authenticated owner and checks the device again during the write. The display name and avatar can change independently.
+The server assigns a random [avatar ID](../lib/avatars.ts) when it creates an identity. Accounts created before avatars get a stable default from the original nine portraits based on their hashed identity until the next sign-in or explicit selection stores the ID. The [profile route](../app/auth/profile/route.ts) accepts one change at a time for the authenticated owner and checks the device again during the write. The display name and avatar can change independently.
 
-The [navbar and account picker](../app/avatar.tsx) use the same [nine-cat sprite sheet](../public/art/cat-orchestra.png). The picker previews selections locally until **Save avatar**. Only the chosen ID is stored in the private identity record. A new session or refreshed page reads the saved choice.
+The [navbar and account picker](../app/avatar.tsx) show 13 portraits from the [original nine-cat sheet](../public/art/cat-orchestra.png) and the [four additional musicians](../public/art/cat-orchestra-02.png). The picker previews selections locally until **Save avatar**. Only the chosen ID is stored in the private identity record. A new session or refreshed page reads the saved choice.
 
 ## Storage and payments
 

@@ -1,5 +1,5 @@
 import { createHash, randomInt, randomUUID } from 'node:crypto'
-import { avatarIds, type AvatarId } from './avatars'
+import { avatarIds, originalAvatarIds, type AvatarId } from './avatars'
 import { namespace, readJson, updateJson } from './storage'
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
@@ -11,7 +11,7 @@ const key = (id: string) => namespace(id) + '/identity.json'
 // Sessions created before avatars launched see the same cat before and after signing in again.
 function profileAvatar(data: Identity, id: string) {
   if (data.avatar && avatarIds.includes(data.avatar)) return data.avatar
-  return avatarIds[parseInt(id.slice(0, 8), 16) % avatarIds.length]
+  return originalAvatarIds[parseInt(id.slice(0, 8), 16) % originalAvatarIds.length]
 }
 
 // Pin a Firebase UID to a single library at the first verified sign-in.

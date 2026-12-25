@@ -8,7 +8,7 @@ The homepage pairs the upload action with an open copy of *Clair de Lune* and a 
 
 [app/tokens.css](app/tokens.css) defines the shared values. [app/base.css](app/base.css) sets the heading scale, focus rings and selection styles.
 
-- Use Instrument Serif at regular weight for the MaiPiano wordmark, page headings, section headings and score titles. Set controls and supporting text in DM Sans.
+- Keep the lowercase `maipiano` wordmark in DM Sans at weight 810 with the purple piano icon. Use Instrument Serif at regular weight for page headings, section headings and score titles. Set controls and supporting text in DM Sans.
 - Use `--ink` and `--muted` on `--page` and `--panel`. Respect the appearance setting in both themes.
 - Use `--violet` for links and selected states. Pair `--action` with `--on-action` for primary buttons.
 - Keep sheet music on white `--paper` with dark notation in both themes. Use `--sheet-stage` around the page.

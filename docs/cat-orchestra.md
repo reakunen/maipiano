@@ -61,14 +61,24 @@ The result is a neat collectible family of nine avatar buttons ready to choose f
 
 </details>
 
-## Adding another approved sheet to MaiPiano
+## Second set
 
-1. Save a new file such as `public/art/cat-orchestra-02.png`. Keep the first sheet unchanged.
-2. Measure the new circle centers from the top-left corner and choose a crop diameter just inside the colored edges. The first sheet uses x coordinates `209, 624, 1040`, y coordinates `215, 631, 1046` and a `370 px` diameter. A new sheet may have different spacing.
-3. Update [Avatar](../app/avatar.tsx) to look up the source sheet and cell for each ID. The current renderer assumes a single sheet with three rows. A tenth entry alone would point to a missing fourth row. Give the second sheet its own centers and diameter.
-4. Append unique IDs and accessible names in [lib/avatars.ts](../lib/avatars.ts). Keep all existing IDs mapped to their original portraits. The [account picker](../app/account-dialog.tsx) and [profile validator](../app/auth/profile/route.ts) use this list.
-5. Protect older accounts in [lib/identity.ts](../lib/identity.ts). Saved IDs are already stable. For accounts without a saved ID, keep the original nine IDs in their original order as a fixed fallback pool before expanding the list. The current fallback uses the list length, so changing it can change an older account’s portrait. New accounts can draw from the full set.
-6. Update the [picker count test](../tests/password-flows.mjs) to use `avatarIds.length`. Check every crop and scroll through the picker on a narrow phone. Save a new portrait, then verify it in a second session. Check an original portrait still shows the same cat.
+![Four more pixel-art kitten musicians](../public/art/cat-orchestra-02.png)
+
+This 1254 × 1254 PNG uses a 2 × 2 grid. The circle centers are at x coordinates `313, 941` and y coordinates `310, 939` with a crop diameter of `594 px`. The silver triangle sits over the black kitten’s chest so that all three corners stay visible in a round crop.
+
+| Row | Left | Right |
+| --- | --- | --- |
+| Top | `triangle` | `trumpet` |
+| Bottom | `harp` | `accordion` |
+
+## Adding another sheet to MaiPiano
+
+1. Save the next sheet under a new filename in `public/art/`. Keep both existing PNGs unchanged.
+2. Measure the centers from the top-left corner and choose a diameter just inside the colored edges. Add the sheet and its cell mapping to [Avatar](../app/avatar.tsx).
+3. Append unique IDs in row order and add accessible names in [lib/avatars.ts](../lib/avatars.ts). The [account picker](../app/account-dialog.tsx) and [profile validator](../app/auth/profile/route.ts) use this list. Check the row layout in [globals.css](../app/globals.css).
+4. Keep `originalAvatarIds` fixed. [Identity](../lib/identity.ts) uses that original pool for accounts without a saved ID. New accounts draw from the full set.
+5. Check every crop at 38 px and scroll through the picker on a narrow phone. The [account test](../tests/password-flows.mjs) checks the picker count, saves a new portrait and verifies it in a second session.
 
 Run the account checks from the repository root after integration.
 
