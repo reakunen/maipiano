@@ -28,7 +28,6 @@ type Props = {
   source?: Upload
   close: () => void
   save: (item: Upload) => void
-  signedIn: boolean
 }
 const durations = [
   [0.125, '32nd'],
@@ -43,7 +42,7 @@ const durations = [
   [4, 'Whole'],
 ] as const
 
-export default function ScoreEditor({ source, close, save, signedIn }: Props) {
+export default function ScoreEditor({ source, close, save }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [draft, setDraft] = useState(() => source && editorCopy(source.score))
   const [error, setError] = useState('')
@@ -88,7 +87,6 @@ export default function ScoreEditor({ source, close, save, signedIn }: Props) {
           initial={draft}
           source={source}
           close={leave}
-          signedIn={signedIn}
           save={save}
           setDirty={(value) => {
             dirty.current = value
@@ -140,7 +138,6 @@ function Workspace({
   close,
   setDirty,
   save,
-  signedIn,
 }: Props & { initial: Score; setDirty: (value: boolean) => void }) {
   const [snapshot, setSnapshot] = useState<Snapshot>({ notes: initial.notes, selected: 0 })
   const { notes, selected } = snapshot
@@ -513,10 +510,7 @@ function Workspace({
         </div>
       )}
       <div className="editor-actions">
-        <small>
-          {signedIn ? 'Save a copy to sync to My Library.' : 'Copies stay in this browser.'}{' '}
-          {source && 'Your original stays unchanged.'}
-        </small>
+        <small>Save a copy to sync to My Library. {source && 'Your original stays unchanged.'}</small>
         <button className="btn secondary" disabled={!valid} onClick={() => exportFile('pdf')}>
           {busy === 'pdf' ? <LoaderCircle className="spin" size={16} /> : <Download size={16} />}PDF
         </button>

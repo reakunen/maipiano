@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Heart,
   Music2,
+  LockKeyhole,
   Upload as UploadIcon,
 } from 'lucide-react'
 import { catalog, type Piece } from '@/lib/catalog'
@@ -39,6 +40,24 @@ export function CollectionView(props: CollectionProps) {
   } = useShop()
   const library = props.view === 'library'
   const liked = props.view === 'favorites'
+  if ((library || liked) && !store.user) {
+    return (
+      <section className="collection">
+        <h1>{library ? 'My Library' : 'Favorites'}</h1>
+        <div className="empty">
+          <LockKeyhole size={30} />
+          <p>
+            {library
+              ? 'Sign in to access your scores, purchases and MusicXML editor.'
+              : 'Sign in to view and save your favorite sheet music.'}
+          </p>
+          <button className="btn primary" onClick={() => open('account')}>
+            {library ? 'Sign in to My Library' : 'Sign in to Favorites'}
+          </button>
+        </div>
+      </section>
+    )
+  }
   const pieces = (props.search?.results ?? catalog).filter((p) => {
     if (library && !store.owned.includes(p.id)) return false
     if (liked && !favorites.includes(p.id)) return false
@@ -74,16 +93,7 @@ export function CollectionView(props: CollectionProps) {
       )}
       {library && (
         <p className="identity">
-          {store.user ? (
-            <>
-              Signed in as {store.user.email} <button onClick={() => open('account')}>Manage account</button>
-            </>
-          ) : (
-            <>
-              Guest library · Saved in this browser.{' '}
-              <button onClick={() => open('account')}>Sign in to sync</button>
-            </>
-          )}
+          Signed in as {store.user?.email} <button onClick={() => open('account')}>Manage account</button>
         </p>
       )}
       {library && (

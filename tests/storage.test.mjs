@@ -2,7 +2,31 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { roundtrip } from './s3-roundtrip.mjs'
 import { fixture } from './s3-fixture.mjs'
-import { localAwsProfile, namespace } from '../lib/storage.ts'
+import { awsClientOptions, localAwsProfile, namespace } from '../lib/storage.ts'
+
+test('only production Vercel uses the configured role, even with a copied local profile', (t) => {
+  const initial = process.env
+  t.after(() => {
+    process.env = initial
+  })
+  process.env = {
+    ...initial,
+    STORE_ORIGIN: 'http://localhost:3000',
+    MAIPIANO_AWS_PROFILE: 'maipiano',
+    MAIPIANO_AWS_ROLE_ARN: 'arn:aws:iam::000000000000:role/fixture',
+    VERCEL_ENV: 'production',
+  }
+  const options = awsClientOptions()
+  assert.equal(options.region, 'us-west-2')
+  assert.equal(options.profile, undefined)
+  assert.equal(typeof options.credentials, 'function')
+  process.env.VERCEL_ENV = 'preview'
+  assert.equal(awsClientOptions().profile, undefined)
+  assert.equal(awsClientOptions().credentials, undefined)
+  delete process.env.VERCEL_ENV
+  assert.equal(awsClientOptions().profile, 'maipiano')
+  assert.equal(awsClientOptions().credentials, undefined)
+})
 
 test('local builds use the configured S3 profile only on loopback origins', () => {
   for (const origin of ['http://localhost:3000', 'http://127.0.0.1:3199/']) {

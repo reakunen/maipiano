@@ -7,6 +7,7 @@ import {
   DeleteObjectCommand,
 } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
+import { awsCredentialsProvider } from '@vercel/oidc-aws-credentials-provider'
 
 export const storageReady = () => !!(process.env.S3_BUCKET && process.env.AWS_REGION)
 // A local next start also runs with NODE_ENV=production. Only loopback sites
@@ -16,12 +17,29 @@ export function localAwsProfile(origin: string | undefined, profile: string | un
     ? profile || undefined
     : undefined
 }
+export function awsClientOptions() {
+  const roleArn = process.env.MAIPIANO_AWS_ROLE_ARN?.trim()
+  if (process.env.VERCEL_ENV === 'production' && roleArn) {
+    const region = 'us-west-2'
+    return {
+      region,
+      credentials: awsCredentialsProvider({
+        roleArn,
+        roleSessionName: 'maipiano-web',
+        clientConfig: { region },
+      }),
+    }
+  }
+  return {
+    region: process.env.AWS_REGION,
+    profile: localAwsProfile(siteOrigin() ?? undefined, process.env.MAIPIANO_AWS_PROFILE),
+  }
+}
 let instance: S3Client | undefined
 function client() {
   if (!storageReady()) throw new Error('Missing S3 configuration')
   return (instance ??= new S3Client({
-    region: process.env.AWS_REGION,
-    profile: localAwsProfile(siteOrigin() ?? undefined, process.env.MAIPIANO_AWS_PROFILE),
+    ...awsClientOptions(),
     requestChecksumCalculation: 'WHEN_REQUIRED',
     responseChecksumValidation: 'WHEN_REQUIRED',
     forcePathStyle: !!process.env.AWS_ENDPOINT_URL_S3,

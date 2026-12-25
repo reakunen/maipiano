@@ -29,6 +29,23 @@ try {
     console.error(error.message)
   })
   const posted = []
+  // Isolate editor behavior. The account suite exercises Firebase and private storage.
+  const items = []
+  const user = { id: 'a'.repeat(64), email: 'editor@example.test', name: 'Demo' }
+  await page.route('**/api/store', (route) =>
+    route.fulfill({ json: { user, authEnabled: true, owned: [], mode: 'disabled' } }),
+  )
+  await page.route('**/api/library*', (route) => {
+    const request = route.request()
+    assert.equal(request.headers()['x-piano-user'], user.id)
+    if (request.method() === 'POST') {
+      const { action, item } = request.postDataJSON()
+      assert.equal(action, 'import')
+      items.unshift(item)
+      return route.fulfill({ json: { ok: true } })
+    }
+    return route.fulfill({ json: { items, favorites: [], more: false } })
+  })
   page.on('request', (r) => {
     if (r.method() === 'POST') posted.push(new URL(r.url()).pathname)
   })
@@ -96,6 +113,7 @@ try {
   assert.deepEqual(posted, [])
   await button('Save a copy').click()
   await expect(page.locator('.summary')).toContainText('Für Elise & test <edit>')
+  await expect.poll(() => items.length).toBe(1)
   await button('Edit MusicXML').click()
   await ready()
   await button('Next note').click()
@@ -106,6 +124,7 @@ try {
   await ready()
   await button('Save a copy').click()
   await expect(page.locator('.summary')).toContainText('(edited)')
+  await expect.poll(() => items.length).toBe(2)
   await button('Close window').click()
   await page.reload({ waitUntil: 'networkidle' })
   await expect(page.locator('.record')).toHaveCount(2)
@@ -117,9 +136,9 @@ try {
   await expect(page.locator('output')).toHaveText('D♯5')
   await button('Close editor').click()
   await button('Close window').click()
-  assert.deepEqual(posted, [])
+  assert.deepEqual(posted, ['/api/library', '/api/library'])
   assert.deepEqual(errors, [])
-  console.log('MusicXML import, page navigation, editing, undo, downloads, privacy and local save passed')
+  console.log('MusicXML import, page navigation, editing, undo, downloads, privacy and signed-in save passed')
 } finally {
   await browser.close()
 }

@@ -1,5 +1,5 @@
 import type { WebConfig } from './firebase-config'
-import { set, del, values, createStore } from 'idb-keyval'
+import { values, createStore } from 'idb-keyval'
 import type { Score } from './score'
 import type { Piece } from './catalog'
 
@@ -56,9 +56,7 @@ let localStore: ReturnType<typeof createStore>
 function store() {
   return (localStore ??= createStore('mypiano-transcriptions', 'scores'))
 }
-export const saveUpload = (i: Upload) => set(i.id, i, store())
 export const readUploads = async () => (await values<Upload>(store())).sort((a, b) => b.created - a.created)
-export const removeUpload = (i: Upload) => del(i.id, store())
 
 export async function readScore(item: Item | Remote, preview = false): Promise<Score> {
   if ('remote' in item) return (await resolveRecording(item)).score

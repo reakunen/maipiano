@@ -118,14 +118,12 @@ function GoogleMark() {
 export function AccountDialog({
   store,
   importLocal,
-  close,
   piece,
   transcribe,
   onName,
 }: {
   store: Store
   importLocal: () => Promise<number>
-  close: () => void
   piece?: Piece
   transcribe?: boolean
   onName: (name: string) => void
@@ -223,7 +221,7 @@ export function AccountDialog({
     setNotice(
       count
         ? 'Copied ' + count + ' new item' + (count === 1 ? '' : 's') + ' to your account.'
-        : 'Your guest library has no new items.',
+        : 'There are no new items on this device.',
     )
   }
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -300,9 +298,7 @@ export function AccountDialog({
       <h2 id="dialog-heading">{transcribe && login ? 'Sign in to transcribe' : titles[screen]}</h2>
       {piece && !user && <p className="auth-intro">Continue to {piece.title} after signing in.</p>}
       {!store.authEnabled || !config ? (
-        <p className="auth-intro">
-          Sign-in is unavailable. You can still use your guest library in this browser.
-        </p>
+        <p className="auth-intro">Sign-in is temporarily unavailable. Please try again later.</p>
       ) : wrongOrigin ? (
         <a
           className="btn primary full"
@@ -427,7 +423,7 @@ export function AccountDialog({
                 {action(<UserRound />, 'Edit display name', () => go('name'))}
                 {user.password && action(<KeyRound />, 'Change password', () => go('password'))}
                 {user.password && !user.google && action(<Mail />, 'Change email', () => go('email'))}
-                {action(<Cloud />, 'Copy guest library to account', () => run(copy))}
+                {action(<Cloud />, 'Import items from this device', () => run(copy))}
                 {action(<MonitorX />, 'Sign out everywhere', () => setConfirmAll(true))}
               </div>
               {confirmAll ? (
@@ -510,11 +506,6 @@ export function AccountDialog({
             )
           )}
         </fieldset>
-      )}
-      {!user && (signIn || wrongOrigin) && (
-        <button className="auth-guest" disabled={busy} onClick={close}>
-          {transcribe ? 'Back to browsing' : piece ? 'Back to score' : 'Continue as guest'}
-        </button>
       )}
     </div>
   )

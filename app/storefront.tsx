@@ -16,8 +16,6 @@ import {
   resolveRecording,
   archive,
   readUploads,
-  saveUpload,
-  removeUpload,
   price,
   artwork,
 } from '@/lib/library'
@@ -146,7 +144,7 @@ export function Storefront({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false)
   const pending = useRef(new Set<string>())
   const issues = useRef(new Set<string>())
-  const guestFavorites = () => {
+  const deviceFavorites = () => {
     try {
       const list = JSON.parse(localStorage.getItem('mypiano-favorites') || '[]')
       if (Array.isArray(list)) return catalog.filter((p) => list.includes(p.id)).map((p) => p.id)
@@ -229,9 +227,7 @@ export function Storefront({ children }: { children: ReactNode }) {
         )
       if (!first && !id) return
       if (pending.current.size || issues.current.size) return
-      const results = id
-        ? await accountLibrary(id)
-        : { items: await readUploads(), favorites: guestFavorites() }
+      const results = id ? await accountLibrary(id) : { items: [], favorites: [] }
       if (
         !live ||
         seq !== request ||
@@ -309,7 +305,7 @@ export function Storefront({ children }: { children: ReactNode }) {
       await changeLibrary(owner, { action: 'import', item })
       count++
     }
-    for (const piece of guestFavorites()) {
+    for (const piece of deviceFavorites()) {
       if (existing.favorites.includes(piece)) continue
       await changeLibrary(owner, { action: 'favorite', piece, active: true })
       count++
@@ -339,14 +335,15 @@ export function Storefront({ children }: { children: ReactNode }) {
     setFresh(false)
     setReturnPiece(undefined)
     setDraft(undefined)
-    const loginRequired = value === 'upload' && !owner
-    setResumeUpload(loginRequired)
+    const loginRequired = (value === 'upload' || value === 'editor') && !owner
+    setResumeUpload(loginRequired && value === 'upload')
     setModal(loginRequired ? 'account' : value)
   }
   async function save(item: Upload, file?: File, reviewPCM?: ArrayBuffer, generated = false) {
+    if (!owner) return open('account')
     player.stop()
     revisions.current++
-    let record: Upload = owner ? { ...item, owner } : item
+    let record: Upload = { ...item, owner }
     if (pendingReview(record.review)) record = { ...record, review: undefined }
     const put = (value: Upload) =>
       setUploads((prev) =>
@@ -357,14 +354,6 @@ export function Storefront({ children }: { children: ReactNode }) {
     setDraft(undefined)
     setEditorSource(undefined)
     setModal(record)
-    if (!owner) {
-      try {
-        await saveUpload(record)
-      } catch {
-        notify('Couldn’t save locally. Download your files before closing.')
-      }
-      return
-    }
     pending.current.add(item.id)
     issues.current.delete(item.id)
     setSyncing((prev) => [...prev, item.id])
@@ -415,8 +404,8 @@ export function Storefront({ children }: { children: ReactNode }) {
   async function remove(item: Upload) {
     try {
       revisions.current++
-      if (owner) await changeLibrary(owner, { action: 'delete', id: item.id })
-      else await removeUpload(item)
+      if (!owner) return open('account')
+      await changeLibrary(owner, { action: 'delete', id: item.id })
       revisions.current++
       issues.current.delete(item.id)
       setFailed((prev) => {
@@ -441,31 +430,24 @@ export function Storefront({ children }: { children: ReactNode }) {
         aria-pressed={active}
         disabled={!ready}
         onClick={async () => {
+          if (!owner) return open('account')
           if (pending.current.has(piece.id)) return
           revisions.current++
           const next = active ? favorites.filter((id) => id !== piece.id) : favorites.concat(piece.id)
           setFavorites(next)
-          if (owner) {
-            pending.current.add(piece.id)
-            try {
-              await changeLibrary(owner, {
-                action: 'favorite',
-                piece: piece.id,
-                active: !active,
-              })
-            } catch {
-              setFavorites((prev) => (active ? prev.concat(piece.id) : prev.filter((id) => id !== piece.id)))
-              notify('Could not save your favorites.')
-            } finally {
-              pending.current.delete(piece.id)
-              revisions.current++
-            }
-            return
-          }
+          pending.current.add(piece.id)
           try {
-            localStorage.setItem('mypiano-favorites', JSON.stringify(next))
+            await changeLibrary(owner, {
+              action: 'favorite',
+              piece: piece.id,
+              active: !active,
+            })
           } catch {
-            notify('Favorites will only be saved for this session.')
+            setFavorites((prev) => (active ? prev.concat(piece.id) : prev.filter((id) => id !== piece.id)))
+            notify('Could not save your favorites.')
+          } finally {
+            pending.current.delete(piece.id)
+            revisions.current++
           }
         }}
       >
@@ -636,14 +618,13 @@ export function Storefront({ children }: { children: ReactNode }) {
       </footer>
       {player.player}
       {modal === 'editor' ? (
-        <ScoreEditor source={editorSource} close={() => open(editorSource)} save={save} signedIn={!!owner} />
+        <ScoreEditor source={editorSource} close={() => open(editorSource)} save={save} />
       ) : modal ? (
-        <Modal close={() => open(undefined)}>
+        <Modal close={() => open(modal === 'account' ? returnPiece : undefined)}>
           {modal === 'account' ? (
             <AccountDialog
               store={store}
               importLocal={importLocal}
-              close={() => open(returnPiece)}
               piece={returnPiece}
               transcribe={resumeUpload}
               onName={(name) =>

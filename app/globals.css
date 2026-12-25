@@ -1939,8 +1939,7 @@ dialog h3 {
   color: light-dark(#6336d5, #c7afff);
   font-weight: 660;
 }
-.auth-link:hover,
-.auth-guest:hover {
+.auth-link:hover {
   text-decoration: underline;
 }
 .auth-link.forgot {
@@ -1950,26 +1949,18 @@ dialog h3 {
   font-size: 13px;
 }
 .auth-switch,
-.auth-guest,
 .auth-back,
 .auth-link.resend {
   font-size: 14px;
   text-align: center;
   margin: 18px auto 0;
 }
-.auth-guest,
 .resend {
   display: block;
 }
 .auth-back {
   gap: 6px;
   justify-content: center;
-}
-.auth-guest {
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 560;
-  margin-top: 14px;
 }
 .auth-envelope,
 .auth-avatar {
@@ -2063,9 +2054,6 @@ dialog h3 {
   }
   .auth-divider {
     margin: 11px 0;
-  }
-  .auth-guest {
-    margin-top: 10px;
   }
   .auth-link.forgot {
     font-size: 12px;
