@@ -12,6 +12,7 @@ import {
   Upload as UploadIcon,
 } from 'lucide-react'
 import { catalog, type Piece } from '@/lib/catalog'
+import { CardSkeletons, Skeleton } from './skeletons'
 import { RecordingCard } from './recording-card'
 import { levels, useShop } from './shop-context'
 
@@ -20,12 +21,70 @@ type CollectionProps = {
   search?: { query: string; results: Piece[] }
 }
 
+function LibraryHeader({ library, count }: { library: boolean; count?: number }) {
+  return (
+    <>
+      <div className="section-top">
+        <h1>{library ? 'My Library' : 'Favorites'}</h1>
+        {library && (
+          <Link className="btn primary" href="/transcribe">
+            <UploadIcon size={18} />
+            Upload audio
+          </Link>
+        )}
+      </div>
+      <div className="library-tabs">
+        <Link href="/library" aria-current={library ? 'page' : undefined}>
+          My scores
+        </Link>
+        <Link href="/favorites" aria-current={library ? undefined : 'page'}>
+          <Heart size={16} fill={library ? 'none' : 'currentColor'} /> Favorites
+          {count === undefined ? <Skeleton width="24px" /> : ' (' + count + ')'}
+        </Link>
+      </div>
+    </>
+  )
+}
+
+export function LibrarySkeleton({ library = true }: { library?: boolean }) {
+  return (
+    <section className="collection" aria-busy="true">
+      <LibraryHeader library={library} />
+      <div role="status" aria-label={library ? 'Loading your library' : 'Loading your favorites'}>
+        {library ? (
+          <>
+            <div className="library-tools" aria-hidden="true">
+              <Skeleton width="min(100%, 340px)" height={18} />
+              <Skeleton width="176px" height={18} />
+            </div>
+            <h2>Transcriptions</h2>
+          </>
+        ) : (
+          <div className="filters">
+            <Skeleton width="50%" height={40} />
+            <Skeleton width="20%" height={44} />
+          </div>
+        )}
+        <CardSkeletons />
+        {library && (
+          <>
+            <h2>Purchased sheet music</h2>
+            <CardSkeletons />
+          </>
+        )}
+      </div>
+    </section>
+  )
+}
+
 export function CollectionView(props: CollectionProps) {
   const {
     open,
     card,
     store,
+    ready,
     accountStatus,
+    libraryUnavailable,
     uploads,
     favorites,
     level,
@@ -36,20 +95,17 @@ export function CollectionView(props: CollectionProps) {
   } = useShop()
   const library = props.view === 'library'
   const liked = props.view === 'favorites'
-  if ((library || liked) && accountStatus) {
+  if ((library || liked) && !ready) return <LibrarySkeleton library={library} />
+  if ((library || liked) && (accountStatus || libraryUnavailable)) {
     return (
-      <section className="collection" aria-busy={accountStatus === 'loading'}>
+      <section className="collection">
         <h1>{library ? 'My Library' : 'Favorites'}</h1>
-        {accountStatus === 'loading' ? (
-          <p role="status">{library ? 'Loading your library…' : 'Loading your favorites…'}</p>
-        ) : (
-          <div className="empty">
-            <p>We couldn’t load your account.</p>
-            <button className="btn primary" onClick={() => location.reload()}>
-              Try again
-            </button>
-          </div>
-        )}
+        <div className="empty">
+          <p role="alert">{accountStatus ? 'We couldn’t load your account.' : 'We couldn’t load your library.'}</p>
+          <button className="btn primary" onClick={() => location.reload()}>
+            Try again
+          </button>
+        </div>
       </section>
     )
   }
@@ -82,25 +138,11 @@ export function CollectionView(props: CollectionProps) {
 
   return (
     <section className="collection">
-      <div className="section-top">
-        <h1>
-          {props.search ? 'Search results' : library ? 'My Library' : liked ? 'Favorites' : 'Sheet Music'}
-        </h1>
-        {library && (
-          <Link className="btn primary" href="/transcribe">
-            <UploadIcon size={18} />
-            Upload audio
-          </Link>
-        )}
-      </div>
-      {(library || liked) && (
-        <div className="library-tabs">
-          <Link href="/library" aria-current={library ? 'page' : undefined}>
-            My scores
-          </Link>
-          <Link href="/favorites" aria-current={liked ? 'page' : undefined}>
-            <Heart size={16} fill={liked ? 'currentColor' : 'none'} /> Favorites ({favorites.length})
-          </Link>
+      {library || liked ? (
+        <LibraryHeader library={library} count={favorites.length} />
+      ) : (
+        <div className="section-top">
+          <h1>{props.search ? 'Search results' : 'Sheet Music'}</h1>
         </div>
       )}
       {props.search && (

@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 
 export function PopularCarousel({ children }: { children: ReactNode }) {
   const track = useRef<HTMLDivElement>(null)
@@ -88,7 +88,7 @@ export function PopularCarousel({ children }: { children: ReactNode }) {
     <section className="popular" aria-roledescription="carousel" aria-labelledby="popular-title">
       <h2 id="popular-title">Popular sheet music</h2>
       <Link className="inline-link" href="/browse">
-        View all <ArrowRight size={17} />
+        View all
       </Link>
       <button
         className="round arrow previous"

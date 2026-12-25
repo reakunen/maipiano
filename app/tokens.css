@@ -1,0 +1,55 @@
+:root {
+  --page: light-dark(#fff, #111019);
+  --panel: light-dark(#fff, #1c1a29);
+  --raised: light-dark(#f6f5f2, #252331);
+  --ink: light-dark(#1d1b23, #f8f6f1);
+  --muted: light-dark(#686570, #bcb8c9);
+  --line: light-dark(#e2dfe3, #3b3946);
+  --control: light-dark(#cfccd4, #504c5c);
+  --field-edge: light-dark(#898692, #888394);
+  --violet: light-dark(#6037ce, #c2aaff);
+  --action: light-dark(#663bda, #7045d9);
+  --action-hover: light-dark(#522abd, #7951da);
+  --soft: light-dark(#eee9fc, #332a49);
+  --paper: #fff;
+  --on-action: #fff;
+  --on-ink: light-dark(#fff, #16151c);
+  --error: light-dark(#a6223c, #ffa5b6);
+  --hero: light-dark(#e7dff9, #31294a);
+  --hero-ink: light-dark(#21192f, #fcf9ff);
+  --hero-muted: light-dark(#51485f, #e1d9ee);
+  --book: light-dark(#6442aa, #9271cb);
+  --book-shadow: #1e1138;
+  --book-stock: #fffdf6;
+  --book-edge: #cdc6bb;
+  --player-bg: light-dark(#1f1d2e, #342e49);
+  --player-muted: #d4cfea;
+  --player-accent: #b691ff;
+  --shadow: #19182420;
+  --shadow-soft: #1817380a;
+  --shadow-raised: #17112a44;
+  --shadow-dialog: light-dark(#16112950, #030208a8);
+  --scrim: light-dark(#14132b70, #080610bd);
+  --notice: light-dark(#4d3889, #e1d4ff);
+  --error-fill: light-dark(#fff2f4, #45232f);
+  --sheet-stage: light-dark(#edeaf3, #0f0d16);
+  --notation: #111;
+  --note-selection: #6d2dee;
+  --display: 'Instrument Serif', Georgia, serif;
+  --sans: 'DM Sans Variable', Arial, sans-serif;
+  --text-display: clamp(52px, 4.6vw, 64px);
+  --text-section: clamp(38px, 3vw, 44px);
+  --header-height: 72px;
+  --container: 1344px;
+  --gutter: clamp(24px, 5.55vw, 96px);
+  --radius: 8px;
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+@media (max-width: 650px) {
+  :root {
+    --text-display: 44px;
+    --text-section: 32px;
+  }
+}

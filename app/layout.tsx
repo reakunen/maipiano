@@ -1,14 +1,14 @@
 import type { Metadata } from 'next'
 import '@fontsource-variable/dm-sans'
-import '@fontsource/instrument-serif/latin-400-italic.css'
+import '@fontsource/instrument-serif/latin-400.css'
 import './globals.css'
 
 const banner = {
-  url: '/art/maipiano-share.jpg',
+  url: '/art/maipiano-share.jpg?v=2',
   width: 1200,
   height: 630,
   type: 'image/jpeg',
-  alt: 'A grand piano in a field of purple flowers beside a mountain lake',
+  alt: 'MaiPiano and an open score of Clair de Lune by Claude Debussy',
 }
 
 export const metadata: Metadata = {

@@ -32,10 +32,14 @@ try {
   // Isolate editor behavior. The account suite exercises Firebase and private storage.
   const items = []
   const user = { id: 'a'.repeat(64), email: 'editor@example.test', name: 'Demo' }
-  await page.route('**/api/store', (route) =>
-    route.fulfill({ json: { user, authEnabled: true, owned: [], mode: 'disabled' } }),
-  )
-  await page.route('**/api/library*', (route) => {
+  const accountReady = Promise.withResolvers()
+  const libraryReady = Promise.withResolvers()
+  let failLibrary = true
+  await page.route('**/api/store', async (route) => {
+    await accountReady.promise
+    return route.fulfill({ json: { user, authEnabled: true, owned: [], mode: 'disabled' } })
+  })
+  await page.route('**/api/library*', async (route) => {
     const request = route.request()
     assert.equal(request.headers()['x-piano-user'], user.id)
     if (request.method() === 'POST') {
@@ -44,6 +48,8 @@ try {
       items.unshift(item)
       return route.fulfill({ json: { ok: true } })
     }
+    await libraryReady.promise
+    if (failLibrary) return route.fulfill({ status: 503 })
     return route.fulfill({ json: { items, favorites: [], more: false } })
   })
   page.on('request', (r) => {
@@ -62,7 +68,23 @@ try {
     const [download] = await Promise.all([page.waitForEvent('download'), button(format).click()])
     return readFile(await download.path())
   }
-  await page.goto(origin + '/library', { waitUntil: 'networkidle' })
+  await page.goto(origin + '/library', { waitUntil: 'domcontentloaded' })
+  const loading = page.getByRole('status', { name: 'Loading your library' })
+  await expect(loading).toBeVisible()
+  await expect(page.locator('.collection .empty')).toHaveCount(0)
+  const requested = page.waitForRequest('**/api/library*')
+  accountReady.resolve()
+  await requested
+  await expect(loading.locator('.grid').first().locator('.cover').first()).toBeVisible()
+  await expect(page.locator('.collection .empty')).toHaveCount(0)
+  await shot('library-skeleton')
+  libraryReady.resolve()
+  await expect(button('Try again')).toBeVisible()
+  await expect(loading).toHaveCount(0)
+  failLibrary = false
+  await button('Try again').click()
+  await expect(button('Open MusicXML editor')).toBeVisible()
+  await expect(loading).toHaveCount(0)
   await button('Open MusicXML editor').click()
   const input = page.getByLabel('Open MusicXML file')
   await input.setInputFiles({

@@ -22,6 +22,8 @@ import type { Piece } from '@/lib/catalog'
 import { sheetPreview, time, type Item } from '@/lib/library'
 import { useShop } from './shop-context'
 import { ScoreActions } from './dialogs'
+import { Skeleton, SheetSkeleton } from './skeletons'
+import { Difficulty } from './difficulty'
 import styles from './score-view.module.css'
 
 type Playback = {
@@ -120,9 +122,11 @@ function Pages({
       {targets.map((target, i) => createPortal(<Bars playback={playback} page={i} />, target, String(i)))}
       <div ref={pages} className={styles.sheets} />
       {!pdf ? (
-        <p>Score preview · Play up to 30 seconds. Purchase to unlock the full score.</p>
+        <p>Score preview · Play up to 30 seconds. Buy the score to play it in full.</p>
       ) : status === 'loading' ? (
-        <p role="status">Loading score…</p>
+        <div role="status" aria-label="Loading score" aria-busy="true">
+          <SheetSkeleton continuation />
+        </div>
       ) : status === 'failed' ? (
         <p role="alert">The full score couldn’t load. Showing an excerpt.</p>
       ) : null}
@@ -172,7 +176,7 @@ export function ScoreView({ piece }: { piece: Piece }) {
           <h1>{piece.title}</h1>
           <p>{piece.composer}</p>
           <div className={styles.instrument}>
-            <Piano size={19} /> Piano solo <span>{piece.level}</span>
+            <Piano size={19} /> Piano solo <Difficulty level={piece.level} />
           </div>
           <dl>
             <div>
@@ -209,13 +213,15 @@ export function ScoreView({ piece }: { piece: Piece }) {
             {ready || access ? (
               <ScoreActions item={piece} store={store} signIn={() => signInToBuy(piece)} />
             ) : (
-              <p>Loading downloads…</p>
+              <div role="status" aria-label="Loading downloads" aria-busy="true">
+                <Skeleton height={44} />
+              </div>
             )}
           </div>
           <small>
             {!midi && piece.recordingCredit
-              ? 'Preview recording · ' + piece.recordingCredit
-              : 'Piano playback · Mutopia MIDI'}
+              ? 'Recording by ' + piece.recordingCredit
+              : 'Piano playback from Mutopia MIDI'}
           </small>
         </aside>
       )}
@@ -363,7 +369,7 @@ export function ScoreReader({
             <Repeat size={18} />
           </button>
           <span className={styles.time}>
-            {time(selected ? player.position : 0)} / {time(length)}
+            <strong>{time(selected ? player.position : 0)}</strong> / {time(length)}
           </span>
           {'recordingCredit' in piece && piece.recordingCredit && (
             <div className={styles.source} role="group" aria-label="Playback source">
@@ -415,6 +421,11 @@ export function ScoreReader({
           </button>
           <input
             type="range"
+            style={
+              {
+                '--progress': (selected && length ? (100 * player.position) / length : 0) + '%',
+              } as React.CSSProperties
+            }
             min={0}
             max={length}
             step={0.1}

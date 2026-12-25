@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState, useRef, useCallback, type ReactNode } from 'react'
-import { Search, LibraryBig, Heart, Sparkles, X, Menu, Check, UserRound } from 'lucide-react'
+import { Search, Heart, X, Menu, Check, UserRound } from 'lucide-react'
 import { catalog, type Piece } from '@/lib/catalog'
 import {
   type Store,
@@ -33,6 +33,7 @@ import { AccountDialog } from './account-dialog'
 import { Avatar } from './avatar'
 import type { AvatarId } from '@/lib/avatars'
 import { usePlayer } from './player'
+import { SettingsSkeleton, SheetSkeleton } from './skeletons'
 import { Difficulty } from './difficulty'
 import { ShopContext, levels, type Dialog } from './shop-context'
 import { CatalogSearch } from './catalog-search'
@@ -61,10 +62,20 @@ function upgradeBookmark() {
   return true
 }
 
+function ScoreThumbnail({ src }: { src: string }) {
+  const [pending, setPending] = useState(true)
+  return (
+    <div className="score-thumbnail" aria-busy={pending}>
+      {pending && <SheetSkeleton />}
+      <img src={src} alt="" onLoad={() => setPending(false)} onError={() => setPending(false)} />
+    </div>
+  )
+}
+
 function Logo() {
   return (
     <Link href="/" className="logo" aria-label="MaiPiano.com home">
-      <img src="/icon.svg" width="36" height="36" alt="" />
+      <img src="/icon.svg" width="32" height="32" alt="" />
       MaiPiano
     </Link>
   )
@@ -149,6 +160,7 @@ export function Storefront({
     Record<string, { item: Upload; file?: File; generated: boolean; pcm?: ArrayBuffer }>
   >({})
   const [ready, setReady] = useState(false)
+  const [libraryUnavailable, setLibraryUnavailable] = useState(false)
   const [preview, setPreview] = useState(initialAvatar)
   const accountStatus = preview === null ? null : ready ? 'unavailable' : 'loading'
   const avatar = store.user?.avatar ?? (preview === 'loading' ? null : preview)
@@ -258,6 +270,7 @@ export function Storefront({
       )
         return
       initialized = true
+      setLibraryUnavailable(false)
       setFavorites(results.favorites)
       if (results.likes) setLikes(results.likes)
       setUploads(results.items)
@@ -266,7 +279,9 @@ export function Storefront({
       const seq = ++request
       void refresh(seq)
         .catch(() => {
-          if (live && seq === request) notify('Library unavailable. Refresh to try again.')
+          if (!live || seq !== request) return
+          if (!initialized) setLibraryUnavailable(true)
+          notify('Library unavailable. Refresh to try again.')
         })
         .finally(() => {
           if (live && seq === request) setReady(true)
@@ -488,7 +503,7 @@ export function Storefront({
     return (
       <article key={piece.id} className="card">
         <div className="cover">
-          <img src={sheetPreview(piece)} alt="" />
+          <ScoreThumbnail src={sheetPreview(piece)} />
           <div className="cover-controls">
             {player.button(piece)}
             <span className="duration">{piece.duration}</span>
@@ -526,21 +541,25 @@ export function Storefront({
           }}
         >
           <Logo />
-          <nav className={mobile === 'menu' ? 'expanded' : ''}>
-            <Link className={home ? 'active' : ''} href="/">
+          <nav aria-label="Main" className={mobile === 'menu' ? 'expanded' : ''}>
+            <Link className={home ? 'active' : ''} aria-current={home ? 'page' : undefined} href="/">
               Home
             </Link>
-            <Link className={pathname === '/browse' || scorePage ? 'active' : ''} href="/browse">
+            <Link
+              className={pathname === '/browse' || scorePage ? 'active' : ''}
+              aria-current={pathname === '/browse' ? 'page' : undefined}
+              href="/browse"
+            >
               Sheet Music
             </Link>
             <Link
-              className={pathname === '/transcribe' ? 'transcribe-link active' : 'transcribe-link'}
+              className={pathname === '/transcribe' ? 'active' : ''}
+              aria-current={pathname === '/transcribe' ? 'page' : undefined}
               href="/transcribe"
             >
-              <Sparkles size={17} />
               Transcribe
             </Link>
-            <Link className="compact" href="/library">
+            <Link className={library ? 'compact active' : 'compact'} href="/library">
               My Library
             </Link>
             <button className="compact mobile-account" disabled={!ready} onClick={() => open('account')}>
@@ -567,7 +586,6 @@ export function Storefront({
               {mobile === 'search' ? <X /> : <Search size={22} />}
             </button>
             <Link href="/library" className={'library ' + (library ? 'selected' : '')}>
-              <LibraryBig size={21} />
               My Library
             </Link>
             <button
@@ -618,7 +636,7 @@ export function Storefront({
                 notify={notify}
               />
             ) : (
-              <p role="status">Loading your settings…</p>
+              <SettingsSkeleton />
             ),
             player,
             favorite,
@@ -629,6 +647,7 @@ export function Storefront({
             },
             store,
             accountStatus,
+            libraryUnavailable,
             uploads,
             favorites,
             recordingControls,

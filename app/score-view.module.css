@@ -1,7 +1,7 @@
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(348px, 27vw, 436px);
-  height: calc(100dvh - 81px);
+  height: calc(100dvh - var(--header-height) - 1px);
   min-height: 560px;
   background: var(--panel);
 }
@@ -18,7 +18,8 @@
   height: 100dvh;
 }
 :global(body):has(.reader[data-expanded='true']) {
-  overflow: hidden;
+  overflow-y: hidden;
+  overflow-x: clip;
 }
 .toolbar {
   position: relative;
@@ -27,41 +28,74 @@
   align-items: center;
   flex-shrink: 0;
   height: 68px;
-  padding: 0 clamp(10px, 2vw, 36px) 4px;
+  padding: 0 clamp(16px, 2vw, 32px) 4px;
   gap: 8px;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 .toolbar button {
   display: grid;
   place-items: center;
-  border-radius: 50%;
-  width: 38px;
-  height: 38px;
+  border-radius: 6px;
+  width: 36px;
+  height: 36px;
 }
 .toolbar :global(.play) {
-  color: white;
+  color: var(--on-action);
   background: var(--action);
+  border-radius: 50%;
+  box-shadow: none;
 }
-.toolbar button:hover:not(:disabled, :global(.play)),
-.toolbar [aria-pressed='true'] {
+.toolbar :global(.play):hover:enabled {
+  background: color-mix(in srgb, var(--action) 88%, var(--ink));
+  transform: none;
+}
+.toolbar button:hover:enabled:not(:global(.play), [aria-pressed='true']),
+.toolbar [aria-pressed='true'],
+.actions [aria-pressed='true'] {
   color: var(--violet);
   background: var(--soft);
 }
 .time {
   color: var(--muted);
-  margin-left: 6px;
+  margin-left: 8px;
+  white-space: nowrap;
 }
-.zoom {
+.time strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+.zoom,
+.source {
   display: flex;
   align-items: center;
   margin-left: auto;
-  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.zoom button {
+  height: 32px;
+  width: 32px;
 }
 .zoom button:nth-child(2) {
-  width: 54px;
-  border-radius: 9px;
+  width: 48px;
+}
+.source {
+  padding: 2px;
+  background: var(--raised);
+  color: var(--muted);
+}
+.source button {
+  padding: 0 12px;
+  width: auto;
+  height: 28px;
+}
+.toolbar .source [aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--on-ink);
 }
 .pair span {
   display: none;
@@ -69,33 +103,60 @@
 @media (min-width: 1160px) {
   .toolbar .pair {
     display: flex;
-    gap: 7px;
+    gap: 8px;
     width: auto;
     padding: 0 12px;
-    border-radius: 20px;
     font-size: 13px;
+    font-weight: 600;
   }
   .pair span {
     display: inline;
   }
 }
+/* A full-width pointer target, with a thin progress rule over the desk. */
 .toolbar input {
   position: absolute;
-  bottom: -7px;
+  bottom: -12px;
   left: 0;
   width: 100%;
-  height: 18px;
+  height: 24px;
   margin: 0;
-  accent-color: var(--action);
+  appearance: none;
+  background: linear-gradient(to right, var(--violet) var(--progress), var(--field-edge) var(--progress))
+    center / 100% 3px no-repeat;
+  accent-color: var(--violet);
   cursor: pointer;
   z-index: 1;
+}
+.toolbar input::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--violet);
+}
+.toolbar input::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--violet);
+}
+.toolbar input:focus-visible {
+  outline-offset: -2px;
+}
+.toolbar input:is(:hover, :active)::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--violet) 18%, transparent);
+}
+.toolbar input:is(:hover, :active)::-moz-range-thumb {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--violet) 18%, transparent);
 }
 .stage {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 28px clamp(18px, 3vw, 60px);
-  background: light-dark(#eae9f0, #292832);
+  padding: 28px clamp(20px, 3vw, 60px);
+  background: color-mix(in srgb, var(--page) 92%, var(--ink));
 }
 .paper {
   margin-inline: auto;
@@ -105,8 +166,8 @@
   display: block;
   width: 100%;
   height: auto;
-  background: white;
-  box-shadow: 0 2px 12px #11102021;
+  background: var(--paper);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 8%, transparent);
 }
 .page {
   position: relative;
@@ -121,45 +182,27 @@
 }
 @media (hover: hover) {
   .measure:hover {
-    background: #7851ec19;
+    background: color-mix(in srgb, var(--action) 10%, transparent);
   }
 }
 .measure[aria-current] {
-  background: #7851ec38;
-  box-shadow: inset 3px 0 #7042e8ac;
+  background: color-mix(in srgb, var(--action) 21%, transparent);
+  box-shadow: inset 3px 0 var(--action);
 }
 .measure:focus-visible {
-  outline: 2px solid #7449ed;
+  outline: 2px solid var(--action);
   outline-offset: 1px;
-}
-.source {
-  display: flex;
-  margin-left: auto;
-  padding: 3px;
-  border-radius: 20px;
-  border: 1px solid var(--line);
-}
-.source button {
-  padding: 0 12px;
-  width: auto;
-  height: 30px;
-  border-radius: 16px;
-  font-size: 13px;
-}
-.tip {
-  font-size: 14px;
-  margin: 0 0 14px;
 }
 @media screen {
   .sheets {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    row-gap: 22px;
+    row-gap: 24px;
     align-items: start;
   }
   .stage:has(.paper[data-spread='true']) {
     container-type: size;
-    padding: 10px;
+    padding: 12px;
     overflow-anchor: none;
   }
   .paper[data-spread='true'] .sheets {
@@ -175,56 +218,68 @@
 .paper p {
   font-size: 14px;
   text-align: center;
-  padding: 22px 0;
-  color: light-dark(#535063, #d3cee2);
+  padding: 24px 0;
+  color: var(--ink);
 }
 .details {
-  padding: clamp(22px, 2vw, 36px);
+  padding: clamp(24px, 2vw, 36px);
   border-left: 1px solid var(--line);
   overflow: auto;
   background: var(--panel);
+  font-variant-numeric: tabular-nums;
 }
 .details > a:first-child,
 .instrument {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
 }
 .details > a:first-child {
-  color: var(--violet);
-  font-size: 14px;
-  font-weight: 650;
+  color: var(--muted);
   width: fit-content;
 }
+.details > a:first-child:hover {
+  color: var(--violet);
+}
 .details h1 {
-  overflow-wrap: anywhere;
-  font-size: clamp(28px, 2.15vw, 38px);
-  line-height: 1.14;
-  letter-spacing: -0.04em;
-  margin: 26px 0 6px;
+  font-family: var(--display);
+  font-size: 48px;
+  line-height: 1.04;
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  min-width: 0;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+  margin: 24px 0 8px;
 }
 .details > p,
 .details dt,
 .details small {
   color: var(--muted);
 }
-.instrument {
-  gap: 9px;
-  font-weight: 650;
-  margin: 26px 0 20px;
+.details > p {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
-.instrument span {
-  margin-left: auto;
-  color: var(--violet);
-  background: var(--soft);
-  font-size: 13px;
-  padding: 5px 10px;
-  border-radius: 15px;
+.instrument {
+  margin: 24px 0 16px;
+}
+.instrument :global(.level) {
+  position: static;
+  margin: 0 0 0 auto;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.instrument :global(.bars) {
+  display: flex;
 }
 .details dl {
   display: grid;
   grid-template-columns: 1.3fr 1fr 0.75fr;
-  margin: 0 0 24px;
+  margin: 0 0 16px;
   border-block: 1px solid var(--line);
   padding: 16px 0;
 }
@@ -233,46 +288,55 @@
 }
 .details dd {
   margin: 4px 0 0;
-  font-size: 15px;
-  font-weight: 650;
+  font-size: 16px;
+  font-weight: 600;
 }
 .details dl div + div {
-  padding-left: 18px;
+  padding-left: 16px;
   border-left: 1px solid var(--line);
+}
+.tip {
+  font-size: 14px;
+  margin: 0 0 16px;
 }
 .actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 .details :global(.btn) {
-  padding-inline: 6px;
-  gap: 7px;
+  padding-inline: 8px;
+  gap: 8px;
   height: 44px;
   font-size: 14px;
+  font-weight: 600;
 }
 .details > :global(.btn) {
-  margin-top: 12px;
+  margin-top: 8px;
 }
 .details small {
   display: block;
   overflow-wrap: anywhere;
   font-size: 13px;
-  margin-top: 14px;
+  margin-top: 12px;
+  line-height: 1.5;
   text-align: center;
+}
+.details :global(.info) {
+  justify-content: center;
 }
 .files {
   border-top: 1px solid var(--line);
   margin-top: 24px;
-  padding: 18px 0 10px;
+  padding: 20px 0 4px;
 }
 .files :global(.bundle) {
   margin: 0 0 16px;
-  gap: 5px;
+  gap: 8px;
   font-size: 13px;
 }
 .files :global(.downloads) {
-  gap: 6px;
+  gap: 8px;
 }
 .files :global(.downloads) button {
   gap: 4px;
@@ -296,32 +360,32 @@
     min-height: 0;
   }
   .stage {
-    padding: 16px 10px;
+    padding: 16px 12px;
   }
   .details {
     border-left: none;
     overflow: visible;
-    padding: 22px var(--gutter);
+    padding: 24px var(--gutter);
   }
   .details h1 {
-    margin-top: 15px;
+    font-size: 40px;
+    margin-top: 16px;
   }
   .toolbar {
-    height: 58px;
-    gap: 2px;
-    padding: 0 7px 4px;
+    height: 60px;
+    padding: 0 8px 4px;
     font-size: 12px;
   }
   .toolbar > button,
   .zoom button {
-    width: 33px;
-    height: 33px;
+    width: 32px;
+    height: 32px;
   }
   .time {
-    margin-left: 3px;
+    margin-left: 4px;
   }
   .zoom {
-    gap: 0;
+    font-size: 12px;
   }
   .zoom button:nth-child(2) {
     width: 40px;
@@ -329,29 +393,29 @@
 }
 @media (max-width: 1120px) {
   .toolbar {
-    gap: 3px;
-    padding-inline: 10px;
+    gap: 4px;
+    padding-inline: 8px;
   }
   .source button {
-    padding: 0 7px;
+    padding: 0 8px;
     font-size: 12px;
   }
 }
 @media (max-width: 560px), (min-width: 821px) and (max-width: 970px) {
   .toolbar:has(.source) {
-    height: 91px;
-    padding-bottom: 40px;
+    height: 96px;
+    padding-bottom: 44px;
   }
   .source {
     position: absolute;
-    bottom: 10px;
+    bottom: 12px;
     left: 50%;
     transform: translateX(-50%);
   }
   .source button {
     height: 24px;
     width: auto;
-    padding: 0 14px;
+    padding: 0 16px;
   }
   .reader[data-excerpt='true'][data-expanded='false']:has(.source) {
     height: min(70dvh, calc(70vw + 193px));
@@ -359,12 +423,12 @@
 }
 @media (max-width: 379px) {
   .toolbar {
-    gap: 1px;
+    gap: 0;
     padding-inline: 4px;
   }
-  .toolbar > button,
+  .toolbar > button:not(:global(.play)),
   .zoom button {
-    width: 29px;
+    width: 28px;
   }
   .time {
     margin-left: 0;
@@ -372,7 +436,7 @@
     white-space: nowrap;
   }
   .details {
-    padding-inline: 14px;
+    padding-inline: 16px;
   }
 }
 @media print {
@@ -388,7 +452,7 @@
     max-width: none !important;
     overflow: visible;
     padding: 0;
-    background: white;
+    background: var(--paper);
   }
   .details,
   .measure,

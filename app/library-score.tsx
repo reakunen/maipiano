@@ -8,22 +8,19 @@ import type { renderTranscription } from '@/lib/transcription-pages'
 import { useShop } from './shop-context'
 import { Adjust, Modal, RecordingFiles, ReviewInfo } from './dialogs'
 import { Bars, ScoreReader } from './score-view'
+import { ReaderSkeleton, SheetSkeleton } from './skeletons'
+import { Difficulty } from './difficulty'
 import styles from './score-view.module.css'
 
 type Sheets = Awaited<ReturnType<typeof renderTranscription>>
 
 export function LibraryScore({ id }: { id: string }) {
-  const { uploads, ready, store, open, accountStatus } = useShop()
-  if (!ready)
-    return (
-      <p className="empty" role="status">
-        Loading your library…
-      </p>
-    )
-  if (accountStatus)
+  const { uploads, ready, store, open, accountStatus, libraryUnavailable } = useShop()
+  if (!ready) return <ReaderSkeleton />
+  if (accountStatus || libraryUnavailable)
     return (
       <div className="empty">
-        <p>We couldn’t load your account.</p>
+        <p role="alert">{accountStatus ? 'We couldn’t load your account.' : 'We couldn’t load your library.'}</p>
         <button className="btn primary" onClick={() => location.reload()}>
           Try again
         </button>
@@ -80,13 +77,7 @@ function StoredScore({ row }: { row: Recording }) {
         </button>
       </div>
     )
-  return item ? (
-    <Transcription item={item} />
-  ) : (
-    <p className="empty" role="status">
-      Loading your score…
-    </p>
-  )
+  return item ? <Transcription item={item} /> : <ReaderSkeleton />
 }
 
 function Transcription({ item }: { item: Upload }) {
@@ -141,7 +132,9 @@ function Transcription({ item }: { item: Upload }) {
         ) : failed ? (
           <p role="alert">We couldn’t display the sheet music. Try downloading the PDF.</p>
         ) : (
-          <p role="status">Preparing sheet music…</p>
+          <div role="status" aria-label="Preparing sheet music" aria-busy="true">
+            <SheetSkeleton full />
+          </div>
         )
       }
     >
@@ -153,7 +146,7 @@ function Transcription({ item }: { item: Upload }) {
           <h1>{score.title}</h1>
           {score.composer && score.composer !== 'Personal upload' && <p>{score.composer}</p>}
           <div className={styles.instrument}>
-            <Piano size={19} /> Piano solo {score.level && <span>{score.level}</span>}
+            <Piano size={19} /> Piano solo {score.level && <Difficulty level={score.level} />}
           </div>
           <dl>
             <div>

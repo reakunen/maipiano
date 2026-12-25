@@ -1,14 +1,19 @@
 .editor {
-  padding: 13px 16px 9px;
-  background: light-dark(#faf9ff, #151321);
+  padding: 12px 16px 8px;
+  background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 6px;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
 .transport,
-.times,
+.times {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+.playback,
 .selection,
 .times button,
 .play {
@@ -16,34 +21,45 @@
   align-items: center;
 }
 .transport {
-  gap: 10px;
+  gap: 12px;
   white-space: nowrap;
+}
+.playback {
+  gap: inherit;
 }
 .play {
   width: 36px;
   height: 36px;
   border-radius: 50%;
   justify-content: center;
-  color: white;
+  color: var(--on-action);
   background: var(--action);
 }
 .play:hover {
-  filter: brightness(1.1);
+  background: var(--action-hover);
 }
 .editor b {
-  font-weight: 650;
+  font-weight: 600;
   color: var(--ink);
 }
+.hint {
+  text-align: center;
+  white-space: normal;
+  text-wrap: balance;
+}
+.times > :last-child,
 .selection {
-  margin-left: auto;
+  justify-self: end;
+}
+.selection {
   color: var(--violet);
-  gap: 6px;
-  font-weight: 650;
+  gap: 8px;
+  font-weight: 600;
 }
 .ruler {
   position: relative;
-  margin: 9px 7px 0;
-  height: 22px;
+  margin: 12px 12px 0;
+  height: 24px;
   font-size: 11px;
 }
 .ruler span {
@@ -60,9 +76,9 @@
 }
 .track {
   position: relative;
-  margin: 0 7px 6px;
-  height: 91px;
-  color: var(--control);
+  margin: 0 12px 4px;
+  height: 96px;
+  color: color-mix(in srgb, var(--muted) 48%, var(--page));
   user-select: none;
 }
 .track svg,
@@ -74,12 +90,12 @@
   height: 100%;
 }
 .track svg {
-  padding-block: 5px;
+  padding-block: 4px;
 }
 .active {
-  color: light-dark(#7852de, #b498ff);
-  background: color-mix(in srgb, var(--violet) 10%, transparent);
-  border-block: 1px solid color-mix(in srgb, var(--violet) 45%, transparent);
+  color: var(--violet);
+  background: color-mix(in srgb, var(--violet) 8%, var(--page));
+  border-block: 1px solid color-mix(in srgb, var(--violet) 32%, var(--page));
 }
 .track input {
   margin: 0;
@@ -134,20 +150,20 @@
   width: 12px;
   height: 100%;
   right: 0;
-  border-radius: 6px 0 0 6px;
+  border-radius: 4px 0 0 4px;
 }
 .end::before {
   left: 0;
-  border-radius: 0 6px 6px 0;
+  border-radius: 0 4px 4px 0;
 }
 .start::after,
 .end::after {
   content: '';
   position: absolute;
   right: 5px;
-  background: white;
+  background: var(--on-action);
   width: 2px;
-  height: 21px;
+  height: 24px;
   border-radius: 2px;
 }
 .end::after {
@@ -166,36 +182,48 @@
 .end:hover::before,
 .start:focus-visible::before,
 .end:focus-visible::before {
-  background: #5b31ce;
-}
-.times {
-  justify-content: space-between;
+  background: var(--action-hover);
 }
 .times button {
   font-size: 12px;
   font-weight: 600;
-  gap: 5px;
-  min-height: 30px;
-  padding: 0 6px;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 4px;
 }
 .times button:enabled {
   color: var(--violet);
 }
-@media (max-width: 480px) {
-  .editor {
-    font-size: 12px;
-    padding-inline: 12px;
-  }
-  .transport {
-    gap: 6px;
-    flex-wrap: wrap;
-  }
+.times button:enabled:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (min-width: 801px) and (max-height: 850px) {
   .track {
     height: 76px;
   }
-  .ruler,
+  .ruler {
+    margin-top: 8px;
+  }
+}
+@media (max-width: 800px) {
+  .transport {
+    grid-template-columns: 1fr auto;
+  }
+  .hint {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+@media (max-width: 480px) {
+  .editor {
+    font-size: 12px;
+  }
+  .transport {
+    gap: 8px;
+  }
   .track {
-    margin-inline: 11px;
+    height: 76px;
   }
   .selection {
     gap: 4px;

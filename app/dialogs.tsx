@@ -23,6 +23,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
+import { SheetSkeleton, WaveformSkeleton } from './skeletons'
 import { Converter } from './converter'
 import { referenceURL } from '@/lib/reference'
 import {
@@ -444,21 +445,6 @@ export function UploadForm({
   return (
     <>
       <div className={offer.recording}>
-        {!file && (
-          <div className={offer.uploadHeading}>
-            <h2>Upload audio</h2>
-            <button
-              className={offer.sample}
-              disabled={loadingSample}
-              onClick={loadSample}
-              aria-label="Try a 30-second sample of Für Elise"
-              title="Try a 30-second sample of Für Elise"
-            >
-              {loadingSample ? <LoaderCircle size={16} className="spin" /> : <Music2 size={16} />}
-              {loadingSample ? 'Preparing…' : 'Try a sample'}
-            </button>
-          </div>
-        )}
         <input
           ref={input}
           hidden
@@ -469,9 +455,8 @@ export function UploadForm({
             e.target.value = ''
           }}
         />
-        <button
+        <div
           className={['drop', file ? offer.loaded : '', drag ? 'over' : ''].join(' ')}
-          onClick={() => input.current?.click()}
           onDragOver={(e) => {
             e.preventDefault()
             setDrag(true)
@@ -484,54 +469,56 @@ export function UploadForm({
           }}
         >
           {file ? (
-            <>
+            <button className={offer.fileButton} onClick={() => input.current?.click()}>
               <span className={offer.fileIcon}>
                 <FileMusic size={23} />
               </span>
               <span className={offer.fileName}>
                 <strong title={file.name}>{file.name}</strong>
-                <small>{(file.size / 1048576).toFixed(2)} MB</small>
+                {sample ? (
+                  <small className="sample-credit">
+                    Sample in {sample.beats}/{sample.denominator ?? 4} time at {sample.bpm} BPM
+                  </small>
+                ) : (
+                  <small>{(file.size / 1048576).toFixed(2)} MB</small>
+                )}
               </span>
               <span className={offer.replace}>
                 <ArrowLeftRight size={15} />
                 Replace
               </span>
-            </>
+            </button>
           ) : (
             <>
-              <span className={offer.uploadArt} aria-hidden="true">
-                <CloudUpload size={32} />
-              </span>
-              <strong>Drop your recording here</strong>
-              <small>MP3, WAV or M4A · Up to 30 MB and 5 minutes</small>
-              <span className={offer.choose}>Choose a file</span>
+              <h2>Upload audio</h2>
+              <small>Drop an MP3, WAV or M4A here. Up to 30 MB and 5 minutes.</small>
+              <button className={offer.choose} onClick={() => input.current?.click()}>
+                <CloudUpload size={19} aria-hidden="true" />
+                Choose a file
+              </button>
             </>
           )}
-        </button>
-        {file && (
-          <>
-            {decodeError ? (
-              <p role="alert" className="error">
-                {decodeError}
-              </p>
-            ) : audio ? (
-              <>
-                <AudioTrimmer
-                  audio={audio}
-                  trim={trim}
-                  onTrim={(range) => {
-                    setTrim(range)
-                    setError('')
-                  }}
-                />
-                <small className={offer.hint}>Drag the handles to trim. Click the waveform to seek.</small>
-              </>
-            ) : (
-              <p className={offer.loading} role="status">
-                <LoaderCircle size={18} className="spin" /> Reading waveform…
-              </p>
-            )}
-            <div className={offer.labels}>
+        </div>
+        {file &&
+          (decodeError ? (
+            <p role="alert" className="error">
+              {decodeError}
+            </p>
+          ) : audio ? (
+            <AudioTrimmer
+              audio={audio}
+              trim={trim}
+              onTrim={(range) => {
+                setTrim(range)
+                setError('')
+              }}
+            />
+          ) : (
+            <WaveformSkeleton />
+          ))}
+        <div className={file ? offer.labels : offer.tools}>
+          {file ? (
+            <>
               <label>
                 Score title
                 <input
@@ -550,15 +537,19 @@ export function UploadForm({
                   onChange={(e) => setComposer(e.target.value)}
                 />
               </label>
-            </div>
-          </>
-        )}
-        {sample && (
-          <small className="sample-credit">
-            Sample recording · {sample.beats}/{sample.denominator ?? 4} time · {sample.bpm} BPM
-          </small>
-        )}
-        <div className={offer.tools}>
+            </>
+          ) : (
+            <button
+              className={offer.sample}
+              disabled={loadingSample}
+              onClick={loadSample}
+              aria-label="Try a 30-second sample of Für Elise"
+              title="Try a 30-second sample of Für Elise"
+            >
+              {loadingSample ? <LoaderCircle size={16} className="spin" /> : <Music2 size={16} />}
+              {loadingSample ? 'Preparing…' : 'Try a sample'}
+            </button>
+          )}
           <button
             className="inline-link"
             aria-expanded={showLink}
@@ -637,37 +628,35 @@ export function UploadForm({
           </small>
         </fieldset>
 
-        <div className={offer.options}>
-          <div>
-            <label className={offer.option}>
-              Piano style
-              <select value={style} onChange={(e) => setStyle(e.target.value as PianoStyle)}>
-                {pianoStyles.map((value) => (
-                  <option key={value}>{value}</option>
-                ))}
-              </select>
-              <ChevronDown size={17} aria-hidden="true" />
-            </label>
-            <small aria-live="polite">{pianoStyleGuide[style]}</small>
-          </div>
-          <div>
-            <label className={offer.option}>
-              PDF spacing
-              <select value={layout} onChange={(e) => setLayout(e.target.value as ScoreLayout)}>
-                {scoreLayouts.map((value) => (
-                  <option key={value}>{value}</option>
-                ))}
-              </select>
-              <ChevronDown size={17} aria-hidden="true" />
-            </label>
-            <small>
-              {layout === 'Standard'
-                ? 'Balanced spacing for everyday playing.'
-                : layout === 'Spacious'
-                  ? 'More room between notes and staves for practice marks.'
-                  : 'Fit more music on each page for fewer page turns.'}
-            </small>
-          </div>
+        <div>
+          <label className={offer.option}>
+            Piano style
+            <select value={style} onChange={(e) => setStyle(e.target.value as PianoStyle)}>
+              {pianoStyles.map((value) => (
+                <option key={value}>{value}</option>
+              ))}
+            </select>
+            <ChevronDown size={17} aria-hidden="true" />
+          </label>
+          <small aria-live="polite">{pianoStyleGuide[style]}</small>
+        </div>
+        <div>
+          <label className={offer.option}>
+            PDF spacing
+            <select value={layout} onChange={(e) => setLayout(e.target.value as ScoreLayout)}>
+              {scoreLayouts.map((value) => (
+                <option key={value}>{value}</option>
+              ))}
+            </select>
+            <ChevronDown size={17} aria-hidden="true" />
+          </label>
+          <small>
+            {layout === 'Standard'
+              ? 'Balanced spacing for everyday playing.'
+              : layout === 'Spacious'
+                ? 'More room between notes and staves for practice marks.'
+                : 'Fit more music on each page for fewer page turns.'}
+          </small>
         </div>
         {(audioReview || owner) && (
           <div className={offer.preferences}>
@@ -733,7 +722,7 @@ export function UploadForm({
           }
           onClick={run}
         >
-          <Sparkles size={18} />
+          <FileMusic size={18} aria-hidden="true" />
           {owner ? 'Create sheet music' : 'Sign in to transcribe'}
         </button>
       </div>
@@ -838,7 +827,7 @@ function Preview({ item }: { item: Recording }) {
         ) : src ? (
           <img alt={'Sheet music preview of ' + title(item) + ', page ' + page} src={src} />
         ) : (
-          <LoaderCircle className="spin" />
+          <SheetSkeleton />
         )}
       </div>
     </div>

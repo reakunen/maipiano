@@ -12,6 +12,7 @@ type Shop = {
   favorite: (piece: Piece, label?: boolean) => ReactNode
   signInToBuy: (piece: Piece) => void
   ready: boolean
+  libraryUnavailable: boolean
   transcription: ReactNode
   open: (dialog: Dialog) => void
   card: (piece: Piece) => ReactNode

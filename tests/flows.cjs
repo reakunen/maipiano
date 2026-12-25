@@ -49,6 +49,14 @@ async function verifyTrimmer(page) {
   await expect(start).toBeVisible()
   await expect(page.locator('main audio[controls]')).toHaveCount(0)
   const track = await seek.boundingBox()
+  async function checkTrimAlignment() {
+    for (const control of [page.getByText('Drag the handles to trim.', { exact: false }), button('Reset')]) {
+      const box = await control.boundingBox()
+      const offset = box.x + box.width / 2 - (track.x + track.width / 2)
+      assert(Math.abs(offset) < 1, 'Trim instructions and Reset should stay centered on the waveform')
+    }
+  }
+  await checkTrimAlignment()
   for (const [handle, fraction] of [
     [start, 0.2],
     [end, -0.3],
@@ -59,6 +67,7 @@ async function verifyTrimmer(page) {
     await page.mouse.move(x, y)
     await page.mouse.down()
     await page.mouse.move(x + fraction * track.width, y, { steps: 8 })
+    await checkTrimAlignment()
     await page.mouse.up()
   }
   await expect(start).toHaveAttribute('aria-valuetext', '0:06.0')

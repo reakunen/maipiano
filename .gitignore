@@ -21,6 +21,7 @@ secrets/
 /public/verovio-module.mjs
 test-results/
 playwright-report/
+/.hallmark/
 
 .firebase/
 firebase-debug*.log

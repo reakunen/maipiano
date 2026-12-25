@@ -1,0 +1,145 @@
+.block,
+.circle,
+.bars,
+.sheet,
+.page {
+  --fill: color-mix(in srgb, var(--ink) 10%, var(--panel));
+  display: block;
+  border-radius: 6px;
+  background: var(--fill);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .block,
+  .circle,
+  .bars,
+  .title,
+  .composer,
+  .staves {
+    animation: breathe 1.2s ease-in-out infinite alternate;
+  }
+}
+@keyframes breathe {
+  to {
+    opacity: 0.52;
+  }
+}
+.circle {
+  width: 36px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+@container (max-width: 260px) {
+  .circle {
+    width: 32px;
+  }
+}
+.sheet,
+.page {
+  width: 100%;
+  aspect-ratio: 1.52;
+  position: relative;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--panel) 97%, var(--ink));
+}
+.page {
+  aspect-ratio: 210 / 297;
+}
+.title,
+.composer,
+.staves {
+  position: absolute;
+  background: var(--fill);
+}
+.title {
+  top: 10%;
+  left: 32%;
+  width: 36%;
+  height: 6%;
+  border-radius: 4px;
+}
+.composer {
+  top: 19%;
+  right: 7%;
+  width: 20%;
+  height: 4%;
+  border-radius: 4px;
+}
+.staves {
+  inset: 30% 7% 8%;
+  background: repeating-linear-gradient(
+    to bottom,
+    var(--fill) 0 10%,
+    transparent 10% 16%,
+    var(--fill) 16% 26%,
+    transparent 26% 40%
+  );
+}
+.continuation .staves {
+  inset-block: 8%;
+}
+.page .title {
+  top: 6%;
+  height: 3%;
+}
+.page .composer {
+  top: 11%;
+  height: 1.5%;
+}
+.page .staves {
+  top: 16%;
+  background-size: 100% 44%;
+}
+.caption,
+.stack {
+  display: grid;
+  min-width: 0;
+}
+.caption {
+  gap: 12px;
+  margin-top: 16px;
+}
+.stack {
+  gap: 24px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.right {
+  width: 24%;
+  margin-left: auto;
+}
+.fields {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr 1fr;
+  gap: 24px;
+}
+.waveform {
+  display: grid;
+  gap: 20px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.bars {
+  height: 96px;
+  background: repeating-linear-gradient(to right, var(--fill) 0 3px, transparent 3px 6px);
+}
+@media (max-width: 985px) {
+  .cards > :nth-child(4) {
+    display: none;
+  }
+}
+@media (max-width: 780px) {
+  .cards > :nth-child(3) {
+    display: none;
+  }
+  .fields {
+    grid-template-columns: 1fr 1fr;
+  }
+  .fields > :first-child {
+    grid-column: 1 / -1;
+  }
+}

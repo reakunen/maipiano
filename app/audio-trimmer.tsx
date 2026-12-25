@@ -211,17 +211,20 @@ export function AudioTrimmer({
   return (
     <div className={styles.editor} role="group" aria-label="Audio selection">
       <div className={styles.transport}>
-        <button
-          type="button"
-          className={styles.play}
-          aria-label={playing ? 'Pause selection' : 'Play selection'}
-          onClick={togglePlayback}
-        >
-          {playing ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}
-        </button>
-        <span>
-          <b>{timestamp(position)}</b> / {timestamp(duration)}
-        </span>
+        <div className={styles.playback}>
+          <button
+            type="button"
+            className={styles.play}
+            aria-label={playing ? 'Pause selection' : 'Play selection'}
+            onClick={togglePlayback}
+          >
+            {playing ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}
+          </button>
+          <span>
+            <b>{timestamp(position)}</b> / {timestamp(duration)}
+          </span>
+        </div>
+        <span className={styles.hint}>Drag the handles to trim. Click the waveform to seek.</span>
         <span className={styles.selection}>
           <Scissors size={15} />
           {timestamp(end - start)} selected

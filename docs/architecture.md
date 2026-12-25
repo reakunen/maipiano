@@ -15,11 +15,15 @@ MaiPiano is a Next.js app for buying piano sheet music and turning a recording i
 
 ## Shared links
 
-The [root layout](../app/layout.tsx) publishes Open Graph and large-image card metadata using the public origin `https://www.maipiano.com`. All pages share a [1200 × 630 piano illustration](../public/art/maipiano-share.jpg) and an Apple touch icon. Titles and descriptions come from page metadata. Shared score links retain their own title, composer and URL. The route tests check previews without JavaScript.
+The [root layout](../app/layout.tsx) publishes Open Graph and large-image card metadata using the public origin `https://www.maipiano.com`. All pages share a [1200 × 630 preview of the Clair de Lune score](../public/art/maipiano-share.jpg) and an Apple touch icon. Titles and descriptions come from page metadata. Shared score links retain their own title, composer and URL. The route tests check previews without JavaScript.
+
+The [homepage artwork](artwork.md) uses the opening pages of the same edition. The [design guide](../DESIGN.md) describes the typography, light and dark colors, and controls shared by the storefront, library, reader and transcription workspace.
 
 ## Score pages and playback
 
 Catalog thumbnails use the first systems of each actual engraving. Cards in the carousel, browse results, favorites and purchases link to [a score page](../app/score-view.tsx) at `/scores/[id]`. Sign-in and checkout return to that page. Zoom, full-screen reading, sharing, saving and audio previews work independently of purchases. The viewer uses PDF.js to render and print the free US Letter edition when available or the full A4 PDF for free or owned scores. Multi-page editions open one page per row. Two pages opens a full-screen spread and centers a final unpaired page. Each layout keeps its own zoom. At 100% both pages fit within the viewport. Escape or Exit full screen restores the regular reader. Printing keeps one score page per sheet. Locked pieces without a free edition show only the public excerpt. The existing score endpoint checks ownership before serving paid files.
+
+My Library and Favorites show [skeletons](../app/skeletons.tsx) until the initial account and library requests finish. An initial failure offers a retry. Background refreshes keep the current collection visible, and each card reserves space for its sheet preview while it loads.
 
 [Transcription cards](../app/recording-card.tsx) use the catalog grid in My Library. As cards approach the viewport, the browser reads each private score through the existing owner-checked library endpoint or uses the current local edit. It renders the opening of page one with the score reader’s engraving settings. Preview URLs are temporary and released on replacement or unmount. A saved revision change refreshes the notation, and older records work without migration.
 

@@ -1,8 +1,9 @@
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
-import { ChevronRight, FileMusic, LoaderCircle } from 'lucide-react'
+import { ChevronRight, FileMusic } from 'lucide-react'
 import { resolveRecording, title, type Recording } from '@/lib/library'
 import type { Score } from '@/lib/score'
+import { SheetSkeleton } from './skeletons'
 import { Difficulty } from './difficulty'
 import { useShop } from './shop-context'
 
@@ -92,7 +93,7 @@ export function RecordingCard({ item }: { item: Recording }) {
   return (
     <article className="card">
       <div className="cover">
-        <div className="record-preview" ref={target}>
+        <div className="record-preview" ref={target} aria-busy={!preview}>
           {preview?.url ? (
             <img src={preview.url} alt="" />
           ) : preview ? (
@@ -100,7 +101,7 @@ export function RecordingCard({ item }: { item: Recording }) {
               <FileMusic size={22} /> Preview unavailable
             </span>
           ) : (
-            <LoaderCircle className="spin" aria-label="Loading score preview" size={22} />
+            <SheetSkeleton />
           )}
         </div>
         <div className="cover-controls">
@@ -118,10 +119,10 @@ export function RecordingCard({ item }: { item: Recording }) {
           {title(item)}
         </Link>
       </div>
-      <p>
-        {preview?.composer && <>{preview.composer} · </>}
-        {new Date(item.created).toLocaleDateString()}
-        {item.audioExt && ' · Original audio'}
+      <p className="record-meta">
+        {preview?.composer && <span className="record-composer">{preview.composer}</span>}
+        <span>{new Date(item.created).toLocaleDateString()}</span>
+        {item.audioExt && <span>Original audio</span>}
       </p>
       {preview?.level && <Difficulty level={preview.level} />}
       {status && <small role="status">{status}</small>}
