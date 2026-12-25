@@ -607,8 +607,7 @@ h2 {
   padding: 7px 10px;
   border-top: 1px solid var(--line);
 }
-.cover button,
-.cover .free-pdf {
+.cover button {
   position: relative;
   z-index: 2;
 }
@@ -638,23 +637,6 @@ h2 {
   padding-left: 7px;
   border-left: 1px solid var(--line);
   color: var(--muted);
-}
-.cover .free-pdf {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  height: 34px;
-  padding: 0 11px;
-  border-radius: 20px;
-  color: light-dark(#5527c7, #d6c5ff);
-  background: var(--soft);
-  font-size: 13px;
-  font-weight: 700;
-}
-.cover .free-pdf:hover {
-  background: var(--action);
-  color: white;
 }
 .heart.saved {
   color: light-dark(#7141ec, #ba9aff);
@@ -692,14 +674,6 @@ h2 {
     gap: 4px;
     padding: 5px;
   }
-  .cover .free-pdf {
-    font-size: 11px;
-    padding: 0 5px;
-    gap: 3px;
-  }
-  .cover .free-pdf svg {
-    display: none;
-  }
   .cover .heart {
     gap: 3px;
     padding-inline: 3px;
@@ -712,22 +686,7 @@ h2 {
     height: 30px;
   }
 }
-@container (max-width: 220px) {
-  .cover-controls:has(.free-pdf) .duration {
-    display: none;
-  }
-}
 @container (max-width: 174px) {
-  .cover .free-pdf {
-    width: 30px;
-    height: 30px;
-    justify-content: center;
-    gap: 0;
-    font-size: 0;
-  }
-  .cover .free-pdf svg {
-    display: block;
-  }
   .cover .heart {
     padding-inline: 1px;
   }
@@ -759,15 +718,6 @@ h2 {
   font-size: 16px;
   font-weight: 680;
   white-space: nowrap;
-}
-.card-title strong small {
-  color: var(--muted);
-  font-weight: 500;
-}
-@media (max-width: 375px) {
-  .card-title strong small {
-    display: none;
-  }
 }
 .card-title strong svg {
   color: var(--violet);

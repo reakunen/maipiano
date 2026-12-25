@@ -293,6 +293,16 @@ try {
     mimeType: 'audio/mpeg',
     buffer: bytes,
   })
+  const trimStart = page.getByRole('slider', { name: 'Trim start' })
+  const trimEnd = page.getByRole('slider', { name: 'Trim end' })
+  await trimStart.press('Shift+ArrowRight')
+  await trimEnd.press('Home')
+  for (let i = 0; i < 3; i++) await trimEnd.press('Shift+ArrowRight')
+  const checkClip = async () => {
+    await expect(trimStart).toHaveAttribute('aria-valuetext', '0:01.0')
+    await expect(trimEnd).toHaveAttribute('aria-valuetext', '0:04.1')
+  }
+  await checkClip()
   const sendAudio = page.getByLabel(/Send audio to OpenAI/)
   await expect(sendAudio).not.toBeChecked()
   await sendAudio.check()
@@ -315,6 +325,7 @@ try {
       await button('Create sheet music').click()
       await pay.click()
       await page.getByText('Cancel', { exact: true }).click()
+      await checkClip()
       await expect(sendAudio).toBeChecked()
       await expect(page.getByLabel('Piano style')).toHaveValue('Jazz piano')
       await expect(page.getByLabel('PDF spacing')).toHaveValue('Spacious')
@@ -328,6 +339,7 @@ try {
     await expect(page.locator('main')).toContainText('Payment confirmed')
     if (cancelFirst) {
       assert.equal(checkout.sessions.size, 1)
+      await checkClip()
       await expect(sendAudio).toBeChecked()
       await expect(page.getByLabel('Piano style')).toHaveValue('Jazz piano')
       await expect(page.getByLabel('PDF spacing')).toHaveValue('Spacious')

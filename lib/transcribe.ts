@@ -36,7 +36,7 @@ async function checkLength(file: File) {
   }
 }
 
-async function decode(file: File, signal?: AbortSignal) {
+export async function prepareAudio(file: File, signal?: AbortSignal) {
   if (!file.size || !/\.(mp3|wav|m4a)$/i.test(file.name)) {
     throw new Error('Choose a non-empty MP3, WAV or M4A recording.')
   }
@@ -55,12 +55,26 @@ async function decode(file: File, signal?: AbortSignal) {
     throw new Error('This recording could not be decoded. Try an MP3 or WAV file.')
   })
   if (audio.duration > 300.1) throw new Error(durationLimit)
-  return { mono: monoSamples(audio), digest }
+  signal?.throwIfAborted()
+  return { mono: monoSamples(audio), digest, duration: audio.duration }
 }
 
-/** Check the recording locally before checkout, without loading the model. */
-export async function preflightAudio(file: File): Promise<string> {
-  return (await decode(file)).digest
+export type PreparedAudio = Awaited<ReturnType<typeof prepareAudio>>
+export type Trim = { start: number; end: number }
+
+// Use the same time base as Web Audio. Keep the purchase tied to the original file.
+export function selectedSamples(mono: Float32Array, trim?: Trim) {
+  if (!trim) return mono
+  const start = Math.round(trim.start * sampleRate)
+  const end = Math.round(trim.end * sampleRate)
+  if (!(start >= 0 && end <= mono.length && end > start)) {
+    throw new Error('Choose a valid section of the recording.')
+  }
+  const clip = mono.subarray(start, end)
+  if (!clip.some((value) => Math.abs(value) >= 0.0001)) {
+    throw new Error('This selection is silent. Move the handles to include some music.')
+  }
+  return clip
 }
 
 export function monoSamples(audio: Pick<AudioBuffer, 'length' | 'numberOfChannels' | 'getChannelData'>) {
@@ -96,7 +110,8 @@ export function monoSamples(audio: Pick<AudioBuffer, 'length' | 'numberOfChannel
 
 /** The worker downloads the model for this purchase. Audio stays in the browser. */
 export async function transcribe(
-  file: File,
+  filename: string,
+  samples: Float32Array,
   order: string,
   onProgress: (fraction: number) => void,
   signal?: AbortSignal,
@@ -104,9 +119,8 @@ export async function transcribe(
 ): Promise<Score> {
   signal?.throwIfAborted()
   onProgress(0.01)
-  const { mono } = await decode(file, signal)
-  signal?.throwIfAborted()
-  // Copy any needed samples synchronously. The worker takes ownership below.
+  // Transfer only the selection. The waveform and retries still need the original buffer.
+  const mono = samples.slice()
   options?.capture?.(mono)
   onProgress(0.07)
   signal?.throwIfAborted()
@@ -131,7 +145,7 @@ export async function transcribe(
     onProgress(1)
     return {
       title:
-        file.name
+        filename
           .replace(/\.[^.]+$/, '')
           .replace(/[_\u0000-\u001f]+/g, ' ')
           .trim()

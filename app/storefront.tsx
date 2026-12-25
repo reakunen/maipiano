@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState, useRef, useCallback, type ReactNode } from 'react'
-import { Search, LibraryBig, Heart, Sparkles, Download, X, Menu, Check, UserRound } from 'lucide-react'
+import { Search, LibraryBig, Heart, Sparkles, X, Menu, Check, UserRound } from 'lucide-react'
 import { catalog, type Piece } from '@/lib/catalog'
 import {
   type Store,
@@ -486,8 +486,6 @@ export function Storefront({
     )
   }
   function card(piece: Piece) {
-    const freePdf =
-      piece.freeLetterPdf ?? (piece.price === 0 ? '/api/scores/' + piece.id + '?format=pdf' : null)
     return (
       <article key={piece.id} className="card">
         <div className="cover">
@@ -495,16 +493,6 @@ export function Storefront({
           <div className="cover-controls">
             {player.button(piece)}
             <span className="duration">{piece.duration}</span>
-            {freePdf && (
-              <a
-                className="free-pdf"
-                href={freePdf}
-                download
-                aria-label={'Download free PDF of ' + piece.title}
-              >
-                <Download size={15} /> Free PDF
-              </a>
-            )}
             {favorite(piece)}
           </div>
         </div>
@@ -516,10 +504,7 @@ export function Storefront({
             {store.owned.includes(piece.id) ? (
               <Check size={18} aria-label="Purchased" />
             ) : (
-              <>
-                {piece.freeLetterPdf && <small>Bundle </small>}
-                {price(piece)}
-              </>
+              price(piece)
             )}
           </strong>
         </div>
@@ -672,9 +657,6 @@ export function Storefront({
             My Library
           </Link>
           <button onClick={() => open('converter')}>MP3 converter</button>
-          <a href="/credits.txt" target="_blank" rel="noreferrer">
-            Credits
-          </a>
           {theme.selector}
         </div>
       </footer>

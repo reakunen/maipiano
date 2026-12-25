@@ -49,7 +49,9 @@ export function Converter({
       setProgress(undefined)
     }
   }
-  const invalid = !!link.trim() && !referenceURL(link.trim())
+  const reference = referenceURL(link.trim())
+  const invalid = !!link.trim() && !reference
+  const spotify = reference && /(^|\.)spotify\.(com|link)$/.test(new URL(reference).hostname)
   return (
     <>
       <div className="eyebrow">
@@ -95,10 +97,24 @@ export function Converter({
           value={link}
           onChange={(e) => setLink(e.target.value)}
         />
-        <small>
-          {invalid
-            ? 'Enter a valid HTTPS link to Spotify or YouTube.'
-            : 'Links are bookmarks for sheet music. Conversion uses the file above.'}
+        <small aria-live="polite">
+          {invalid ? (
+            'Enter a valid HTTPS link to Spotify or YouTube.'
+          ) : !reference ? (
+            'Links are bookmarks for sheet music. Conversion uses the file above.'
+          ) : file ? (
+            <>The {spotify ? 'Spotify' : 'YouTube'} link is a bookmark. Conversion uses the selected file.</>
+          ) : spotify ? (
+            'Spotify links are bookmarks only. Choose your original recording above to make an MP3.'
+          ) : (
+            <>
+              Your own YouTube upload? Open{' '}
+              <a href="https://studio.youtube.com/" target="_blank" rel="noopener noreferrer">
+                YouTube Studio
+              </a>
+              , go to Content and select Download from the video’s menu. Choose the MP4 above to convert it.
+            </>
+          )}
         </small>
       </div>
       <p className="note">

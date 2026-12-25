@@ -15,7 +15,9 @@ globalThis.fetch = async (input, init) => {
   const [audio] = payload.input[0].content
   assert.equal(audio.format.sample_rate, 22050)
   assert.match(audio.audio_url, /^data:audio\/pcm;base64,/)
-  assert.ok(Buffer.from(audio.audio_url.split(',')[1], 'base64').length > 100000)
+  const bytes = Buffer.from(audio.audio_url.split(',')[1], 'base64').length
+  if (calls === 0) assert.equal(bytes, 3.1 * 22050 * 2, 'only the trimmed selection should reach review')
+  else assert.ok(bytes > 100000)
   assert.ok(!JSON.stringify(payload).includes('My test.mp3'))
   assert.equal(payload.text.format.strict, true)
   assert.equal(payload.text.format.schema.additionalProperties, false)

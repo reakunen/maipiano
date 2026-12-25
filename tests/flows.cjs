@@ -38,6 +38,52 @@ function controls(page) {
   return { button, close, preview, shot, file }
 }
 
+async function verifyTrimmer(page) {
+  const { button, shot } = controls(page)
+  const upload = page.locator('input[type=file]')
+  await upload.setInputFiles('public/previews/fur-elise.mp3')
+  const slider = (name) => page.getByRole('slider', { name })
+  const start = slider('Trim start')
+  const end = slider('Trim end')
+  const seek = slider('Seek recording')
+  await expect(start).toBeVisible()
+  await expect(page.locator('main audio[controls]')).toHaveCount(0)
+  const track = await seek.boundingBox()
+  for (const [handle, fraction] of [
+    [start, 0.2],
+    [end, -0.3],
+  ]) {
+    const rect = await handle.boundingBox()
+    const x = rect.x + rect.width / 2
+    const y = rect.y + rect.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + fraction * track.width, y, { steps: 8 })
+    await page.mouse.up()
+  }
+  await expect(start).toHaveAttribute('aria-valuetext', '0:06.0')
+  await expect(end).toHaveAttribute('aria-valuetext', '0:21.0')
+  await button('Play selection').click()
+  await expect.poll(async () => Number(await seek.inputValue())).toBeGreaterThan(6.1)
+  await seek.press('Space')
+  await expect(button('Play selection')).toBeVisible()
+  await seek.click({ position: { x: track.width * 0.5, y: 20 } })
+  assert(Math.abs(Number(await seek.inputValue()) - 15) < 0.2)
+  await shot('trim')
+  await end.press('Home')
+  await end.press('ArrowRight')
+  await button('Play selection').click()
+  await expect.poll(async () => Number(await seek.inputValue())).toBeCloseTo(6.2)
+  await expect(button('Play selection')).toBeVisible()
+  await button('Reset').click()
+  await expect(start).toHaveAttribute('aria-valuenow', '0')
+  await expect(button('Reset')).toBeDisabled()
+  await start.press('Shift+ArrowRight')
+  await upload.setInputFiles('public/previews/prelude-in-c-major.mp3')
+  await expect(start).toHaveAttribute('aria-valuenow', '0')
+  await expect(button('Reset')).toBeDisabled()
+}
+
 // Reuse the signed-in account fixture and its local checkout callback.
 exports.verifyTranscription = async function verifyTranscription(page, mp3, payIfNeeded) {
   const { button, close, preview, shot, file } = controls(page)
@@ -56,8 +102,8 @@ exports.verifyTranscription = async function verifyTranscription(page, mp3, payI
     })
     await expect(button('Create sheet music')).toBeDisabled()
     await page.getByRole('radio', { name: 'Advanced' }).check()
-    await button('Create sheet music').click()
     await expect(page.locator('main [role=alert]')).toContainText('could not be decoded')
+    await expect(button('Create sheet music')).toBeDisabled()
     // A longer clip exercises paging before and after a notation edit.
     await upload.setInputFiles({
       name: 'Bach excerpt 前奏曲.mp3',
@@ -96,8 +142,8 @@ exports.verifyTranscription = async function verifyTranscription(page, mp3, payI
     await expect(recording).toHaveCount(0)
     await page.setViewportSize({ width: 390, height: 844 })
     await page.getByRole('link', { name: 'Upload audio', exact: true }).click()
-    await button('Add a Spotify or YouTube reference').click()
-    const reference = page.getByLabel('Reference link')
+    await button('Add Spotify or YouTube link').click()
+    const reference = page.getByRole('textbox', { name: 'Reference link', exact: true })
     await reference.fill('https://open.spotify.com/track/example')
     await expect(button('Create sheet music')).toBeDisabled()
     await reference.fill('https://youtu.be/example')
@@ -159,19 +205,11 @@ async function run() {
     const state = await page.request.get(url + '/api/store')
     assert.equal((await state.json()).mode, 'demo', 'Use a local demo, never a real payment account.')
     assert.equal((await page.request.get(url + '/api/scores/clair-de-lune')).status(), 403)
+    await expect(page.locator('.cover-controls a[download]')).toHaveCount(0)
     for (const [piece, slug] of [
       ['Clair de Lune', 'clair-de-lune'],
       ['Für Elise', 'fur-elise'],
     ]) {
-      const [pdf] = await Promise.all([
-        page.waitForEvent('download'),
-        page.getByRole('link', { name: 'Download free PDF of ' + piece }).click(),
-      ])
-      assert.equal(pdf.suggestedFilename(), slug + '-letter.pdf')
-      assert.deepEqual(
-        await fs.readFile(await pdf.path()),
-        await fs.readFile('public/sheet-music/' + slug + '-letter.pdf'),
-      )
       const link = page.getByRole('link', { name: piece, exact: true })
       const image = page.locator('article').filter({ has: link }).locator('.cover img')
       await expect(image).toHaveAttribute('src', '/sheet-music/' + slug + '.webp')
@@ -179,10 +217,7 @@ async function run() {
       await link.click()
       await expect(page).toHaveURL(url + '/scores/' + slug)
       await expect(page.locator('main canvas').first()).toBeVisible({ timeout: 15000 })
-      await expect(page.getByRole('link', { name: 'Download free PDF · US Letter' })).toHaveAttribute(
-        'href',
-        '/sheet-music/' + slug + '-letter.pdf',
-      )
+      await expect(page.locator('main a[download]')).toHaveCount(0)
       const timeline = page.getByRole('slider', { name: 'Preview position' })
       if (slug === 'clair-de-lune') {
         await expect(timeline).toBeEnabled()
@@ -313,6 +348,7 @@ async function run() {
     await signInRequired('Upload audio')
     await expect(page.locator('.player')).toHaveCount(0)
     await signInRequired('Transcribe')
+    await verifyTrimmer(page)
     await page.locator('header .library').click()
     await page.waitForURL('**/library')
     await page.reload({ waitUntil: 'networkidle' })
@@ -333,6 +369,7 @@ async function run() {
     await page.locator('nav').getByText('Sheet Music').click()
     await button('Beginner').click()
     await expect(page.locator('article')).toHaveCount(2)
+    await expect(page.locator('.cover-controls a[download]')).toHaveCount(0)
     await shot('mobile')
     await page.getByRole('link', { name: 'Gymnopédie No. 1', exact: true }).click()
     await expect(page.getByText(/Score preview ·/)).toBeVisible()

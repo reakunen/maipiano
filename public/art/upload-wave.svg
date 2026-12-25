@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 68" fill="none" stroke-linecap="round" stroke-width="3">
+  <defs>
+    <linearGradient id="fade">
+      <stop stop-color="#a484ff" stop-opacity="0"/>
+      <stop offset=".68" stop-color="#a484ff" stop-opacity=".75"/>
+      <stop offset="1" stop-color="#a484ff" stop-opacity=".25"/>
+    </linearGradient>
+    <path id="wave" stroke="url(#fade)" d="M2 33v2 M9 31v6 M16 28v12 M23 32v4 M30 30v8 M37 26v16 M44 20v28 M51 24v20 M58 30v8 M65 27v14 M72 23v22 M79 15v38 M86 9v50 M93 18v32 M100 24v20 M107 30v8 M114 25v18 M121 20v28 M128 26v16 M135 31v6 M142 33v2"/>
+  </defs>
+  <use href="#wave"/>
+  <use href="#wave" transform="translate(360) scale(-1 1)"/>
+</svg>

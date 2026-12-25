@@ -9,6 +9,7 @@ import {
   Download,
   LockKeyhole,
   FileMusic,
+  ArrowLeftRight,
   FileText,
   LoaderCircle,
   Headphones,
@@ -18,6 +19,7 @@ import {
   CloudUpload,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
@@ -47,7 +49,15 @@ import {
 import { checkTranscription, clearDraft, storeDraft, type Draft } from '@/lib/transcription-checkout'
 import { transcriptionPrice } from '@/lib/transcription-price'
 import offer from './transcription-offer.module.css'
-import { preflightAudio, transcribe, type SampleSettings } from '@/lib/transcribe'
+import { AudioTrimmer, timestamp } from './audio-trimmer'
+import {
+  prepareAudio,
+  selectedSamples,
+  transcribe,
+  type PreparedAudio,
+  type SampleSettings,
+  type Trim,
+} from '@/lib/transcribe'
 import { applyNotation, encodePCM, meters, reviewRecording } from '@/lib/notation'
 
 export function Modal({ children, close }: { children: ReactNode; close: () => void }) {
@@ -105,7 +115,9 @@ export function UploadForm({
   const [composer, setComposer] = useState(draft?.composer ?? '')
   const [style, setStyle] = useState<PianoStyle>(draft?.style ?? 'Original')
   const [layout, setLayout] = useState<ScoreLayout>(draft?.layout ?? 'Standard')
-  const [audio, setAudio] = useState<string>()
+  const [audio, setAudio] = useState<PreparedAudio>()
+  const [trim, setTrim] = useState<Trim | undefined>(draft?.trim)
+  const [decodeError, setDecodeError] = useState('')
   const [level, setLevel] = useState<PlayingLevel | undefined>(draft?.level)
   const [review, setReview] = useState(!!draft?.review && !!audioReview)
   const [reviewing, setReviewing] = useState(false)
@@ -129,13 +141,18 @@ export function UploadForm({
     [],
   )
   useEffect(() => {
-    if (!file) {
-      setAudio(undefined)
-      return
-    }
-    const url = URL.createObjectURL(file)
-    setAudio(url)
-    return () => URL.revokeObjectURL(url)
+    if (!file) return
+    const controller = new AbortController()
+    const { signal } = controller
+    prepareAudio(file, signal).then(
+      (result) => {
+        if (!signal.aborted) setAudio(result)
+      },
+      (e) => {
+        if (!signal.aborted) setDecodeError(e instanceof Error ? e.message : 'Unable to read this file.')
+      },
+    )
+    return () => controller.abort()
   }, [file])
   async function loadSample() {
     const request = ++sampleRequest.current
@@ -178,6 +195,9 @@ export function UploadForm({
       setBackup(false)
     }
     setFile(undefined)
+    setAudio(undefined)
+    setDecodeError('')
+    setTrim(undefined)
     if (!f.size || !/\.(wav|mp3|m4a)$/i.test(f.name))
       return setError('Choose a non-empty MP3, WAV or M4A file.')
     if (f.size > 30 * 1024 * 1024) return setError('Choose a file under 30 MB.')
@@ -195,6 +215,7 @@ export function UploadForm({
     const reference = showLink ? link.trim() : ''
     const settings = {
       file,
+      trim,
       level,
       review,
       backup,
@@ -206,7 +227,7 @@ export function UploadForm({
       layout,
     }
     if (!owner) return signIn(settings)
-    if (!file || !level || checking) return
+    if (!file || !audio || !level || checking) return
     if (reference && !referenceURL(reference))
       return setError('Enter a valid HTTPS link to Spotify or YouTube.')
     setError('')
@@ -214,7 +235,8 @@ export function UploadForm({
     abort.current = controller
     setChecking(true)
     try {
-      const digest = quote ?? (await preflightAudio(file))
+      const samples = selectedSamples(audio.mono, trim)
+      const digest = audio.digest
       controller.signal.throwIfAborted()
       const grant = await checkTranscription(owner, digest, !!quote, controller.signal)
       if ('paymentRequired' in grant) {
@@ -241,7 +263,11 @@ export function UploadForm({
         })
         if (!result.ok) throw new Error('Could not open the existing score. Refresh your library.')
         existing(await result.json())
-        notify('Already in your library. Use Adjust to change the level.')
+        notify(
+          trim
+            ? 'Opened the saved score for this file. No new clip was generated.'
+            : 'Already in your library. Use Adjust to change the level.',
+        )
         return
       }
       setQuote(undefined)
@@ -249,12 +275,13 @@ export function UploadForm({
       const reviewOwner = review && audioReview ? owner : undefined
       let pcm: ArrayBuffer | undefined
       const local = await transcribe(
-        file,
+        file.name,
+        samples,
         grant.id,
         (value) => setProgress(reviewOwner ? value * 0.85 : value),
         controller.signal,
         {
-          sample,
+          sample: sample && trim?.start ? { ...sample, pickupOffset: 0 } : sample,
           level,
           capture: reviewOwner
             ? (samples) => {
@@ -326,6 +353,12 @@ export function UploadForm({
         <h2 id="dialog-heading">Your piano score</h2>
         <p className={offer.file}>
           {name || file.name} · {level} · {style} · {layout}
+          {trim && (
+            <>
+              <br />
+              Selected audio · {timestamp(trim.start)} – {timestamp(trim.end)}
+            </>
+          )}
         </p>
         <div className={offer.summary}>
           <div>
@@ -411,11 +444,20 @@ export function UploadForm({
   return (
     <>
       <div className={offer.recording}>
-        <h2>Upload audio</h2>
-        {draft?.confirmed && file === draft.file ? (
-          <p role="status">Payment confirmed. Choose Create sheet music to start.</p>
-        ) : (
-          <p>Use a clear solo piano recording. {transcriptionPrice} per file, all levels included.</p>
+        {!file && (
+          <div className={offer.uploadHeading}>
+            <h2>Upload audio</h2>
+            <button
+              className={offer.sample}
+              disabled={loadingSample}
+              onClick={loadSample}
+              aria-label="Try a 30-second sample of Für Elise"
+              title="Try a 30-second sample of Für Elise"
+            >
+              {loadingSample ? <LoaderCircle size={16} className="spin" /> : <Music2 size={16} />}
+              {loadingSample ? 'Preparing…' : 'Try a sample'}
+            </button>
+          </div>
         )}
         <input
           ref={input}
@@ -428,7 +470,7 @@ export function UploadForm({
           }}
         />
         <button
-          className={'drop ' + (drag ? 'over' : '')}
+          className={['drop', file ? offer.loaded : '', drag ? 'over' : ''].join(' ')}
           onClick={() => input.current?.click()}
           onDragOver={(e) => {
             e.preventDefault()
@@ -441,17 +483,54 @@ export function UploadForm({
             choose(e.dataTransfer.files[0])
           }}
         >
-          {file ? <FileMusic size={36} /> : <CloudUpload size={36} />}
-          <strong>{file ? file.name : 'Choose a file or drop it here'}</strong>
-          <small>
-            {file
-              ? (file.size / 1048576).toFixed(2) + ' MB · Click to change'
-              : 'MP3, WAV or M4A · Up to 30 MB and 5 minutes'}
-          </small>
+          {file ? (
+            <>
+              <span className={offer.fileIcon}>
+                <FileMusic size={23} />
+              </span>
+              <span className={offer.fileName}>
+                <strong title={file.name}>{file.name}</strong>
+                <small>{(file.size / 1048576).toFixed(2)} MB</small>
+              </span>
+              <span className={offer.replace}>
+                <ArrowLeftRight size={15} />
+                Replace
+              </span>
+            </>
+          ) : (
+            <>
+              <span className={offer.uploadArt} aria-hidden="true">
+                <CloudUpload size={32} />
+              </span>
+              <strong>Drop your recording here</strong>
+              <small>MP3, WAV or M4A · Up to 30 MB and 5 minutes</small>
+              <span className={offer.choose}>Choose a file</span>
+            </>
+          )}
         </button>
         {file && (
           <>
-            {audio && <audio aria-label="Listen to your recording" controls preload="metadata" src={audio} />}
+            {decodeError ? (
+              <p role="alert" className="error">
+                {decodeError}
+              </p>
+            ) : audio ? (
+              <>
+                <AudioTrimmer
+                  audio={audio}
+                  trim={trim}
+                  onTrim={(range) => {
+                    setTrim(range)
+                    setError('')
+                  }}
+                />
+                <small className={offer.hint}>Drag the handles to trim. Click the waveform to seek.</small>
+              </>
+            ) : (
+              <p className={offer.loading} role="status">
+                <LoaderCircle size={18} className="spin" /> Reading waveform…
+              </p>
+            )}
             <div className={offer.labels}>
               <label>
                 Score title
@@ -476,27 +555,33 @@ export function UploadForm({
         )}
         {sample && (
           <small className="sample-credit">
-            The sample uses the catalog’s {sample.beats}/{sample.denominator ?? 4} meter and {sample.bpm} BPM.
-            MaiPiano detects the notes from audio.
+            Sample recording · {sample.beats}/{sample.denominator ?? 4} time · {sample.bpm} BPM
           </small>
         )}
-        {!file && (
-          <button className="inline-link try-sample" disabled={loadingSample} onClick={loadSample}>
-            {loadingSample ? <LoaderCircle size={16} className="spin" /> : <Music2 size={16} />}
-            {loadingSample ? 'Preparing sample…' : 'Try a 30-second sample of Für Elise'}
+        <div className={offer.tools}>
+          <button
+            className="inline-link"
+            aria-expanded={showLink}
+            aria-label={showLink ? 'Remove reference link' : 'Add Spotify or YouTube link'}
+            onClick={() => {
+              setShowLink(!showLink)
+              setError('')
+            }}
+          >
+            <Link2 size={16} />
+            {showLink ? 'Remove reference link' : 'Add Spotify or YouTube link'}
           </button>
-        )}
-        <button
-          className="inline-link"
-          aria-expanded={showLink}
-          onClick={() => {
-            setShowLink(!showLink)
-            setError('')
-          }}
-        >
-          <Link2 size={16} />
-          {showLink ? 'Remove reference link' : 'Add a Spotify or YouTube reference'}
-        </button>
+          {!file && (
+            <button
+              className="inline-link use-mp3"
+              disabled={loadingSample}
+              onClick={() => setConverting(true)}
+            >
+              <Headphones size={16} />
+              Convert a file to MP3
+            </button>
+          )}
+        </div>
         {showLink && (
           <div className="ref">
             <input
@@ -515,23 +600,13 @@ export function UploadForm({
             </small>
           </div>
         )}
-        {!file && (
-          <button
-            className="inline-link use-mp3"
-            disabled={loadingSample}
-            onClick={() => setConverting(true)}
-          >
-            <Headphones size={16} />
-            Convert a file to MP3
-          </button>
-        )}
       </div>
       <div className={offer.settings}>
-        <h2>Customize your score</h2>
+        <h2>Score settings</h2>
         <fieldset className="playing-level">
-          <legend>Which version would you like to play?</legend>
+          <legend>Playing level</legend>
           <div>
-            {playingLevels.map((option) => (
+            {playingLevels.map((option, index) => (
               <label key={option}>
                 <input
                   type="radio"
@@ -540,7 +615,14 @@ export function UploadForm({
                   checked={level === option}
                   onChange={() => setLevel(option)}
                 />
-                <span>{option}</span>
+                <span>
+                  <b className="bars" aria-hidden="true">
+                    {[0, 1, 2].map((bar) => (
+                      <i key={bar} className={bar <= index ? 'lit' : ''} />
+                    ))}
+                  </b>
+                  {option}
+                </span>
               </label>
             ))}
           </div>
@@ -555,64 +637,97 @@ export function UploadForm({
           </small>
         </fieldset>
 
-        <label className={offer.option}>
-          Piano style
-          <select value={style} onChange={(e) => setStyle(e.target.value as PianoStyle)}>
-            {pianoStyles.map((value) => (
-              <option key={value}>{value}</option>
-            ))}
-          </select>
-        </label>
-        <small aria-live="polite">{pianoStyleGuide[style]}</small>
-        <label className={offer.option}>
-          PDF spacing
-          <select value={layout} onChange={(e) => setLayout(e.target.value as ScoreLayout)}>
-            {scoreLayouts.map((value) => (
-              <option key={value}>{value}</option>
-            ))}
-          </select>
-        </label>
-        <small>
-          {layout === 'Standard'
-            ? 'Balanced spacing for everyday playing.'
-            : layout === 'Spacious'
-              ? 'More room between notes and staves for practice marks.'
-              : 'Fit more music on each page for fewer page turns.'}
-        </small>
-        {audioReview && (
-          <label className="archive">
-            <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} />
-            Send audio to OpenAI to review meter, tempo and key
-          </label>
+        <div className={offer.options}>
+          <div>
+            <label className={offer.option}>
+              Piano style
+              <select value={style} onChange={(e) => setStyle(e.target.value as PianoStyle)}>
+                {pianoStyles.map((value) => (
+                  <option key={value}>{value}</option>
+                ))}
+              </select>
+              <ChevronDown size={17} aria-hidden="true" />
+            </label>
+            <small aria-live="polite">{pianoStyleGuide[style]}</small>
+          </div>
+          <div>
+            <label className={offer.option}>
+              PDF spacing
+              <select value={layout} onChange={(e) => setLayout(e.target.value as ScoreLayout)}>
+                {scoreLayouts.map((value) => (
+                  <option key={value}>{value}</option>
+                ))}
+              </select>
+              <ChevronDown size={17} aria-hidden="true" />
+            </label>
+            <small>
+              {layout === 'Standard'
+                ? 'Balanced spacing for everyday playing.'
+                : layout === 'Spacious'
+                  ? 'More room between notes and staves for practice marks.'
+                  : 'Fit more music on each page for fewer page turns.'}
+            </small>
+          </div>
+        </div>
+        {(audioReview || owner) && (
+          <div className={offer.preferences}>
+            {audioReview && (
+              <label className="archive">
+                <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} />
+                Send audio to OpenAI to review meter, tempo and key
+              </label>
+            )}
+            {owner && (
+              <label className="archive">
+                <input type="checkbox" checked={backup} onChange={(e) => setBackup(e.target.checked)} />
+                Save original audio in my private library{trim ? ' (full file)' : ''}
+              </label>
+            )}
+          </div>
         )}
-        {owner && (
-          <label className="archive">
-            <input type="checkbox" checked={backup} onChange={(e) => setBackup(e.target.checked)} />
-            Save original audio in my private library
-          </label>
-        )}
-        <p className="note">
-          <LockKeyhole size={16} />
-          <span>
-            {!owner
-              ? 'Sign in to generate and save your score. '
-              : review && queuedReview
-                ? 'A temporary audio copy goes to private storage for background review. '
-                : backup
-                  ? 'Your original recording will be saved privately. '
-                  : 'Your original recording won’t be archived. '}
-            Only use music you have permission to transcribe.
-          </span>
-        </p>
-        {error && (
-          <p className="error" role="alert">
-            {error}
+      </div>
+      <div className={offer.submit}>
+        <div className={offer.privacy}>
+          <p className="note">
+            <LockKeyhole size={16} />
+            <span>
+              {!owner
+                ? 'Sign in to generate and save your score. '
+                : review && queuedReview
+                  ? backup
+                    ? 'Your original will be saved and your selection sent for review.'
+                    : 'A temporary copy of your selection is stored for review.'
+                  : backup
+                    ? 'Your original recording will be saved privately. '
+                    : 'Your original recording won’t be archived. '}
+              <br />
+              Only use music you have permission to transcribe.
+            </span>
           </p>
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
+        {draft?.confirmed && file === draft.file ? (
+          <strong className={offer.paid} role="status">
+            <Check size={17} />
+            Payment confirmed
+          </strong>
+        ) : (
+          <div className={offer.price}>
+            <div>
+              <strong>{transcriptionPrice}</strong> per file
+            </div>
+            <span>All levels included</span>
+          </div>
         )}
         <button
           className="btn primary full"
           disabled={
             checking ||
+            (!!file && !audio) ||
             (!!owner && (!file || !level)) ||
             !!(showLink && link.trim() && !referenceURL(link.trim()))
           }

@@ -1,10 +1,37 @@
 const { chromium, expect } = require('@playwright/test')
 const assert = require('node:assert/strict')
+const sharp = require('sharp')
 const origin = new URL(process.env.TEST_ORIGIN || 'http://localhost:3000').origin
+
+async function verifyLinkPreviews(browser) {
+  const site = 'https://www.maipiano.com'
+  for (const [userAgent, path, title] of [
+    ['Discordbot/2.0', '/', 'MaiPiano'],
+    ['Applebot/0.1', '/scores/fur-elise', 'Für Elise'],
+  ]) {
+    const page = await browser.newPage({ userAgent, javaScriptEnabled: false })
+    await page.goto(origin + path)
+    const tag = (name) => page.locator(`head meta[property="${name}"], head meta[name="${name}"]`).getAttribute('content')
+    assert((await tag('og:title')).includes(title))
+    assert.equal(new URL(await tag('og:url')).href, site + path)
+    const image = new URL(await tag('og:image'))
+    assert.equal(image.origin, site)
+    assert.equal(await tag('twitter:card'), 'summary_large_image')
+    assert.equal(await tag('twitter:image'), image.href)
+    const response = await page.request.get(origin + image.pathname)
+    assert.equal(response.status(), 200)
+    assert.equal(response.headers()['content-type'], 'image/jpeg')
+    const { width, height } = await sharp(await response.body()).metadata()
+    assert.equal(width, Number(await tag('og:image:width')))
+    assert.equal(height, Number(await tag('og:image:height')))
+    await page.close()
+  }
+}
 
 async function run() {
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   try {
+    await verifyLinkPreviews(browser)
     const page = await browser.newPage({ viewport: { width: 1320, height: 880 } })
     const errors = []
     page.on('pageerror', (error) => errors.push(error.message))

@@ -8,7 +8,6 @@ import type { PlaybackSource } from './player'
 import {
   BookOpen,
   ChevronLeft,
-  Download,
   Link2,
   Maximize,
   Minimize,
@@ -125,7 +124,7 @@ function Pages({
       ) : status === 'loading' ? (
         <p role="status">Loading score…</p>
       ) : status === 'failed' ? (
-        <p role="alert">Showing an excerpt. Download the PDF to read the full score.</p>
+        <p role="alert">The full score couldn’t load. Showing an excerpt.</p>
       ) : null}
     </>
   )
@@ -383,11 +382,6 @@ export function ScoreView({ piece }: { piece: Piece }) {
           </button>
         </div>
         {share && <small role="status">{share}</small>}
-        {piece.freeLetterPdf && (
-          <a className="btn primary full" href={piece.freeLetterPdf} download>
-            <Download size={17} /> Download free PDF · US Letter
-          </a>
-        )}
         {pdf && (
           <button
             className="btn secondary full"

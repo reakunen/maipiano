@@ -3,10 +3,27 @@ import '@fontsource-variable/dm-sans'
 import '@fontsource/instrument-serif/latin-400-italic.css'
 import './globals.css'
 
+const banner = {
+  url: '/art/maipiano-share.jpg',
+  width: 1200,
+  height: 630,
+  type: 'image/jpeg',
+  alt: 'A grand piano in a field of purple flowers beside a mountain lake',
+}
+
 export const metadata: Metadata = {
-  title: 'MaiPiano.com — Piano sheet music & audio transcription',
+  metadataBase: new URL('https://www.maipiano.com'),
+  title: 'MaiPiano — Piano sheet music & transcription',
   description:
-    'Find piano sheet music or transcribe your own recording into a piano score. Download PDF, MusicXML and MP3 files.',
+    'Find a score to play or turn your own piano recording into printable sheet music, MusicXML and MP3.',
+  // Next fills in the title and description from each page, including individual scores.
+  openGraph: {
+    type: 'website',
+    siteName: 'MaiPiano',
+    url: './',
+    images: [banner],
+  },
+  twitter: { card: 'summary_large_image', images: [banner] },
 }
 
 export default function Layout({ children }: { children: React.ReactNode }) {

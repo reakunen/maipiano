@@ -1,9 +1,10 @@
 import { del, get, set, keys, createStore } from 'idb-keyval'
 import type { PlayingLevel, ScoreLayout, PianoStyle } from './score'
-import type { SampleSettings } from './transcribe'
+import type { SampleSettings, Trim } from './transcribe'
 
 export type Draft = {
   file?: File
+  trim?: Trim
   digest?: string
   confirmed?: boolean
   level?: PlayingLevel
