@@ -108,6 +108,9 @@ try {
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto(origin, { waitUntil: 'networkidle' })
   const api = page.request
+  const readiness = await api.head(origin + '/api/store')
+  assert.equal(readiness.status(), 204)
+  assert.match(readiness.headers()['cache-control'], /no-store/)
   const getStore = async () => await (await api.get(origin + '/api/store')).json()
   assert.equal((await getStore()).user, null)
   assert.equal((await getStore()).audioReview, false)

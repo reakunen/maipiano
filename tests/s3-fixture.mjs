@@ -18,6 +18,7 @@ export async function fixture({ rejectRequest } = {}) {
     const chunks = []
     for await (const chunk of req) chunks.push(chunk)
     if (rejectRequest?.(req.method, path)) return fail(403, 'AccessDenied')
+    if (req.method === 'HEAD' && /^\/fixture-bucket\/?$/.test(path)) return res.end()
     const prior = objects.get(path)
     if (req.method === 'PUT') {
       if (

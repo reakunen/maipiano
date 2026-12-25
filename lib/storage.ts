@@ -2,6 +2,7 @@ import { siteOrigin } from './site-origin'
 import {
   S3Client,
   GetObjectCommand,
+  HeadBucketCommand,
   PutObjectCommand,
   HeadObjectCommand,
   DeleteObjectCommand,
@@ -45,6 +46,24 @@ function client() {
     forcePathStyle: !!process.env.AWS_ENDPOINT_URL_S3,
   }))
 }
+// Coalesce readiness checks per warm instance. Never list or read customer objects.
+let probe: { until: number; result: Promise<boolean> } | undefined
+export function storageReachable() {
+  if (!storageReady()) return false
+  if (!probe || probe.until <= Date.now()) {
+    const result = client()
+      .send(new HeadBucketCommand({ Bucket: process.env.S3_BUCKET }), {
+        abortSignal: AbortSignal.timeout(5000),
+      })
+      .then(
+        () => true,
+        () => false,
+      )
+    probe = { until: Date.now() + 30000, result }
+  }
+  return probe.result
+}
+
 function object(key: string) {
   if (!/^[a-zA-Z0-9_.\/-]+$/.test(key) || key.includes('..') || key.startsWith('/'))
     throw new Error('Invalid key')

@@ -33,7 +33,9 @@ The Next.js server build bundles Firebase Admin and its jwks-rsa and jose depend
 
 ## Storage and payments
 
-On Vercel production, `MAIPIANO_AWS_ROLE_ARN` selects short-lived credentials via Vercel OIDC for S3 and SQS in `us-west-2`. The web role requires the [runtime policy](../infra/runtime-policy.json) for session registration and library access. Queue permissions are separate. Loopback development keeps the local AWS profile and Lambda uses its own execution role.
+On Vercel production, `MAIPIANO_AWS_ROLE_ARN` selects short-lived credentials via Vercel OIDC for S3 and SQS in `us-west-2`. The web role requires the [runtime policy](../infra/runtime-policy.json) for session registration and library access. Queue permissions are separate. The production role trusts only the `maipiano-5rrr` production deployment identity. Loopback development keeps the local AWS profile and Lambda uses its own execution role.
+
+`HEAD /api/store` checks account configuration and S3 access with a signed `HeadBucket` request. It returns an empty 204 or 503, sharing the result for 30 seconds per instance. It reads no user objects. Login and library tests separately exercise session writes and ownership.
 
 Use the named AWS CLI profile `maipiano` locally and a restricted IAM workload role in deployment. Private user objects are encrypted in S3 under `app/users/`. Library summaries, full scores, audio and test/live purchase ledgers are separate objects. Conditional writes protect read-modify-write operations. An upload URL is tied to an exact length, MIME type and object key, expires in five minutes and disallows overwriting. A recording download URL lasts one minute.
 

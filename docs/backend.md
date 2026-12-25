@@ -14,7 +14,9 @@ Both `npm run dev` and `npm start` read `MAIPIANO_AWS_PROFILE=maipiano` when the
 
 Configure [Vercel OIDC for AWS](https://vercel.com/docs/oidc/aws) with the team issuer. Limit the IAM trust policy to the exact team audience and the production subject for the project serving the canonical domain. Set `MAIPIANO_AWS_ROLE_ARN` on that project in Production only and redeploy. The web process exchanges its deployment identity for temporary credentials in `us-west-2`. The storage policy covers S3. Grant queue access separately when deploying [background review](background-jobs.md).
 
-A successful anonymous `/api/store` response confirms configuration only. A full sign-in must register the device in S3 and reopen My Library. If `/auth/login` returns 503, check the server log for `MaiPiano sign-in failed`. The `register-device` stage uses S3. Confirm role trust, the production variable, bucket name and policy. The other stages cover Firebase verification and opening or saving the sealed cookie. Keep raw provider errors and credentials out of logs.
+The production project serving `www.maipiano.com` is `maipiano-5rrr`. Its production environment uses the `MaiPianoVercelProduction` role. The trust policy requires the team issuer, team audience and exact production project subject. Keep the role variable off previews.
+
+After deployment, run `curl --head https://www.maipiano.com/api/store`. HTTP 204 confirms account configuration and an authenticated S3 bucket check. HTTP 503 indicates incomplete configuration or failed storage access. The result can take 30 seconds to refresh. A successful anonymous `GET /api/store` response confirms configuration only. A full sign-in must register the device in S3 and reopen My Library. If `/auth/login` returns 503, check the server log for `MaiPiano sign-in failed`. The `register-device` stage uses S3. Confirm role trust, the production variable, bucket name and policy. The other stages cover Firebase verification and opening or saving the sealed cookie. Keep raw provider errors and credentials out of logs.
 
 ## 2. Firebase Authentication
 
