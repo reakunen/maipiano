@@ -68,6 +68,10 @@ Sign in and save a favorite. Open your account, select the pencil on your avatar
 
 ## Checks
 
+With a local demo server, run `npm run test:flows`, `npm run test:carousel`, `npm run test:routes` and `npm run test:theme`. Verify that the local PDF.js worker renders all pages on `/scores/fur-elise`, that `/scores/gymnopedie` shows the public excerpt before purchase and that both previews play. The worker is bundled by Webpack. Catalog MP3 excerpts are served from `public/previews`. No additional service configuration is needed.
+
+The account fixture exercises sign-in from `/transcribe`, style and spacing restoration after checkout, the saved private score, and profile theme controls. Run `npm run test:queue` for background review with the local queue fixture.
+
 Run `npm test`, `npm run typecheck`, `npm run build`, then `npm run test:accounts`. The latter starts Next on port 3199 with local storage and Stripe fixtures. It runs Firebase Authentication Emulator on port 9099 for a demo project and checks the Google popup, email verification, password reset, checkout return, profile edits, token renewal, revoked sessions and sign-out. Never set FIREBASE_AUTH_EMULATOR_HOST on a deployed site. The test redirects Stripe SDK calls to a local Checkout fixture, verifies cancel, return, duplicate payment prevention and refunds, then checks private exports. It preloads a local OpenAI response fixture and checks opt-in, review, PDF export, error fallback and account separation. It does not complete a real Google sign-in, OpenAI request or Stripe payment. Run `npm run test:flows` against a running guest demo. Browser tests use installed Google Chrome.
 
 The optional `npm run test:s3` uses the real local profile and bucket. It checks signed requests from Chrome, overwrite protection, account isolation, concurrent index updates and deletion using a randomized account prefix. S3 request charges may apply.

@@ -98,3 +98,22 @@ test('all exported editions engrave and balance each staff, including the pickup
     toolkit.destroy()
   }
 })
+
+test('piano styles change articulation without adding attacks or mutating the recording', () => {
+  const original = { ...lune, level: 'Advanced', style: 'Original' }
+  const originalNotes = original.notes
+  assert.deepEqual(arrangeScore(original).notes, originalNotes)
+  for (const style of ['Classical piano', 'Bossa nova']) {
+    const result = arrangeScore({ ...original, style })
+    assert.equal(result.notes.length, originalNotes.length)
+    assert(result.notes.some((note, i) => note.duration < originalNotes[i].duration))
+    assert(result.notes.some((note, i) => note.velocity !== originalNotes[i].velocity))
+    result.notes.forEach((note, i) => {
+      assert.equal(note.pitch, originalNotes[i].pitch)
+      assert.equal(note.start, originalNotes[i].start)
+      assert(note.duration > 0 && note.duration <= originalNotes[i].duration)
+      assert(note.velocity >= 0 && note.velocity <= 1)
+    })
+    assert.deepEqual(arrangeScore({ ...original, style: 'Original' }).notes, originalNotes)
+  }
+})

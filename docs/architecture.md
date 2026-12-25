@@ -6,12 +6,18 @@ MaiPiano is a Next.js app for buying piano sheet music and turning a recording i
 
 | Area | Current behavior | Main code |
 | --- | --- | --- |
-| Website | Next.js App Router pages at `/`, `/browse`, `/favorites` and `/library` share account, playback and library state across client navigation. Old hash bookmarks are upgraded in the browser. The copyright year follows local time. | [Routes](../app/%28shop%29), [shared storefront](../app/storefront.tsx), [accounts](../app/account-dialog.tsx) |
+| Website | Next.js App Router pages at `/`, `/browse`, `/scores/[id]`, `/transcribe`, `/favorites` and `/library` share account, playback and library state across client navigation. Old hash bookmarks are upgraded in the browser. The copyright year follows local time. | [Routes](../app/%28shop%29), [shared storefront](../app/storefront.tsx), [accounts](../app/account-dialog.tsx) |
 | Login | Firebase Authentication with Google or verified email and password. Public visitors can browse and convert local media. There is no guest sign-in. Starting a transcription opens sign-in and resumes the upload after login. | [Browser SDK](../lib/firebase-browser.ts), [verification](../lib/firebase-server.ts), [session](../lib/account.ts) |
 | Library | My Library, Favorites and the MusicXML editor require sign-in. Scores, favorites and optional original recordings sync to private S3. Users can explicitly import older device items. | [Library API](../app/api/library/route.ts), [collection](../lib/collection.ts) |
 | Shop | The popular carousel uses native touch scrolling, keyboard navigation, mouse drag and buttons. Stripe-hosted Checkout for individual paid catalog scores. The server sets USD prices and verifies access. The Bach catalog sample is free. Personal audio transcription costs $4.99 per recording. The landing page offers US Letter PDFs of Clair de Lune and Für Elise separately from their paid bundles. | [Catalog](../lib/catalog.ts), [payments](../lib/payments.ts), [orders](../lib/orders.ts) |
 | Transcription | The app accepts user-supplied MP3, WAV and M4A audio up to five minutes and 30 MiB. Basic Pitch and TensorFlow.js run in a browser worker. Signed-in users can opt in to GPT-6.3 Astra for meter, key and beat grouping when configured. All detections are estimates. | [Worker](../lib/transcribe.worker.ts), [transcription](../lib/transcribe.ts) |
 | Exports | The server archives MusicXML, printable PDF and piano MP3 for each saved revision. The browser can also generate downloads from score data. Catalog previews show the original engraving. Paid A4 downloads use the server’s private files. Public Letter editions and preview images live in `public/sheet-music`. Signed-in users can separately download archived original audio. | [Exporters](../lib/exports.ts), [MusicXML](../lib/musicxml.ts), [playback](../lib/piano.ts) |
+
+## Score pages and playback
+
+Catalog thumbnails use the first systems of each actual engraving. Cards in the carousel, browse results, favorites and purchases link to [a score page](../app/score-view.tsx) at `/scores/[id]`. Sign-in and checkout return to that page. Zoom, full-screen reading, sharing, saving and audio previews work independently of purchases. The viewer uses PDF.js to render and print the free US Letter edition when available or the full A4 PDF for free or owned scores. Locked pieces without a free edition show only the public excerpt. The existing score endpoint checks ownership before serving paid files.
+
+The [player](../app/player.tsx) uses locally hosted 30-second CC0 audio excerpts for Für Elise, Gymnopédie No. 1 and Prelude in C Major. [Credits](../public/credits.txt) list sources. Other catalog previews are labeled score playback. Those previews, the detector's practice sample and downloadable piano MP3s continue to use the Mutopia MIDI data. Spotify and YouTube links remain references.
 
 ## Catalog search
 
@@ -65,7 +71,7 @@ Every signed-in library save and completed background review uses the [revision 
 
 ## Appearance and MusicXML editing
 
-The header button toggles light and dark. The footer offers System, Light and Dark. The [theme hook](../app/theme.tsx) stores an explicit preference under `maipiano-theme` in local storage. The layout reads it before first paint. CSS follows the OS when the key is absent. The score sheet and printable exports keep black notation on white paper.
+The profile dialog and footer offer System, Light and Dark. The navbar has no theme switch. The [theme hook](../app/theme.tsx) stores an explicit preference under `maipiano-theme` in local storage. The layout reads it before first paint. CSS follows the OS when the key is absent. The score sheet and printable exports keep black notation on white paper.
 
 The [MusicXML editor](../app/score-editor.tsx) is loaded on demand. **Edit MusicXML** starts from a copy of the selected personal edition, with reductions applied once. **My Library → Open MusicXML editor** reads a local uncompressed partwise file. The [reader](../lib/read-musicxml.ts) extracts validated notes and metadata and rebuilds notation. It supports one piano part, a single tempo, time and key signature, straight rhythms through 32nds, chords, ties and implicit pickups. Original page layout, expression, pedal, detailed voice assignments and arbitrary XML are not preserved. Compressed MXL, repeats, grace notes, tuplets and multi-part imports are unsupported.
 
@@ -73,9 +79,13 @@ Only internally generated MusicXML goes to Verovio. Editor-only note IDs connect
 
 ## MP3 conversion
 
-The [converter](../app/converter.tsx) accepts local WAV, M4A, AAC, FLAC, OGG, MP4, MOV and WebM files with browser-decodable mono or stereo audio, up to five minutes and 100 MB. [Conversion](../lib/convert-mp3.ts) uses Web Audio and LAME locally at 44.1 kHz and 192 kbps. The output can be downloaded or passed to the upload dialog. Conversion requires no API, cloud upload or account. The sheet music handoff requires sign-in. The converted recording and link are temporarily saved in the same tab’s local draft until the sign-in redirect returns. A Spotify or YouTube link travels with the optional transcription as a reference only. No streaming audio is fetched.
+The [converter](../app/converter.tsx) accepts local WAV, M4A, AAC, FLAC, OGG, MP4, MOV and WebM files with browser-decodable mono or stereo audio, up to five minutes and 100 MB. [Conversion](../lib/convert-mp3.ts) uses Web Audio and LAME locally at 44.1 kHz and 192 kbps. The output can be downloaded or passed to the Transcribe page. Conversion requires no API, cloud upload or account. The sheet music handoff requires sign-in. The converted recording and link are temporarily saved in the same tab’s local draft until the sign-in redirect returns. A Spotify or YouTube link travels with the optional transcription as a reference only. No streaming audio is fetched.
 
 ## Audio transcription and review
+
+The [Transcribe page](../app/transcribe-view.tsx) lets visitors listen locally and choose a title, composer, playing level, style and PDF spacing. The selected file and settings survive same-tab sign-in and hosted checkout through the temporary draft. Generating still requires login and a paid entitlement. Existing purchases reopen the saved score. **Adjust score** can change style, level or spacing after generation.
+
+**Original** preserves detected articulation after the selected level reduction. **Classical piano** brings out the top voice and shortens sustained inner voices. **Bossa nova** shortens chord and bass releases and emphasizes existing offbeats. These optional treatments change playback velocity and note lengths without adding notes, reharmonizing or replacing the original attacks. The editor applies the treatment once before making a new copy. Standard, Spacious and Compact change Verovio spacing in score previews and printed PDFs.
 
 New uploads require an explicit playing level. [Score reductions](../lib/arrangement.ts) apply to previews, playback and downloads. Beginner keeps one note per hand and lighter bass. Intermediate limits the span and number of concurrent pitches. Advanced and legacy scores preserve the full detections. The original score stays available for reversible changes. Only a documented pickup is treated as a partial measure. See the [piano skill](skills/piano-sheet-music/SKILL.md).
 

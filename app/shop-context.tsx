@@ -2,12 +2,17 @@
 
 import { createContext, useContext, type ReactNode } from 'react'
 import type { Piece } from '@/lib/catalog'
-import type { Item, Recording, Store } from '@/lib/library'
+import type { Upload, Recording, Store } from '@/lib/library'
 
 export const levels = ['All levels', 'Beginner', 'Intermediate', 'Advanced']
-export type Dialog = 'editor' | 'upload' | 'converter' | 'account' | Item
+export type Dialog = 'editor' | 'converter' | 'account' | Upload
 
 type Shop = {
+  player: ReturnType<typeof import('./player').usePlayer>
+  favorite: (piece: Piece, label?: boolean) => ReactNode
+  signInToBuy: (piece: Piece) => void
+  ready: boolean
+  transcription: ReactNode
   open: (dialog: Dialog) => void
   card: (piece: Piece) => ReactNode
   store: Store

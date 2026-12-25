@@ -92,10 +92,10 @@ export function CollectionView(props: CollectionProps) {
           {props.search ? 'Search results' : library ? 'My Library' : liked ? 'Favorites' : 'Sheet Music'}
         </h1>
         {library && (
-          <button className="btn primary" onClick={() => open('upload')}>
+          <Link className="btn primary" href="/transcribe">
             <UploadIcon size={18} />
             Upload audio
-          </button>
+          </Link>
         )}
       </div>
       {props.search && (
@@ -160,9 +160,9 @@ export function CollectionView(props: CollectionProps) {
             <div className="empty">
               <AudioLines />
               <p>Upload a recording to create your first score.</p>
-              <button className="inline-link" onClick={() => open('upload')}>
+              <Link className="inline-link" href="/transcribe">
                 Transcribe audio <ArrowRight size={16} />
-              </button>
+              </Link>
             </div>
           )}
           <h2>Purchased sheet music</h2>

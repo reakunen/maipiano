@@ -33,6 +33,8 @@ export function edition(source: Score) {
 export function layoutScore(wasm: VerovioModule, score: Score, xml: string) {
   const toolkit = new VerovioToolkit(wasm)
   try {
+    const spacious = score.layout === 'Spacious'
+    const compact = score.layout === 'Compact'
     toolkit.setOptions({
       inputFrom: 'musicxml',
       header: 'none',
@@ -44,9 +46,9 @@ export function layoutScore(wasm: VerovioModule, score: Score, xml: string) {
       pageMarginBottom: 140,
       pageMarginLeft: 125,
       pageMarginRight: 125,
-      spacingStaff: 10,
-      spacingSystem: 12,
-      spacingLinear: score.level === 'Beginner' ? 0.45 : 0.35,
+      spacingStaff: spacious ? 14 : compact ? 8 : 10,
+      spacingSystem: spacious ? 20 : compact ? 8 : 12,
+      spacingLinear: spacious ? 0.55 : compact ? 0.28 : score.level === 'Beginner' ? 0.45 : 0.35,
       justifyVertically: true,
       breaksNoWidow: true,
       minLastJustification: 0.55,

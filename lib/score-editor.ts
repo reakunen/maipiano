@@ -16,7 +16,7 @@ export function pitchLabel(pitch: number, flats = false) {
 // after every change could silently drop a correction or move it to another hand.
 export function editorCopy(source: Score): Score {
   const score = arrangeScore(source)
-  return { ...score, level: undefined, notes: [...score.notes].sort(noteOrder) }
+  return { ...score, level: undefined, style: undefined, notes: [...score.notes].sort(noteOrder) }
 }
 
 export type Snapshot = { notes: Note[]; selected: number }

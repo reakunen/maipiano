@@ -38,8 +38,8 @@ export async function passwordFlows(browser, origin, secret) {
   }
   try {
     await page.goto(origin, { waitUntil: 'networkidle' })
-    await page.getByRole('button', { name: 'Clair de Lune', exact: true }).click()
-    await action('Sign in to buy · $4.99').click()
+    await page.getByRole('link', { name: 'Clair de Lune', exact: true }).click()
+    await page.getByRole('button', { name: 'Sign in to buy · $4.99' }).click()
     await action('Create account').click()
     await fill('Email address', email)
     await fill('Password', password)
@@ -60,14 +60,17 @@ export async function passwordFlows(browser, origin, secret) {
     assert.ok(verification)
     await redeem('update', { oobCode: verification.oobCode })
     await action('I’ve verified my email').click()
-    await expect(action('Buy sheet music · $4.99')).toBeVisible()
+    await expect(page).toHaveURL(origin + '/scores/clair-de-lune')
+    await expect(page.getByRole('button', { name: 'Buy sheet music · $4.99' })).toBeVisible()
     const member = (await store()).user
     assert.equal(member.email, email)
     assert.equal(member.password, true)
     assert.equal(member.google, false)
     assert.ok(avatarIds.includes(member.avatar))
-    await action('Close window').click()
     await account()
+    await modal.getByLabel('Theme').selectOption('dark')
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await modal.getByLabel('Theme').selectOption('system')
     const avatar = avatarIds.find((id) => id !== member.avatar)
     const headerAvatar = '.tools .account-link .cat-avatar'
     await expect(page.locator(headerAvatar)).toHaveAttribute('data-avatar', member.avatar)

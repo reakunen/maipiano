@@ -5,7 +5,7 @@ type Staff = 1 | 2
 
 // Work on copies, including any tails that we shorten. A later change of
 // difficulty must always start with the original attacks and releases.
-export function arrangeScore(source: Score): Score {
+function reduceScore(source: Score): Score {
   const score = source.composer === 'Personal upload' ? { ...source, composer: '' } : source
   if (!score.level || score.level === 'Advanced') return score
 
@@ -111,4 +111,40 @@ export function arrangeScore(source: Score): Score {
     i = j
   }
   return { ...score, notes: notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch) }
+}
+
+// Apply articulation after the hand reduction. Only shorten held notes,
+// keeping all detected pitches, rests, attacks and the original score intact.
+export function arrangeScore(source: Score): Score {
+  const score = reduceScore(source)
+  const style = score.style
+  if (!style || style === 'Original') return score
+  const treble = (n: Note) => (n.staff ? n.staff === 1 : n.pitch >= 60)
+  const melody = new Map<number, number>()
+  const chords = new Set<number>()
+  for (const n of score.notes) {
+    if (!treble(n)) continue
+    if (melody.has(n.start)) chords.add(n.start)
+    melody.set(n.start, Math.max(melody.get(n.start) ?? 0, n.pitch))
+  }
+  const pulse = score.denominator === 8 && score.beats % 3 === 0 ? 1.5 : 1
+  const notes = score.notes.map((note) => {
+    const upper = treble(note)
+    const lead = upper && melody.get(note.start) === note.pitch
+    let duration = note.duration
+    let gain: number
+    if (style === 'Classical piano') {
+      gain = lead ? 1.12 : 0.8
+      // Leave space between inner voices while the top line sings.
+      if (upper && !lead && duration >= 1) duration -= 0.125
+    } else {
+      const phase = (note.start / pulse) % 1
+      const offbeat = phase >= 0.375 && phase <= 0.625
+      gain = upper ? (offbeat ? 1.18 : 0.85) : phase === 0 ? 1.05 : 0.82
+      if (upper && (chords.has(note.start) || offbeat)) duration = Math.min(duration, 0.5 * pulse)
+      if (!upper) duration = Math.min(duration, 0.75 * pulse)
+    }
+    return { ...note, duration, velocity: Math.min(1, note.velocity * gain) }
+  })
+  return { ...score, notes }
 }

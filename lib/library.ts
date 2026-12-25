@@ -48,8 +48,7 @@ export type Store = {
   mode: 'stripe' | 'demo' | 'disabled'
 }
 export const title = (i: Item | Remote) => ('score' in i ? i.score.title : i.title)
-export const artwork = (i: Item | Remote) =>
-  '/art/' + ('score' in i || 'remote' in i ? 'hero' : i.id) + '.webp'
+export const sheetPreview = (piece: Piece) => '/sheet-music/' + piece.id + '.webp'
 export const price = (i: Piece) => (i.price ? '$' + i.price.toFixed(2) : 'Free')
 export function time(seconds: number) {
   return Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0')

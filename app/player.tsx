@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef } from 'react'
-import { LoaderCircle, Pause, Play, X } from 'lucide-react'
-import { type Item, type Remote, title, artwork, readScore, time } from '@/lib/library'
+import { useState, useEffect, useRef, useCallback } from 'react'
+import { FileMusic, LoaderCircle, Pause, Play, X } from 'lucide-react'
+import { type Item, type Remote, title, sheetPreview, readScore, time } from '@/lib/library'
 
 export function usePlayer(notify: (text: string) => void) {
   const [current, setCurrent] = useState<Item | Remote>()
@@ -14,7 +14,7 @@ export function usePlayer(notify: (text: string) => void) {
     if (old) {
       ref.current = null
       old.pause()
-      URL.revokeObjectURL(old.src)
+      if (old.src.startsWith('blob:')) URL.revokeObjectURL(old.src)
     }
   }
   useEffect(() => dispose, [])
@@ -24,6 +24,7 @@ export function usePlayer(notify: (text: string) => void) {
     setPlaying(false)
     setLoading(false)
     setPosition(0)
+    setLength(30)
   }
   async function toggle(item: Item | Remote) {
     let audio = ref.current
@@ -54,11 +55,20 @@ export function usePlayer(notify: (text: string) => void) {
       if (ref.current === audio) stop()
     }
     try {
-      const [{ previewAudio }, score] = await Promise.all([import('@/lib/exports'), readScore(item, true)])
-      if (ref.current !== audio) return
-      const blob = await previewAudio(score)
-      if (ref.current !== audio) return
-      audio.src = URL.createObjectURL(blob)
+      if ('recordingCredit' in item && item.recordingCredit) {
+        audio.src = '/previews/' + item.id + '.mp3'
+      } else {
+        const [{ previewAudio }, score] = await Promise.all([import('@/lib/exports'), readScore(item, true)])
+        if (ref.current !== audio) return
+        const blob = await previewAudio(score)
+        if (ref.current !== audio) return
+        audio.src = URL.createObjectURL(blob)
+      }
+      audio.onerror = () => {
+        if (ref.current !== audio) return
+        stop()
+        notify('Preview unavailable. Please try again.')
+      }
       setLoading(false)
       await audio.play().catch(() => {
         if (ref.current === audio) notify('Press play to start your preview.')
@@ -91,12 +101,24 @@ export function usePlayer(notify: (text: string) => void) {
       </button>
     )
   }
+  function seek(seconds: number) {
+    if (ref.current) ref.current.currentTime = seconds
+  }
+  const setLoop = useCallback((value: boolean) => {
+    if (ref.current) ref.current.loop = value
+  }, [])
   const player = current && (
     <aside className="player" aria-label="Audio preview">
-      <img src={artwork(current)} alt="" />
+      {'composer' in current ? <img src={sheetPreview(current)} alt="" /> : <FileMusic size={24} />}
       <div className="track">
         <strong>{title(current)}</strong>
-        <small>Audio preview</small>
+        <small>
+          {'composer' in current
+            ? current.recordingCredit
+              ? 'Recording · ' + current.recordingCredit
+              : 'Score playback'
+            : 'Audio preview'}
+        </small>
       </div>
       {button(current)}
       <span>{time(position)}</span>
@@ -109,7 +131,7 @@ export function usePlayer(notify: (text: string) => void) {
         value={position}
         disabled={loading}
         onChange={(e) => {
-          if (ref.current) ref.current.currentTime = Number(e.target.value)
+          seek(Number(e.target.value))
         }}
       />
       <span>{time(length)}</span>
@@ -118,5 +140,5 @@ export function usePlayer(notify: (text: string) => void) {
       </button>
     </aside>
   )
-  return { button, player, stop, current }
+  return { button, player, stop, current, seek, length, position, loading, setLoop }
 }

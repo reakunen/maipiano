@@ -142,7 +142,10 @@ try {
   const model = (id) => api.get(origin + '/api/transcribe/' + id + '/model.json')
   assert.equal((await model(order.id)).status(), 401)
   assert.equal((await api.get(origin + '/model/model.json')).status(), 404)
-  await button('Upload audio').click()
+  await page.getByRole('link', { name: 'Upload audio', exact: true }).click()
+  await page.getByLabel('Piano style').selectOption('Classical piano')
+  await page.getByLabel('PDF spacing').selectOption('Compact')
+  await button('Sign in to transcribe').click()
   await expect(page.getByRole('heading', { name: 'Sign in to transcribe' })).toBeVisible()
   await expect(button('Continue with Google')).toBeVisible()
   const signIn = async (idToken, from = origin) =>
@@ -205,11 +208,16 @@ try {
   const pending = page.waitForEvent('popup')
   await button('Continue with Google').click()
   const popup = await pending
+  // Let the local identity chooser finish loading before selecting the account.
+  await popup.waitForLoadState('networkidle')
   await popup.getByText(user.email, { exact: false }).first().click({ timeout: 5000 })
   assert.equal((await loginResponse)?.status(), 200)
-  await page.waitForURL((url) => url.pathname === '/library' && !url.hash, { timeout: 20000 })
+  await expect(button('Your account')).toBeVisible({ timeout: 20000 })
+  await page.waitForURL((url) => url.pathname === '/transcribe' && !url.hash, { timeout: 20000 })
   await expect(page.getByRole('heading', { name: 'Upload audio' })).toBeVisible()
-  await button('Close window').click()
+  await expect(page.getByLabel('Piano style')).toHaveValue('Classical piano')
+  await expect(page.getByLabel('PDF spacing')).toHaveValue('Compact')
+  await page.locator('header .library').click()
   assert.equal((await model(order.id)).status(), 403)
   assert.equal((await review(origin)).status(), 402)
   assert.equal((await transcribe({ digest: 'a'.repeat(64) }, 'someone-else')).status(), 401)
@@ -250,7 +258,7 @@ try {
     5,
   )
   const bytes = Buffer.from(await excerpt.arrayBuffer())
-  await button('Upload audio').click()
+  await page.getByRole('link', { name: 'Upload audio', exact: true }).click()
   await page.locator('input[type=file]').setInputFiles({
     name: 'My test.mp3',
     mimeType: 'audio/mpeg',
@@ -259,6 +267,9 @@ try {
   const sendAudio = page.getByLabel(/Send audio to OpenAI/)
   await expect(sendAudio).not.toBeChecked()
   await sendAudio.check()
+  await page.getByLabel('Piano style').selectOption('Bossa nova')
+  await page.getByLabel('PDF spacing').selectOption('Spacious')
+  await page.getByLabel('Composer', { exact: true }).fill('Test pianist')
   await page.getByLabel(/Save original audio/).check()
   await page.getByRole('radio', { name: 'Intermediate' }).check()
   await button('Create sheet music').click()
@@ -272,6 +283,8 @@ try {
       await pay.click()
       await page.getByText('Cancel', { exact: true }).click()
       await expect(sendAudio).toBeChecked()
+      await expect(page.getByLabel('Piano style')).toHaveValue('Bossa nova')
+      await expect(page.getByLabel('PDF spacing')).toHaveValue('Spacious')
       assert.equal((await model(checkout.sessions.get('cs_test_0').metadata.order)).status(), 403)
       assert.equal((await items()).length, 0)
       await button('Create sheet music').click()
@@ -279,10 +292,12 @@ try {
     await pay.click()
     await page.getByText('Complete test payment').click()
     await expect(button('Create sheet music')).toBeEnabled({ timeout: 15000 })
-    await expect(page.locator('dialog')).toContainText('Payment confirmed')
+    await expect(page.locator('main')).toContainText('Payment confirmed')
     if (cancelFirst) {
       assert.equal(checkout.sessions.size, 1)
       await expect(sendAudio).toBeChecked()
+      await expect(page.getByLabel('Piano style')).toHaveValue('Bossa nova')
+      await expect(page.getByLabel('PDF spacing')).toHaveValue('Spacious')
       await expect(page.getByLabel(/Save original audio/)).toBeChecked()
       await expect(page.getByRole('radio', { name: 'Intermediate' })).toBeChecked()
     }
@@ -326,6 +341,9 @@ try {
   const originalId = (await items())[0].id
   assert.equal(originalId, checkout.sessions.get('cs_test_0').metadata.order)
   const originalScore = (await library.get(originalId)).score
+  assert.equal(originalScore.style, 'Bossa nova')
+  assert.equal(originalScore.layout, 'Spacious')
+  assert.equal(originalScore.composer, 'Test pianist')
   const exportsFor = (id) => [...mock.objects.keys()].filter((path) => path.includes('/exports/' + id + '/'))
   assert.equal(exportsFor(originalId).length, 3)
   assert.equal((await library.get(originalId)).generatedBy, user.id)
@@ -367,7 +385,7 @@ try {
   await button('Delete').click()
   await expect.poll(async () => (await items()).length).toBe(0)
   await expect.poll(audio).toBeUndefined()
-  await button('Upload audio').click()
+  await page.getByRole('link', { name: 'Upload audio', exact: true }).click()
   await page.locator('input[type=file]').setInputFiles({
     name: 'Fallback.mp3',
     mimeType: 'audio/mpeg',
@@ -384,7 +402,7 @@ try {
     await expect(page.locator('.info')).toContainText('Review unavailable', {
       timeout: 22000,
     })
-  } else await expect(page.getByRole('status')).toContainText('local score is ready', { timeout: 40000 })
+  } else await expect(page.locator('.toast')).toContainText('local score is ready', { timeout: 40000 })
   await expect(page.locator('.info')).toContainText('4/4')
   await expect(page.locator('.info')).toContainText('Review unavailable')
   assert.equal(reservedCents(), 6)

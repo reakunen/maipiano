@@ -8,6 +8,7 @@ export type Piece = {
   duration: string
   pages: number
   freeLetterPdf?: string
+  recordingCredit?: string
 }
 
 export const catalog: Piece[] = [
@@ -24,6 +25,7 @@ export const catalog: Piece[] = [
   },
   {
     id: 'fur-elise',
+    recordingCredit: 'V Gao',
     title: 'Für Elise',
     composer: 'Ludwig van Beethoven',
     level: 'Intermediate',
@@ -35,6 +37,7 @@ export const catalog: Piece[] = [
   },
   {
     id: 'gymnopedie',
+    recordingCredit: 'Teknopazzo',
     title: 'Gymnopédie No. 1',
     composer: 'Erik Satie',
     level: 'Beginner',
@@ -65,6 +68,7 @@ export const catalog: Piece[] = [
   },
   {
     id: 'prelude-in-c-major',
+    recordingCredit: 'Kimiko Ishizaka',
     title: 'Prelude in C Major',
     composer: 'Johann Sebastian Bach',
     level: 'Beginner',

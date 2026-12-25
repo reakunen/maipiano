@@ -5,7 +5,7 @@ import { collection } from '@/lib/collection'
 import { audioLimit } from '@/lib/storage'
 import { catalog } from '@/lib/catalog'
 
-import { playingLevels } from '@/lib/score'
+import { playingLevels, pianoStyles, scoreLayouts } from '@/lib/score'
 import { referenceURL } from '@/lib/reference'
 const id = z.uuid()
 const note = z.object({
@@ -19,6 +19,8 @@ const score = z
   .object({
     title: z.string().trim().min(1).max(100),
     level: z.enum(playingLevels).optional(),
+    style: z.enum(pianoStyles).optional(),
+    layout: z.enum(scoreLayouts).optional(),
     pickup: z.boolean().optional(),
     composer: z.string().max(100),
     beats: z.number().int().min(2).max(12),

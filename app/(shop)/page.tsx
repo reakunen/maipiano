@@ -1,12 +1,13 @@
 'use client'
 
+import Link from 'next/link'
 import { Upload } from 'lucide-react'
 import { catalog } from '@/lib/catalog'
 import { PopularCarousel } from '../popular-carousel'
 import { useShop } from '../shop-context'
 
 export default function HomePage() {
-  const { open, card, accountStatus } = useShop()
+  const { card } = useShop()
   return (
     <>
       <section className="hero">
@@ -20,14 +21,10 @@ export default function HomePage() {
             Choose a playing level for your recording.
             <br className="wide" /> Get a printable PDF and editable MusicXML.
           </p>
-          <button
-            className="btn primary hero-upload"
-            disabled={!!accountStatus}
-            onClick={() => open('upload')}
-          >
+          <Link className="btn primary hero-upload" href="/transcribe">
             <Upload size={22} aria-hidden="true" />
             Upload audio
-          </button>
+          </Link>
         </div>
       </section>
       <PopularCarousel>{catalog.map(card)}</PopularCarousel>

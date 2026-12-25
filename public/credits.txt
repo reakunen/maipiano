@@ -32,3 +32,16 @@ Icons by Lucide, ISC license and MIT
 https://lucide.dev/license
 
 Illustrations created for MaiPiano using OpenAI image generation.
+
+30-second audio excerpts · CC0 1.0 · trimmed, loudness adjusted and faded
+https://creativecommons.org/publicdomain/zero/1.0/
+Für Elise · V Gao
+https://commons.wikimedia.org/wiki/File%3AFurElise.ogg
+Gymnopédie No. 1 · Teknopazzo
+https://commons.wikimedia.org/wiki/File%3AGymnopedie_No._1..ogg
+Prelude in C Major, BWV 846 · Kimiko Ishizaka
+https://commons.wikimedia.org/wiki/File%3AKimiko_Ishizaka_-_Bach_-_Well-Tempered_Clavier%2C_Book_1_-_01_Prelude_No._1_in_C_major%2C_BWV_846.ogg
+Other catalog previews and the downloadable piano MP3s use Mutopia MIDI data.
+
+PDF viewing uses PDF.js, Apache 2.0
+https://github.com/mozilla/pdf.js

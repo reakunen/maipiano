@@ -36,7 +36,8 @@ exports.verifyConverterHandoff = async function verifyConverterHandoff(page) {
   await expect(page.getByLabel('Reference link')).toHaveValue('https://open.spotify.com/track/example')
   await expect(page.locator('.drop strong')).toContainText('.mp3')
   await expect(page.getByRole('radio')).toHaveCount(3)
-  await button('Close window').click()
+  await expect(page).toHaveURL(/\/transcribe$/)
+  await page.locator('.logo').click()
 }
 
 async function run() {

@@ -126,11 +126,13 @@ export function AccountDialog({
   importLocal,
   piece,
   transcribe,
+  appearance,
   onProfile,
 }: {
   store: Store
   importLocal: () => Promise<number>
   piece?: Piece
+  appearance: ReactNode
   transcribe?: boolean
   onProfile: (change: ProfileChange) => void
 }) {
@@ -196,7 +198,7 @@ export function AccountDialog({
       transcribe
         ? '/library?upload=1'
         : piece
-          ? '/?resume=' + encodeURIComponent(piece.id)
+          ? '/scores/' + encodeURIComponent(piece.id)
           : '/library?signed_in=1',
     )
   }
@@ -439,6 +441,7 @@ export function AccountDialog({
                   </small>
                 </div>
               </div>
+              <div className="profile-appearance">Appearance {appearance}</div>
               <div className="auth-list">
                 {action(<UserRound />, 'Edit display name', () => go('name'))}
                 {user.password && action(<KeyRound />, 'Change password', () => go('password'))}

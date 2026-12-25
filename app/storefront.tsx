@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState, useRef, useCallback, type ReactNode } from 'react'
 import { Search, LibraryBig, Heart, Sparkles, Download, X, Menu, Check, UserRound } from 'lucide-react'
 import { catalog, type Piece } from '@/lib/catalog'
@@ -17,7 +17,7 @@ import {
   archive,
   readUploads,
   price,
-  artwork,
+  sheetPreview,
 } from '@/lib/library'
 import {
   checkTranscription,
@@ -35,6 +35,7 @@ import type { AvatarId } from '@/lib/avatars'
 import { usePlayer } from './player'
 import { ShopContext, levels, type Dialog } from './shop-context'
 import { CatalogSearch } from './catalog-search'
+import { Converter } from './converter'
 import { useTheme } from './theme'
 import { Copyright } from './copyright'
 
@@ -87,6 +88,7 @@ export function Storefront({
   initialAvatar: AvatarId | 'loading' | null
 }) {
   const pathname = usePathname()
+  const router = useRouter()
   const theme = useTheme()
   const [editorSource, setEditorSource] = useState<Upload>()
   const [modal, setModal] = useState<Dialog>()
@@ -102,6 +104,7 @@ export function Storefront({
   const [returnPiece, setReturnPiece] = useState<Piece>()
   const [resumeUpload, setResumeUpload] = useState(false)
   const [draft, setDraft] = useState<Draft>()
+  const [formKey, resetForm] = useState(0)
   const [fresh, setFresh] = useState(false)
   const [level, setLevel] = useState(levels[0])
   const [sort, setSort] = useState('Popular')
@@ -119,8 +122,11 @@ export function Storefront({
     setLevel(levels[0])
     setSort('Popular')
   }
+  const previousPath = useRef(pathname)
   useEffect(() => {
-    clear()
+    if (!pathname.startsWith('/scores/') && !previousPath.current.startsWith('/scores/')) clear()
+    previousPath.current = pathname
+    setMobile(undefined)
     setModal(undefined)
   }, [pathname])
 
@@ -191,6 +197,7 @@ export function Storefront({
       setStore(data)
       setPreview(null)
       const params = new URLSearchParams(location.search)
+      let destination: string | undefined
       const resume = catalog.find((p) => p.id === params.get('resume'))
       const piece = catalog.find((p) => p.id === params.get('purchased') || p.id === params.get('canceled'))
       if (params.has('upload') || params.get('resume') === 'upload') {
@@ -208,7 +215,7 @@ export function Storefront({
               else notify('Choose Create sheet music to check your payment status.')
             } else notify('Select the same file to check your purchase and continue.')
           } else if (returning === 'canceled') notify('Checkout canceled.')
-          setModal('upload')
+          destination = '/transcribe'
         } else setModal('account')
       } else if (params.has('payment_pending'))
         notify('Payment confirmation is pending. Refresh your library before trying again.')
@@ -216,11 +223,11 @@ export function Storefront({
         setReturnPiece(resume)
         setModal('account')
         if (params.has('changed')) notify('Password changed. Sign in again.')
-      } else if (resume) setModal(resume)
+      } else if (resume) destination = '/scores/' + resume.id
       else if (piece) {
+        destination = '/scores/' + piece.id
         if (data.owned.includes(piece.id)) {
-          setFresh(true)
-          setModal(piece)
+          notify('Your score is ready.')
         } else
           notify(params.has('canceled') ? 'Checkout canceled.' : 'Refresh your library to confirm payment.')
       }
@@ -237,7 +244,8 @@ export function Storefront({
         'login',
       ])
         params.delete(key)
-      if (params.toString() !== previousParams)
+      if (destination) router.replace(destination)
+      else if (params.toString() !== previousParams)
         history.replaceState(
           null,
           '',
@@ -276,7 +284,7 @@ export function Storefront({
       window.removeEventListener('focus', load)
       window.removeEventListener('pageshow', load)
     }
-  }, [notify])
+  }, [notify, router])
 
   const awaitingReview =
     uploads.some((i) => pendingReview(i.review)) ||
@@ -355,9 +363,18 @@ export function Storefront({
     setFresh(false)
     setReturnPiece(undefined)
     setDraft(undefined)
-    const loginRequired = (value === 'upload' || value === 'editor') && !owner
-    setResumeUpload(loginRequired && value === 'upload')
+    const loginRequired = value === 'editor' && !owner
+    setResumeUpload(false)
     setModal(loginRequired ? 'account' : value)
+  }
+  async function signInToTranscribe(settings: Draft) {
+    open('account')
+    setResumeUpload(true)
+    try {
+      await storeDraft('converter', settings)
+    } catch {
+      notify('Select your file again after signing in.')
+    }
   }
   async function save(item: Upload, file?: File, reviewPCM?: ArrayBuffer, generated = false) {
     if (!owner) return open('account')
@@ -441,11 +458,11 @@ export function Storefront({
       notify('Could not delete the transcription.')
     }
   }
-  function favorite(piece: Piece) {
+  function favorite(piece: Piece, label = false) {
     const active = favorites.includes(piece.id)
     return (
       <button
-        className={'icon heart ' + (active ? 'saved' : '')}
+        className={label ? 'btn secondary' : 'icon heart ' + (active ? 'saved' : '')}
         aria-label={(active ? 'Remove from favorites: ' : 'Save to favorites: ') + piece.title}
         aria-pressed={active}
         disabled={!ready || !!accountStatus}
@@ -472,6 +489,7 @@ export function Storefront({
         }}
       >
         <Heart size={19} fill={active ? 'currentColor' : 'none'} />
+        {label && (active ? 'Saved' : 'Save score')}
       </button>
     )
   }
@@ -481,23 +499,27 @@ export function Storefront({
     return (
       <article key={piece.id} className="card">
         <div className="cover">
-          <img src={artwork(piece)} alt="" />
-          {freePdf && (
-            <a
-              className="free-pdf"
-              href={freePdf}
-              download
-              aria-label={'Download free PDF of ' + piece.title}
-            >
-              <Download size={15} /> Free PDF
-            </a>
-          )}
-          {favorite(piece)}
-          {player.button(piece)}
-          <span className="duration">{piece.duration}</span>
+          <img src={sheetPreview(piece)} alt="" />
+          <div className="cover-controls">
+            {player.button(piece)}
+            <span className="duration">{piece.duration}</span>
+            {freePdf && (
+              <a
+                className="free-pdf"
+                href={freePdf}
+                download
+                aria-label={'Download free PDF of ' + piece.title}
+              >
+                <Download size={15} /> Free PDF
+              </a>
+            )}
+            {favorite(piece)}
+          </div>
         </div>
         <div className="card-title">
-          <button onClick={() => open(piece)}>{piece.title}</button>
+          <Link href={'/scores/' + piece.id} draggable={false}>
+            {piece.title}
+          </Link>
           <strong>
             {store.owned.includes(piece.id) ? (
               <Check size={18} aria-label="Purchased" />
@@ -515,6 +537,7 @@ export function Storefront({
     )
   }
   const home = pathname === '/'
+  const scorePage = pathname.startsWith('/scores/')
   const library = pathname === '/library'
   const liked = pathname === '/favorites'
   const toast = msg ? (
@@ -536,13 +559,16 @@ export function Storefront({
             <Link className={home ? 'active' : ''} href="/">
               Home
             </Link>
-            <Link className={pathname === '/browse' ? 'active' : ''} href="/browse">
+            <Link className={pathname === '/browse' || scorePage ? 'active' : ''} href="/browse">
               Sheet Music
             </Link>
-            <button disabled={!!accountStatus} onClick={() => open('upload')}>
+            <Link
+              className={pathname === '/transcribe' ? 'transcribe-link active' : 'transcribe-link'}
+              href="/transcribe"
+            >
               <Sparkles size={17} />
               Transcribe
-            </button>
+            </Link>
             <Link className="compact" href="/favorites">
               Favorites
             </Link>
@@ -572,7 +598,6 @@ export function Storefront({
             >
               {mobile === 'search' ? <X /> : <Search size={22} />}
             </button>
-            {theme.toggle}
             <Link className={'icon ' + (liked ? 'selected' : '')} href="/favorites" aria-label="Favorites">
               <Heart size={22} fill={liked ? 'currentColor' : 'none'} />
             </Link>
@@ -599,11 +624,41 @@ export function Storefront({
           </div>
         </div>
       </header>
-      <main className="wrap" onClick={() => setMobile(undefined)}>
+      <main className={scorePage ? 'score-main' : 'wrap'} onClick={() => setMobile(undefined)}>
         <ShopContext.Provider
           value={{
             open,
             card,
+            transcription: ready ? (
+              <UploadForm
+                key={formKey}
+                draft={draft}
+                signIn={signInToTranscribe}
+                existing={(item) => {
+                  open(item)
+                  resetForm((key) => key + 1)
+                }}
+                complete={(item, file, pcm) => {
+                  if (owner) {
+                    void save(item, file, pcm, true)
+                    resetForm((key) => key + 1)
+                  }
+                }}
+                owner={owner}
+                audioReview={store.audioReview}
+                queuedReview={store.queuedReview}
+                notify={notify}
+              />
+            ) : (
+              <p role="status">Loading your settings…</p>
+            ),
+            player,
+            favorite,
+            ready,
+            signInToBuy: (piece) => {
+              open('account')
+              setReturnPiece(piece)
+            },
             store,
             accountStatus,
             uploads,
@@ -638,63 +693,38 @@ export function Storefront({
           {theme.selector}
         </div>
       </footer>
-      {player.player}
+      {pathname !== '/scores/' + player.current?.id && player.player}
       {modal === 'editor' ? (
         <ScoreEditor source={editorSource} close={() => open(editorSource)} save={save} />
       ) : modal ? (
-        <Modal close={() => open(modal === 'account' ? returnPiece : undefined)}>
+        <Modal close={() => open(undefined)}>
           {modal === 'account' ? (
             <AccountDialog
               store={store}
               importLocal={importLocal}
               piece={returnPiece}
+              appearance={theme.selector}
               transcribe={resumeUpload}
               onProfile={(change) =>
                 setStore((prev) => (prev.user ? { ...prev, user: { ...prev.user, ...change } } : prev))
               }
             />
-          ) : modal === 'upload' || modal === 'converter' ? (
-            <UploadForm
-              converter={modal === 'converter'}
-              draft={draft}
-              signIn={async (file, reference) => {
-                if (file || reference) {
-                  try {
-                    await storeDraft('converter', {
-                      file,
-                      reference: reference ?? '',
-                      backup: false,
-                      review: false,
-                    })
-                  } catch {
-                    open('upload')
-                    notify('Select your file again after signing in.')
-                    return
-                  }
-                }
-                open('upload')
+          ) : modal === 'converter' ? (
+            <Converter
+              initialLink=""
+              onUse={(file, reference) => {
+                const next = { file, reference: reference ?? '', backup: false, review: false }
+                if (!owner) return void signInToTranscribe(next)
+                open(undefined)
+                setDraft(next)
+                resetForm((key) => key + 1)
+                router.push('/transcribe')
               }}
-              existing={(item) => open(item)}
-              complete={(item, file, pcm) => {
-                if (owner) void save(item, file, pcm, true)
-              }}
-              owner={owner}
-              audioReview={store.audioReview}
-              queuedReview={store.queuedReview}
-              notify={notify}
             />
           ) : (
             <Details
               item={modal}
-              signIn={() => {
-                if (!('score' in modal)) {
-                  open('account')
-                  setReturnPiece(modal)
-                }
-              }}
-              store={store}
               play={player.button(modal, true)}
-              favorite={'score' in modal ? null : favorite(modal)}
               onDelete={remove}
               edit={(item) => {
                 open('editor')
