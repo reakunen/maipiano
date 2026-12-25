@@ -1902,6 +1902,13 @@ dialog h3 {
   outline: 2px solid var(--violet);
   outline-offset: 2px;
 }
+.auth-field input[aria-invalid='true'] {
+  border-color: var(--error);
+}
+.auth-field [role='alert'] {
+  color: var(--error);
+  font-size: 14px;
+}
 .auth-input,
 .auth-pass {
   position: relative;

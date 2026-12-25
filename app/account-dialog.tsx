@@ -67,12 +67,15 @@ function Password({
   label = 'Password',
   name = 'password',
   fresh = false,
+  mismatch = false,
 }: {
   label?: string
   name?: string
   fresh?: boolean
+  mismatch?: boolean
 }) {
   const [visible, show] = useState(false)
+  const confirming = name === 'confirmPassword'
   return (
     <div className="auth-field">
       <label htmlFor={name}>{label}</label>
@@ -82,20 +85,31 @@ function Password({
           name={name}
           type={visible ? 'text' : 'password'}
           required
-          minLength={fresh ? 8 : 1}
+          minLength={fresh && !confirming ? 8 : 1}
           autoComplete={fresh ? 'new-password' : 'current-password'}
-          placeholder={fresh ? 'At least 8 characters' : 'Enter your password'}
+          placeholder={
+            confirming ? 'Re-enter your password' : fresh ? 'At least 8 characters' : 'Enter your password'
+          }
+          aria-invalid={mismatch || undefined}
+          aria-describedby={mismatch ? 'password-mismatch' : undefined}
         />
         <button
           className="icon"
           type="button"
-          aria-label={(visible ? 'Hide ' : 'Show ') + label.toLowerCase()}
+          aria-label={
+            (visible ? 'Hide ' : 'Show ') + (confirming ? 'password confirmation' : label.toLowerCase())
+          }
           aria-pressed={visible}
           onClick={() => show(!visible)}
         >
           {visible ? <EyeOff size={18} /> : <Eye size={18} />}
         </button>
       </div>
+      {mismatch && (
+        <small id="password-mismatch" role="alert">
+          Passwords don’t match. Please try again.
+        </small>
+      )}
     </div>
   )
 }
@@ -141,6 +155,7 @@ export function AccountDialog({
   const [notice, setNotice] = useState('')
   const [cooldown, setCooldown] = useState(0)
   const [sent, setSent] = useState(false)
+  const [mismatch, setMismatch] = useState(false)
 
   useEffect(() => {
     if (!config) return
@@ -170,6 +185,7 @@ export function AccountDialog({
   }, [cooldown])
   function go(next: Screen) {
     setScreen(next)
+    setMismatch(false)
     setError('')
     setNotice('')
     if (screen === 'verify') void sdk?.clear()
@@ -223,6 +239,12 @@ export function AccountDialog({
     const data = new FormData(event.currentTarget)
     const value = (key: string) => String(data.get(key) ?? '')
     const password = value('password')
+    if (screen === 'signup' && password !== value('confirmPassword')) {
+      setError('')
+      setMismatch(true)
+      event.currentTarget.querySelector<HTMLInputElement>('#confirmPassword')?.focus()
+      return
+    }
     void run(async () => {
       if (screen === 'login' || screen === 'signup') return authenticate(screen, password)
       if (screen === 'reset') {
@@ -336,7 +358,7 @@ export function AccountDialog({
             <p className="auth-intro">Enter your account email to get a password reset link.</p>
           )}
           {(signIn || screen === 'reset') && (
-            <form onSubmit={submit} key={screen}>
+            <form onSubmit={submit} key={screen} onInput={() => mismatch && setMismatch(false)}>
               <div className="auth-field">
                 <label htmlFor="email">Email address</label>
                 <input
@@ -360,6 +382,9 @@ export function AccountDialog({
                   )}
                 </div>
               )}
+              {screen === 'signup' && (
+                <Password label="Confirm password" name="confirmPassword" fresh mismatch={mismatch} />
+              )}
               {submitButton(login ? 'Sign in' : screen === 'signup' ? 'Create account' : 'Send reset link')}
             </form>
           )}
@@ -368,7 +393,8 @@ export function AccountDialog({
               <p className="auth-intro">
                 {sent ? 'We sent a verification link to ' : 'Please verify '}
                 <strong>{email}</strong>
-                {sent ? '. Open the link, then return here.' : ' before opening your library.'}
+                {sent ? '. Open the link, then return here.' : ' before opening your library.'} If you don’t
+                see the email, it might be in your spam folder.
               </p>
               <button
                 className="btn primary full"
