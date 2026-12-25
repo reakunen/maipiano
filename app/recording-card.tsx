@@ -81,8 +81,17 @@ function useThumbnail(item: Recording) {
 }
 
 export function RecordingCard({ item }: { item: Recording }) {
-  const { syncing, failed, play } = useShop()
+  const { syncing, failed, player } = useShop()
   const { target, preview } = useThumbnail(item)
+  const { setCover } = player
+  const cover = player.current?.id === item.id ? preview?.url : undefined
+  // Share the card’s rendered page, including when it finishes after playback starts.
+  useEffect(() => {
+    if (!cover) return
+    setCover(cover)
+    return () => setCover(undefined)
+  }, [cover, setCover])
+
   const bpm = 'remote' in item ? item.bpm : item.score.bpm
   const status = failed[item.id]
     ? 'Sync incomplete'
@@ -105,7 +114,7 @@ export function RecordingCard({ item }: { item: Recording }) {
           )}
         </div>
         <div className="cover-controls">
-          {play(item)}
+          {player.button(item)}
           <span className="duration">{bpm} BPM</span>
           <ChevronRight size={18} aria-hidden="true" />
         </div>

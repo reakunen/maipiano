@@ -525,7 +525,8 @@ export function Storefront({
   }
   const home = pathname === '/'
   const scorePage = pathname.startsWith('/scores/')
-  const library = libraryScore || pathname === '/library' || pathname === '/favorites'
+  const libraryTab = pathname === '/library' || pathname === '/favorites'
+  const library = libraryScore || libraryTab
   const toast = msg ? (
     <div className="toast" role="status">
       {msg}
@@ -653,7 +654,6 @@ export function Storefront({
             recordingControls,
             syncing,
             failed,
-            play: player.button,
             level,
             setLevel,
             sort,
@@ -677,7 +677,7 @@ export function Storefront({
           {theme.selector}
         </div>
       </footer>
-      {(home || pathname === '/browse') && player.player}
+      {(home || pathname === '/browse' || libraryTab) && player.player}
       {modal === 'editor' ? (
         <ScoreEditor
           source={editorSource}

@@ -6,6 +6,7 @@ export type PlaybackSource = 'preview' | 'excerpt' | 'letter' | 'full'
 
 export function usePlayer(notify: (text: string) => void) {
   const [current, setCurrent] = useState<Item | Remote>()
+  const [cover, setCover] = useState<string>()
   const [playing, setPlaying] = useState(false)
   const [loading, setLoading] = useState(false)
   const [position, setPosition] = useState(0)
@@ -25,10 +26,20 @@ export function usePlayer(notify: (text: string) => void) {
   function stop() {
     dispose()
     setCurrent(undefined)
+    setCover(undefined)
     setPlaying(false)
     setLoading(false)
     setPosition(0)
     setLength(undefined)
+  }
+  async function play(audio: HTMLAudioElement) {
+    try {
+      await audio.play()
+    } catch (error) {
+      // Pausing while the media is buffering also rejects the pending play request.
+      if (ref.current === audio && !(error instanceof DOMException && error.name === 'AbortError'))
+        notify('Press play again to listen.')
+    }
   }
   async function toggle(item: Item | Remote, mode: PlaybackSource = 'preview', start?: number) {
     let audio = ref.current
@@ -39,7 +50,7 @@ export function usePlayer(notify: (text: string) => void) {
         if (!loading) audio.currentTime = start
       }
       if (loading) return
-      if (audio.paused) await audio.play().catch(() => notify('Press play again to listen.'))
+      if (audio.paused) await play(audio)
       else if (start === undefined) audio.pause()
       return
     }
@@ -90,9 +101,7 @@ export function usePlayer(notify: (text: string) => void) {
       }
       if (pendingStart.current) audio.currentTime = pendingStart.current
       setLoading(false)
-      await audio.play().catch(() => {
-        if (ref.current === audio) notify('Press play to start your preview.')
-      })
+      await play(audio)
     } catch {
       if (ref.current === audio) {
         stop()
@@ -143,17 +152,20 @@ export function usePlayer(notify: (text: string) => void) {
   const setLoop = useCallback((value: boolean) => {
     if (ref.current) ref.current.loop = value
   }, [])
+  const artwork = current && 'composer' in current ? sheetPreview(current) : cover
   const player = current && (
     <aside className="player" aria-label="Audio preview">
-      {'composer' in current ? <img src={sheetPreview(current)} alt="" /> : <FileMusic size={24} />}
+      {artwork ? (
+        <img src={artwork} className={cover ? 'transcription-cover' : undefined} alt="" />
+      ) : (
+        <FileMusic size={24} />
+      )}
       <div className="track">
         <strong>{title(current)}</strong>
         <small>
-          {'composer' in current
-            ? current.recordingCredit
-              ? 'Recording · ' + current.recordingCredit
-              : 'Score playback'
-            : 'Audio preview'}
+          {'recordingCredit' in current && current.recordingCredit
+            ? 'Recording · ' + current.recordingCredit
+            : 'Score playback'}
         </small>
       </div>
       {button(current)}
@@ -176,5 +188,19 @@ export function usePlayer(notify: (text: string) => void) {
       </button>
     </aside>
   )
-  return { button, player, stop, current, seek, length, position, loading, setLoop, toggle, playing, syncAt }
+  return {
+    button,
+    player,
+    stop,
+    current,
+    setCover,
+    seek,
+    length,
+    position,
+    loading,
+    setLoop,
+    toggle,
+    playing,
+    syncAt,
+  }
 }

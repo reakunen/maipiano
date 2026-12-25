@@ -29,7 +29,6 @@ type Shop = {
   }
   syncing: string[]
   failed: Record<string, unknown>
-  play: (item: Recording) => ReactNode
   level: string
   setLevel: (level: string) => void
   sort: string

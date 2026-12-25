@@ -1013,6 +1013,10 @@ body:has(.player) footer {
   width: 54px;
   height: 48px;
 }
+.player .transcription-cover {
+  background: var(--paper);
+  object-position: top;
+}
 .track {
   min-width: 0;
   width: 30%;
