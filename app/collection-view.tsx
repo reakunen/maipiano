@@ -6,14 +6,13 @@ import {
   AudioLines,
   ChevronDown,
   FileMusic,
-  ChevronRight,
   Heart,
   Music2,
   LockKeyhole,
   Upload as UploadIcon,
 } from 'lucide-react'
 import { catalog, type Piece } from '@/lib/catalog'
-import { title } from '@/lib/library'
+import { RecordingCard } from './recording-card'
 import { levels, useShop } from './shop-context'
 
 type CollectionProps = {
@@ -29,10 +28,6 @@ export function CollectionView(props: CollectionProps) {
     accountStatus,
     uploads,
     favorites,
-    showRecording,
-    syncing,
-    failed,
-    play,
     level,
     setLevel,
     sort,
@@ -120,50 +115,21 @@ export function CollectionView(props: CollectionProps) {
         </div>
       )}
       {library && (
-        <p className="identity">
-          Signed in as {store.user?.email} <button onClick={() => open('account')}>Manage account</button>
-        </p>
-      )}
-      {library && (
-        <button className="inline-link library-editor" onClick={() => open('editor')}>
-          <FileMusic size={17} />
-          Open MusicXML editor
-        </button>
-      )}
-      {library && (
         <>
+          <div className="library-tools">
+            <p className="identity">
+              Signed in as {store.user?.email} <button onClick={() => open('account')}>Manage account</button>
+            </p>
+            <button className="inline-link" onClick={() => open('editor')}>
+              <FileMusic size={17} />
+              Open MusicXML editor
+            </button>
+          </div>
           <h2>Transcriptions</h2>
           {uploads.length ? (
-            <div className="personal">
-              {uploads.map((i) => (
-                <div key={i.id}>
-                  <AudioLines size={24} />
-                  <button className="record" onClick={() => showRecording(i)}>
-                    {title(i)}
-                    <small>
-                      {new Date(i.created).toLocaleDateString()} · {'remote' in i ? i.bpm : i.score.bpm} BPM{' '}
-                      {failed[i.id]
-                        ? ' · Sync incomplete'
-                        : syncing.includes(i.id)
-                          ? ' · Saving…'
-                          : i.review === 'queued'
-                            ? ' · Review queued'
-                            : i.review === 'processing'
-                              ? ' · Reviewing'
-                              : i.review === 'applied'
-                                ? ' · Reviewed'
-                                : i.review === 'unavailable'
-                                  ? ' · Review unavailable'
-                                  : i.audioExt
-                                    ? ' · Original audio'
-                                    : ''}
-                    </small>
-                  </button>
-                  {play(i)}
-                  <button className="icon" aria-label={'View ' + title(i)} onClick={() => showRecording(i)}>
-                    <ChevronRight size={20} />
-                  </button>
-                </div>
+            <div className="grid personal">
+              {uploads.map((item) => (
+                <RecordingCard key={store.user?.id + item.id} item={item} />
               ))}
             </div>
           ) : (

@@ -33,6 +33,7 @@ import { AccountDialog } from './account-dialog'
 import { Avatar } from './avatar'
 import type { AvatarId } from '@/lib/avatars'
 import { usePlayer } from './player'
+import { Difficulty } from './difficulty'
 import { ShopContext, levels, type Dialog } from './shop-context'
 import { CatalogSearch } from './catalog-search'
 import { Converter } from './converter'
@@ -68,19 +69,6 @@ function Logo() {
     </Link>
   )
 }
-function Difficulty({ piece }: { piece: Piece }) {
-  return (
-    <span className="level">
-      <span aria-hidden="true" className="bars">
-        {[1, 2, 3].map((n) => (
-          <i key={n} className={levels.indexOf(piece.level) >= n ? 'lit' : ''} />
-        ))}
-      </span>
-      {piece.level}
-    </span>
-  )
-}
-
 export function Storefront({
   children,
   initialAvatar,
@@ -509,7 +497,7 @@ export function Storefront({
           </strong>
         </div>
         <p>{piece.composer}</p>
-        <Difficulty piece={piece} />
+        <Difficulty level={piece.level} />
       </article>
     )
   }

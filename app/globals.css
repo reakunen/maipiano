@@ -123,7 +123,6 @@ footer .wrap,
 .downloads,
 .player,
 .filters,
-.personal > div,
 .manage,
 .manage button {
   display: flex;
@@ -497,7 +496,8 @@ kbd {
 .popular-track .card {
   scroll-snap-align: start;
 }
-.popular-track .card-title a:focus-visible::after {
+.popular-track .card-title a:focus-visible::after,
+.record:focus-visible::after {
   outline: 3px solid var(--violet);
   outline-offset: -3px;
 }
@@ -597,7 +597,7 @@ h2 {
   object-fit: contain;
   background: white;
 }
-.card:has(.card-title a:hover) .cover {
+.card:has(.card-title :is(a, .record):hover) .cover {
   border-color: var(--violet);
 }
 .cover-controls {
@@ -696,17 +696,17 @@ h2 {
   gap: 5px;
   align-items: baseline;
 }
-.card-title a {
+.card-title :is(a, .record) {
   font-size: clamp(17px, 1.34vw, 21px);
   font-weight: 710;
   letter-spacing: -0.6px;
   text-align: left;
   line-height: 1.25;
 }
-.card-title a:hover {
+.card-title :is(a, .record):hover {
   color: var(--violet);
 }
-.card-title a:after {
+.card-title :is(a, .record):after {
   position: absolute;
   content: '';
   inset: 0;
@@ -845,28 +845,37 @@ body:has(.player) footer {
 .empty p {
   margin-top: 0;
 }
-.personal > div {
-  gap: 20px;
-  padding: 15px 16px;
-  border-bottom: 1px solid var(--line);
+.record-preview {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1.52;
+  overflow: hidden;
+  background: white;
+  color: #706e7c;
 }
-.personal > div > svg {
-  color: var(--violet);
+.record-preview img {
+  mask-image: linear-gradient(black 92%, transparent);
+  object-fit: cover;
+  object-position: top;
 }
-.personal .play {
-  border: 1px solid var(--line);
+.record-preview span {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  font-size: 13px;
 }
-.record {
-  margin-right: auto;
-  font-weight: 650;
-  text-align: left;
+.personal .cover-controls > svg {
+  margin-left: auto;
+  color: var(--muted);
+}
+.personal .card {
   overflow-wrap: anywhere;
 }
-.record small {
+.personal .card small {
   display: block;
-  color: var(--muted);
-  font-weight: 450;
-  margin-top: 4px;
+  color: var(--violet);
+  margin-top: 6px;
+  font-weight: 550;
 }
 .player {
   position: fixed;
@@ -1473,7 +1482,7 @@ dialog h3 {
     margin-top: 10px;
     display: block;
   }
-  .card-title a {
+  .card-title :is(a, .record) {
     font-size: 16px;
     letter-spacing: -0.45px;
   }
@@ -1549,13 +1558,6 @@ dialog h3 {
   .collection h2 {
     margin-top: 28px;
     font-size: 21px;
-  }
-  .personal > div {
-    padding: 12px 0;
-    gap: 10px;
-  }
-  .personal > div > svg {
-    display: none;
   }
   .filters {
     margin: 20px 0;
@@ -1642,6 +1644,7 @@ dialog h3 {
   }
 }
 .adjust label {
+  position: relative;
   display: block;
   margin: 20px 0 8px;
   font-size: 14px;
@@ -1649,13 +1652,36 @@ dialog h3 {
 }
 .adjust input,
 .adjust select {
+  display: block;
   border: 1px solid var(--control);
   border-radius: 10px;
   width: 100%;
-  padding: 10px 12px;
+  height: 46px;
+  padding: 0 12px;
   font-size: 16px;
   font-weight: 450;
   margin-top: 7px;
+}
+.adjust select {
+  appearance: none;
+  padding-right: 40px;
+}
+.adjust label:has(select)::after {
+  content: '';
+  position: absolute;
+  right: 16px;
+  bottom: 23px;
+  width: 6px;
+  height: 6px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(30%) rotate(45deg);
+  pointer-events: none;
+}
+.adjust :is(input, select):focus {
+  border-color: var(--violet);
+  outline: 2px solid color-mix(in srgb, var(--violet) 24%, transparent);
+  outline-offset: 1px;
 }
 .adjust h2 {
   margin-top: 0;
@@ -2299,8 +2325,20 @@ option {
 }
 
 /* MusicXML editor */
-.library-editor {
-  margin-top: 18px;
+.library-tools {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.library-tools .identity {
+  margin: 0;
+}
+@media (max-width: 350px) {
+  .collection:has(.library-tools) .section-top h1 {
+    font-size: 26px;
+  }
 }
 .edit-score {
   height: 43px;

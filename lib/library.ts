@@ -19,6 +19,7 @@ export type Upload = {
 }
 export type Remote = {
   remote: true
+  revision?: string
   review?: ReviewState
   owner: string
   id: string
