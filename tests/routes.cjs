@@ -28,10 +28,45 @@ async function verifyLinkPreviews(browser) {
   }
 }
 
+async function verifySearchMetadata(browser) {
+  const site = 'https://www.maipiano.com'
+  const page = await browser.newPage({ javaScriptEnabled: false, userAgent: 'Googlebot' })
+  const robots = await page.request.get(origin + '/robots.txt')
+  assert.equal(robots.status(), 200)
+  assert((await robots.text()).includes('Sitemap: ' + site + '/sitemap.xml'))
+  const sitemap = await page.request.get(origin + '/sitemap.xml')
+  assert.equal(sitemap.status(), 200)
+  const urls = Array.from((await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g), (match) => match[1])
+  await page.goto(origin + '/browse')
+  const scores = await page.locator('.card-title a').evaluateAll((links) => links.map((link) => link.pathname))
+  assert(scores.length > 0)
+  const paths = ['/', '/browse', '/transcribe', ...scores]
+  assert.deepEqual(urls.sort(), paths.map((path) => site + path).sort())
+  for (const path of paths) {
+    const response = await page.goto(origin + path)
+    assert.equal(response.status(), 200, path)
+    const canonical = await page.locator('link[rel=canonical]').getAttribute('href')
+    assert.equal(new URL(canonical).href, site + path)
+    assert.equal(await page.locator('meta[name=robots][content*=noindex]').count(), 0)
+    if (path === '/') {
+      const website = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent())
+      assert.equal(website['@type'], 'WebSite')
+      assert.equal(website.url, site + '/')
+    }
+  }
+  for (const path of ['/library', '/library/example', '/favorites', '/browse?text=Debussy']) {
+    await page.goto(origin + path)
+    await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', /noindex/)
+  }
+  await page.close()
+  console.log('Public sitemap, canonical URLs, website data and private page indexing rules passed')
+}
+
 async function run() {
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   try {
     await verifyLinkPreviews(browser)
+    await verifySearchMetadata(browser)
     const page = await browser.newPage({ viewport: { width: 1320, height: 880 } })
     const errors = []
     page.on('pageerror', (error) => errors.push(error.message))

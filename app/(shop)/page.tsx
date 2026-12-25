@@ -3,13 +3,23 @@
 import Link from 'next/link'
 import { Upload } from 'lucide-react'
 import { catalog } from '@/lib/catalog'
+import { siteOrigin } from '@/lib/site'
 import { PopularCarousel } from '../popular-carousel'
 import { useShop } from '../shop-context'
+
+const website = {
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: 'MaiPiano',
+  alternateName: 'maipiano.com',
+  url: siteOrigin + '/',
+}
 
 export default function HomePage() {
   const { card } = useShop()
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(website) }} />
       <section className="hero">
         <div className="copy">
           <h1>

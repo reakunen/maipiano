@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import '@fontsource-variable/dm-sans'
 import '@fontsource/instrument-serif/latin-400.css'
+import { siteOrigin } from '@/lib/site'
 import './globals.css'
 
 const banner = {
@@ -12,10 +13,11 @@ const banner = {
 }
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://www.maipiano.com'),
-  title: 'MaiPiano — Piano sheet music & transcription',
+  metadataBase: new URL(siteOrigin),
+  alternates: { canonical: './' },
+  title: 'MaiPiano — Piano Sheet Music & Audio Transcription',
   description:
-    'Find a score to play or turn your own piano recording into printable sheet music, MusicXML and MP3.',
+    'Browse piano sheet music by composer and playing level, listen to previews, or turn your own piano recording into a printable PDF, MusicXML and MP3.',
   // Next fills in the title and description from each page, including individual scores.
   openGraph: {
     type: 'website',

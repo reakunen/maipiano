@@ -12,9 +12,8 @@ async function getPiece({ params }: Props) {
 export async function generateMetadata(props: Props) {
   const piece = await getPiece(props)
   return {
-    title: piece.title + ' by ' + piece.composer + ' | MaiPiano',
-    description:
-      piece.level + ' piano sheet music in ' + piece.key + '. View the score and listen to a preview.',
+    title: piece.title + ' by ' + piece.composer + ' – Piano Sheet Music | MaiPiano',
+    description: `Preview ${piece.title} by ${piece.composer} in ${piece.key}. Listen and follow the notes on this ${piece.pages}-page score for ${piece.level.toLowerCase()} pianists.`,
   }
 }
 

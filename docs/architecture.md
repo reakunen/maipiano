@@ -39,6 +39,10 @@ Score pages default to MIDI. Clicking, dragging or using arrow keys on the timel
 
 The [piano renderer](../lib/piano.ts) loads 22 isolated CC0 Steinway B keys on demand, resamples the nearest key and adjusts attack brightness and release for each note. It renders PCM for interactive playback and MP3 for downloads, new archives and the transcription sample. Pre-existing archived MP3s keep their original sound. See the [catalog notes](../private/scores/README.md) for regeneration instructions.
 
+## Search engine discovery
+
+[robots.txt](../app/robots.ts) advertises the [sitemap](../app/sitemap.ts), which lists the homepage, Browse, Transcribe and every public catalog score on the canonical www domain. The homepage includes WebSite structured data. Catalog search results, Favorites, My Library and private score pages send a noindex directive. Account access controls remain independent of crawler directives.
+
 ## Catalog search
 
 [Search](../app/catalog-search.tsx) leaves the current page intact while typing. Enter, the magnifier and recent search buttons navigate through the App Router to `/browse?text=...`. The [Browse page](../app/%28shop%29/browse/page.tsx) matches all words on the server against public titles and composer names, ignoring case, accents and word order. [Catalog matching](../lib/catalog-search.ts) keeps substring matches first, then ranks by the fewest spelling edits. Words of four to seven letters allow one edit and longer words allow two. Swapping adjacent letters counts as one edit. Shorter terms and numbers stay literal. Difficulty and sorting apply to the returned catalog. Private recordings stay in My Library.
