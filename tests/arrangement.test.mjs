@@ -6,7 +6,7 @@ import { VerovioToolkit } from 'verovio/esm'
 import { arrangeScore } from '../lib/arrangement.ts'
 import { scoreFile } from '../lib/exports.ts'
 import { musicXML } from '../lib/musicxml.ts'
-import { playingLevels } from '../lib/score.ts'
+import { pianoStyleGuide, pianoStyles, playingLevels } from '../lib/score.ts'
 
 // Use existing public-domain editions only. Sources are in private/scores/README.md.
 function source(id) {
@@ -103,7 +103,7 @@ test('piano styles change articulation without adding attacks or mutating the re
   const original = { ...lune, level: 'Advanced', style: 'Original' }
   const originalNotes = original.notes
   assert.deepEqual(arrangeScore(original).notes, originalNotes)
-  for (const style of ['Classical piano', 'Bossa nova']) {
+  for (const style of pianoStyles.filter((s) => s !== 'Original')) {
     const result = arrangeScore({ ...original, style })
     assert.equal(result.notes.length, originalNotes.length)
     assert(result.notes.some((note, i) => note.duration < originalNotes[i].duration))
@@ -115,5 +115,43 @@ test('piano styles change articulation without adding attacks or mutating the re
       assert(note.velocity >= 0 && note.velocity <= 1)
     })
     assert.deepEqual(arrangeScore({ ...original, style: 'Original' }).notes, originalNotes)
+  }
+})
+
+test('every style has matching instructions in the piano sheet music skill', () => {
+  const skill = readFileSync(new URL('../docs/skills/piano-sheet-music/SKILL.md', import.meta.url), 'utf8')
+  for (const style of pianoStyles) {
+    assert.ok(
+      skill.includes('**' + style + '** — ' + pianoStyleGuide[style]),
+      'Update skill guidance for ' + style,
+    )
+  }
+})
+
+test('styles are distinct, reversible and export to playable notation at every level', async () => {
+  const engine = new VerovioToolkit(await createVerovio())
+  try {
+    engine.setOptions({ inputFrom: 'musicxml', svgViewBox: true })
+    for (const level of playingLevels) {
+      const source = { ...lune, level, notes: lune.notes.filter((note) => note.start < 24) }
+      const original = arrangeScore(source).notes
+      const variants = new Set()
+      for (const style of pianoStyles) {
+        const score = { ...source, style }
+        const edition = arrangeScore(score)
+        variants.add(JSON.stringify(edition.notes))
+        assert.deepEqual(
+          edition.notes.map((n) => [n.start, n.pitch, n.staff]),
+          original.map((n) => [n.start, n.pitch, n.staff]),
+        )
+        const xml = await (await scoreFile(score, 'musicxml')).text()
+        assert.equal(xml, musicXML(edition))
+        assert.ok(engine.loadData(xml))
+        assert.match(engine.renderToSVG(1), /class="notehead"/)
+      }
+      assert.equal(variants.size, pianoStyles.length, level)
+    }
+  } finally {
+    engine.destroy()
   }
 })

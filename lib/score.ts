@@ -1,6 +1,28 @@
-export const pianoStyles = ['Original', 'Classical piano', 'Bossa nova'] as const
+export const pianoStyles = [
+  'Original',
+  'Classical piano',
+  'Bossa nova',
+  'Pop ballad',
+  'Jazz piano',
+  'Blues',
+  'Ragtime',
+  'Cinematic',
+  'Minimalist',
+] as const
 export const scoreLayouts = ['Standard', 'Spacious', 'Compact'] as const
 export type PianoStyle = (typeof pianoStyles)[number]
+// Keep the style instructions in docs/skills/piano-sheet-music/SKILL.md in sync.
+export const pianoStyleGuide: Record<PianoStyle, string> = {
+  Original: 'Keep the timing and dynamics of the detected notes.',
+  'Classical piano': 'Bring out the upper melody and soften the accompaniment.',
+  'Bossa nova': 'Shorten chords and accent existing offbeats. Works best with a syncopated recording.',
+  'Pop ballad': 'Let the melody ring over softer chords and a gently pulsing bass.',
+  'Jazz piano': 'Give offbeat chords a crisp release and keep the bass light.',
+  Blues: 'Lean into the backbeat and let the bass notes ring.',
+  Ragtime: 'Keep the left hand short and springy. Highlight syncopation in the right hand.',
+  Cinematic: 'Emphasize low downbeats and long melody notes over quiet inner voices.',
+  Minimalist: 'Even out the dynamics and give each note a short, clear release.',
+}
 export type ScoreLayout = (typeof scoreLayouts)[number]
 export const playingLevels = ['Beginner', 'Intermediate', 'Advanced'] as const
 export type PlayingLevel = (typeof playingLevels)[number]

@@ -1908,8 +1908,7 @@ dialog h3 {
   flex: 1;
 }
 .auth-panel form,
-.auth-field,
-.auth-confirm {
+.auth-field {
   display: grid;
   gap: 17px;
   min-width: 0;

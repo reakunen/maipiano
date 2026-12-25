@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { measureMap, type Measure } from '@/lib/measures'
 import type { PlaybackSource } from './player'
@@ -56,7 +56,7 @@ function Pages({
 }: {
   piece: Piece
   pdf?: string
-  onReady: (url: string) => void
+  onReady: (edition: { url: string; ratio: number }) => void
   playback: Playback
 }) {
   const [targets, setTargets] = useState<HTMLDivElement[]>([])
@@ -76,6 +76,7 @@ function Pages({
       ).toString()
       task = pdfjs.getDocument({ url: pdf })
       const doc = await task.promise
+      let ratio = 1
       for (let n = 1; n <= doc.numPages && !canceled; n++) {
         const page = await doc.getPage(n)
         if (canceled) return
@@ -83,6 +84,7 @@ function Pages({
         const viewport = page.getViewport({ scale: 1800 / page.getViewport({ scale: 1 }).width })
         canvas.width = Math.ceil(viewport.width)
         canvas.height = Math.ceil(viewport.height)
+        if (n === 1) ratio = canvas.width / canvas.height
         canvas.setAttribute('role', 'img')
         canvas.setAttribute('aria-label', piece.title + ', page ' + n + ' of ' + doc.numPages)
         await page.render({ canvas, viewport }).promise
@@ -94,7 +96,7 @@ function Pages({
         setTargets((previous) => [...previous, target])
         setStatus('ready')
       }
-      if (!canceled) onReady(pdf)
+      if (!canceled) onReady({ url: pdf, ratio })
     }
     render(pdf).catch(() => {
       if (!canceled) {
@@ -131,10 +133,11 @@ function Pages({
 
 export function ScoreView({ piece }: { piece: Piece }) {
   const { store, favorite, player, ready, signInToBuy } = useShop()
-  const [printable, setPrintable] = useState<string>()
-  const [zoom, setZoom] = useState(100)
+  const [printable, setPrintable] = useState<{ url: string; ratio: number }>()
+  const singleZoom = useState(100)
+  const pairZoom = useState(100)
   const [paired, setPaired] = useState(false)
-  const [expanded, setExpanded] = useState(false)
+  const [singleExpanded, setSingleExpanded] = useState(false)
   const [share, setShare] = useState('')
   const access = piece.price === 0 || store.owned.includes(piece.id)
   const pdf = access ? '/api/scores/' + piece.id + '?format=pdf' : piece.freeLetterPdf
@@ -148,8 +151,10 @@ export function ScoreView({ piece }: { piece: Piece }) {
   )
   const canPair = Boolean(pdf) && pages.length > 1
   const spread = canPair && paired
+  const expanded = singleExpanded || spread
+  const [zoom, setZoom] = spread ? pairZoom : singleZoom
   const anchor = useRef<{ page: HTMLCanvasElement; fraction: number } | null>(null)
-  function togglePages() {
+  const togglePages = useCallback(() => {
     // Keep the same passage in view even when several rows become one.
     const container = stage.current
     if (container && container.scrollTop > 0) {
@@ -161,8 +166,12 @@ export function ScoreView({ piece }: { piece: Piece }) {
         break
       }
     }
-    setPaired(!paired)
-  }
+    setPaired((previous) => !previous)
+  }, [])
+  const exitFullScreen = useCallback(() => {
+    if (spread) togglePages()
+    setSingleExpanded(false)
+  }, [spread, togglePages])
   useLayoutEffect(() => {
     const container = stage.current
     if (!container || !anchor.current) return
@@ -171,13 +180,22 @@ export function ScoreView({ piece }: { piece: Piece }) {
     const rect = page.getBoundingClientRect()
     const view = container.getBoundingClientRect()
     container.scrollBy({
-      top: rect.top - view.top + rect.height * fraction - container.clientHeight / 2,
+      top:
+        rect.top -
+        view.top +
+        rect.height * (spread && zoom === 100 ? 0.5 : fraction) -
+        container.clientHeight / 2,
       left: rect.left - view.left + (rect.width - container.clientWidth) / 2,
       behavior: 'instant',
     })
-  }, [spread])
+  }, [spread, zoom])
   const [minutes, seconds] = piece.duration.split(':').map(Number)
-  const length = selected && !player.loading ? player.length : midi && pdf ? minutes * 60 + seconds : 30
+  const playbackSource = midi ? source : 'preview'
+  const length =
+    selected && player.length !== undefined ? player.length : midi && pdf ? minutes * 60 + seconds : 30
+  function playFrom(seconds: number) {
+    void player.toggle(piece, playbackSource, seconds)
+  }
   const index = selected && midi ? timeline.findLastIndex((event) => event.start <= player.position) : -1
   const active = timeline[index]?.bar
   const next = timeline[index + 1]?.start
@@ -190,7 +208,8 @@ export function ScoreView({ piece }: { piece: Piece }) {
     const current = container?.querySelector('[aria-current]')
     if (!active || !container || !current) return
     const view = container.getBoundingClientRect()
-    const bar = current.getBoundingClientRect()
+    // When a full spread fits, follow the entire row instead of cropping its first system.
+    const bar = (spread && zoom === 100 ? current.parentElement! : current).getBoundingClientRect()
     const vertical = bar.bottom > view.bottom - 8 || bar.top < view.top + 8
     const horizontal = bar.left < view.left || bar.right > view.right
     if (vertical || horizontal)
@@ -212,11 +231,11 @@ export function ScoreView({ piece }: { piece: Piece }) {
   useEffect(() => {
     if (!expanded) return
     function exit(event: KeyboardEvent) {
-      if (event.key === 'Escape') setExpanded(false)
+      if (event.key === 'Escape') exitFullScreen()
     }
     document.addEventListener('keydown', exit)
     return () => document.removeEventListener('keydown', exit)
-  }, [expanded])
+  }, [expanded, exitFullScreen])
   const { setLoop: updateLoop } = player
   useEffect(() => {
     if (!selected) return
@@ -250,7 +269,7 @@ export function ScoreView({ piece }: { piece: Piece }) {
           >
             <SkipBack size={18} fill="currentColor" />
           </button>
-          {player.button(piece, false, midi ? source : 'preview')}
+          {player.button(piece, false, playbackSource)}
           <button aria-label="Loop preview" aria-pressed={loop} onClick={() => setLoop(!loop)}>
             <Repeat size={18} />
           </button>
@@ -291,8 +310,8 @@ export function ScoreView({ piece }: { piece: Piece }) {
               className={styles.pair}
               aria-label="Two pages"
               aria-pressed={spread}
-              disabled={printable !== pdf}
-              title={spread ? 'Show one page per row' : 'Show two pages side by side'}
+              disabled={printable?.url !== pdf}
+              title={spread ? 'Show one page per row' : 'Show two pages in full screen'}
               onClick={togglePages}
             >
               <BookOpen size={18} />
@@ -301,7 +320,7 @@ export function ScoreView({ piece }: { piece: Piece }) {
           )}
           <button
             aria-label={expanded ? 'Exit full screen' : 'Full screen'}
-            onClick={() => setExpanded(!expanded)}
+            onClick={expanded ? exitFullScreen : () => setSingleExpanded(true)}
           >
             {expanded ? <Minimize size={18} /> : <Maximize size={18} />}
           </button>
@@ -312,15 +331,22 @@ export function ScoreView({ piece }: { piece: Piece }) {
             step={0.1}
             value={selected ? player.position : 0}
             aria-label="Preview position"
-            disabled={!selected || player.loading}
-            onChange={(event) => player.seek(Number(event.target.value))}
+            aria-valuetext={time(selected ? player.position : 0) + ' of ' + time(length)}
+            onChange={(event) => playFrom(event.currentTarget.valueAsNumber)}
+            onClick={(event) => {
+              // Clicking the thumb at its current time doesn't fire a change event.
+              if (!player.playing && !player.loading) playFrom(event.currentTarget.valueAsNumber)
+            }}
           />
         </div>
         <div ref={stage} className={styles.stage} tabIndex={0} aria-label="Sheet music">
           <div
             className={styles.paper}
             data-spread={spread}
-            style={{ width: zoom + '%', maxWidth: zoom * (spread ? 18 : 9) }}
+            style={{
+              width: zoom + '%',
+              maxWidth: spread && printable ? 2 * printable.ratio * zoom + 'cqh' : zoom * 9,
+            }}
           >
             <Pages key={pdf} piece={piece} pdf={pdf} onReady={setPrintable} playback={playback} />
           </div>
@@ -363,7 +389,11 @@ export function ScoreView({ piece }: { piece: Piece }) {
           </a>
         )}
         {pdf && (
-          <button className="btn secondary full" disabled={pdf !== printable} onClick={() => window.print()}>
+          <button
+            className="btn secondary full"
+            disabled={pdf !== printable?.url}
+            onClick={() => window.print()}
+          >
             <Printer size={17} /> Print score
           </button>
         )}

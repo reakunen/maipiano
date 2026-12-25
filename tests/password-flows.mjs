@@ -186,13 +186,11 @@ export async function passwordFlows(browser, origin, secret) {
         .evaluate((img) => img.decode())
       await other.locator('dialog').screenshot({ path: process.env.TEST_SCREENSHOTS + '/avatar-desktop.png' })
     }
-    await action('Sign out everywhere').click()
-    await action('Sign out all devices').click()
+    await expect(action('Import items from this device')).toHaveCount(0)
+    await expect(action('Sign out everywhere')).toHaveCount(0)
+    await action('Sign out').click()
     await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled()
-    assert.equal((await store(other)).user, null)
-    const revoked = await (await other.request.get(origin + '/library')).text()
-    assert.ok(revoked.includes('aria-label="Sign in"') && !revoked.includes('data-avatar='))
-    await other.close()
+    assert.equal((await store(other)).user.id, member.id)
     await signIn()
     await account()
     await action('Change password').click()
@@ -200,6 +198,10 @@ export async function passwordFlows(browser, origin, secret) {
     await fill('New password', password + 'B')
     await action('Update password').click()
     await expect(action('Forgot password?')).toBeVisible()
+    assert.equal((await store(other)).user, null)
+    const revoked = await (await other.request.get(origin + '/library')).text()
+    assert.ok(revoked.includes('aria-label="Sign in"') && !revoked.includes('data-avatar='))
+    await other.close()
     await signIn(page, password + 'B')
     const beforeReset = await page.context().cookies()
     const recovery = await browser.newPage()
@@ -243,7 +245,7 @@ export async function passwordFlows(browser, origin, secret) {
     assert.equal((await store()).user.id, member.id)
     assert.equal((await store()).user.name, 'Test pianist')
     console.log(
-      'Multi-device logout, password change, recovery, verified email change and stable ownership passed',
+      'Single-device logout, password change, recovery, verified email change and stable ownership passed',
     )
   } catch (error) {
     console.log(

@@ -1,6 +1,5 @@
 import type { WebConfig } from './firebase-config'
 import type { AvatarId } from './avatars'
-import { values, createStore } from 'idb-keyval'
 import type { Score } from './score'
 import type { Piece } from './catalog'
 
@@ -53,12 +52,6 @@ export const price = (i: Piece) => (i.price ? '$' + i.price.toFixed(2) : 'Free')
 export function time(seconds: number) {
   return Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0')
 }
-let localStore: ReturnType<typeof createStore>
-function store() {
-  return (localStore ??= createStore('mypiano-transcriptions', 'scores'))
-}
-export const readUploads = async () => (await values<Upload>(store())).sort((a, b) => b.created - a.created)
-
 export async function readScore(item: Item | Remote, preview = false): Promise<Score> {
   if ('remote' in item) return (await resolveRecording(item)).score
   if ('score' in item) return item.score

@@ -21,6 +21,24 @@ Keep an immutable copy of the source events. Build each edition from it independ
 
 For audio, review noisy detections, pedal echoes, octave duplicates, hand assignment, tempo doubling and pickup alignment. Keep ambiguous passages identifiable for the requester outside the printed score. Tell them when the output is an automated estimate.
 
+## Apply the requested piano style
+
+Offer the style separately from playing level. Use Original unless the pianist chooses a treatment. Analyze tempo, key and meter from the source before applying the style. Apply it once to a fresh level reduction. Keep pitches, onset times, hand assignments, meter and genuine silence intact. Shape the balance with playback velocity and shorten releases only where supported. Never invent a bass pattern, swing subdivision, chord, ornament or performance marking to suggest a genre.
+
+- **Original** — Keep the timing and dynamics of the detected notes.
+- **Classical piano** — Bring out the upper melody and soften the accompaniment.
+- **Bossa nova** — Shorten chords and accent existing offbeats. Works best with a syncopated recording.
+- **Pop ballad** — Let the melody ring over softer chords and a gently pulsing bass.
+- **Jazz piano** — Give offbeat chords a crisp release and keep the bass light.
+- **Blues** — Lean into the backbeat and let the bass notes ring.
+- **Ragtime** — Keep the left hand short and springy. Highlight syncopation in the right hand.
+- **Cinematic** — Emphasize low downbeats and long melody notes over quiet inner voices.
+- **Minimalist** — Even out the dynamics and give each note a short, clear release.
+
+Treat the highest simultaneous right-hand note as the melody. Use the recorded pulse for accents and count dotted-quarter pulses in compound eighth-note meters. With a sparse source, let the treatment remain subtle. Compare the styled edition with Original at the same level and check that shortened releases leave correctly notated rests in both staves.
+
+When adding or changing a MaiPiano style, update the style list and guidance in `lib/score.ts`, its treatment in `lib/arrangement.ts`, and this guide together. Verify the same choices in Transcribe and Adjust score. Run the arrangement tests before shipping.
+
 ## Engrave and verify
 
 Use a piano grand staff with brace, aligned barlines, clear clefs, conventional accidentals and rhythmically legible beaming. Keep pitches tied across barlines and split voices only where supported. Balance system spacing and page turns, avoid an isolated final measure, and give the notation room to breathe.

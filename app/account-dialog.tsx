@@ -3,7 +3,6 @@ import { useState, useEffect, type FormEvent, type ReactNode } from 'react'
 import {
   Check,
   ChevronRight,
-  Cloud,
   Eye,
   EyeOff,
   KeyRound,
@@ -11,7 +10,6 @@ import {
   LogOut,
   Mail,
   MailCheck,
-  MonitorX,
   Pencil,
   UserRound,
   ArrowLeft,
@@ -123,14 +121,12 @@ function GoogleMark() {
 
 export function AccountDialog({
   store,
-  importLocal,
   piece,
   transcribe,
   appearance,
   onProfile,
 }: {
   store: Store
-  importLocal: () => Promise<number>
   piece?: Piece
   appearance: ReactNode
   transcribe?: boolean
@@ -145,7 +141,6 @@ export function AccountDialog({
   const [notice, setNotice] = useState('')
   const [cooldown, setCooldown] = useState(0)
   const [sent, setSent] = useState(false)
-  const [confirmAll, setConfirmAll] = useState(false)
 
   useEffect(() => {
     if (!config) return
@@ -177,7 +172,6 @@ export function AccountDialog({
     setScreen(next)
     setError('')
     setNotice('')
-    setConfirmAll(false)
     if (screen === 'verify') void sdk?.clear()
   }
   async function run(action: () => Promise<void>) {
@@ -219,18 +213,10 @@ export function AccountDialog({
     await sdk!.finish(result)
     enter()
   }
-  async function logout(all = false, changed = false) {
-    const response = await fetch('/auth/logout' + (all ? '?all=1' : ''), { method: 'POST' })
+  async function logout(passwordChanged = false) {
+    const response = await fetch('/auth/logout' + (passwordChanged ? '?all=1' : ''), { method: 'POST' })
     if (!response.ok) throw new Error()
-    location.replace(changed ? '/?login=1&changed=1' : '/library?signed_out=1')
-  }
-  async function copy() {
-    const count = await importLocal()
-    setNotice(
-      count
-        ? 'Copied ' + count + ' new item' + (count === 1 ? '' : 's') + ' to your account.'
-        : 'There are no new items on this device.',
-    )
+    location.replace(passwordChanged ? '/?login=1&changed=1' : '/library?signed_out=1')
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -271,7 +257,7 @@ export function AccountDialog({
           return
         }
         await sdk!.changeCredential(config!, user.email, password, screen, next)
-        if (screen === 'password') return logout(true, true)
+        if (screen === 'password') return logout(true)
         go('profile')
         setNotice('Check ' + next + ' to confirm the change. Then sign in again.')
       }
@@ -446,25 +432,11 @@ export function AccountDialog({
                 {action(<UserRound />, 'Edit display name', () => go('name'))}
                 {user.password && action(<KeyRound />, 'Change password', () => go('password'))}
                 {user.password && !user.google && action(<Mail />, 'Change email', () => go('email'))}
-                {action(<Cloud />, 'Import items from this device', () => run(copy))}
-                {action(<MonitorX />, 'Sign out everywhere', () => setConfirmAll(true))}
               </div>
-              {confirmAll ? (
-                <div className="auth-confirm">
-                  <p>Sign out of MaiPiano on every device, including this one?</p>
-                  <button className="btn primary full" onClick={() => run(() => logout(true))}>
-                    Sign out all devices
-                  </button>
-                  <button className="auth-link" onClick={() => setConfirmAll(false)}>
-                    Cancel
-                  </button>
-                </div>
-              ) : (
-                <button className="btn secondary full" onClick={() => run(() => logout())}>
-                  <LogOut size={17} />
-                  Sign out
-                </button>
-              )}
+              <button className="btn secondary full" onClick={() => run(() => logout())}>
+                <LogOut size={17} />
+                Sign out
+              </button>
             </>
           )}
           {screen === 'avatar' && user && (

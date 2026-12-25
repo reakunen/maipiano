@@ -11,6 +11,7 @@ import assert from 'node:assert/strict'
 import Stripe from 'stripe'
 import { chromium, expect } from '@playwright/test'
 import { renderMp3 } from '../lib/piano.ts'
+import { pianoStyles, pianoStyleGuide } from '../lib/score.ts'
 import { readFile } from 'node:fs/promises'
 
 const mock = await fixture()
@@ -295,7 +296,11 @@ try {
   const sendAudio = page.getByLabel(/Send audio to OpenAI/)
   await expect(sendAudio).not.toBeChecked()
   await sendAudio.check()
-  await page.getByLabel('Piano style').selectOption('Bossa nova')
+  for (const style of pianoStyles) {
+    await page.getByLabel('Piano style').selectOption(style)
+    await expect(page.getByText(pianoStyleGuide[style], { exact: true })).toBeVisible()
+  }
+  await page.getByLabel('Piano style').selectOption('Jazz piano')
   await page.getByLabel('PDF spacing').selectOption('Spacious')
   await page.getByLabel('Composer', { exact: true }).fill('Test pianist')
   await page.getByLabel(/Save original audio/).check()
@@ -311,7 +316,7 @@ try {
       await pay.click()
       await page.getByText('Cancel', { exact: true }).click()
       await expect(sendAudio).toBeChecked()
-      await expect(page.getByLabel('Piano style')).toHaveValue('Bossa nova')
+      await expect(page.getByLabel('Piano style')).toHaveValue('Jazz piano')
       await expect(page.getByLabel('PDF spacing')).toHaveValue('Spacious')
       assert.equal((await model(checkout.sessions.get('cs_test_0').metadata.order)).status(), 403)
       assert.equal((await items()).length, 0)
@@ -324,7 +329,7 @@ try {
     if (cancelFirst) {
       assert.equal(checkout.sessions.size, 1)
       await expect(sendAudio).toBeChecked()
-      await expect(page.getByLabel('Piano style')).toHaveValue('Bossa nova')
+      await expect(page.getByLabel('Piano style')).toHaveValue('Jazz piano')
       await expect(page.getByLabel('PDF spacing')).toHaveValue('Spacious')
       await expect(page.getByLabel(/Save original audio/)).toBeChecked()
       await expect(page.getByRole('radio', { name: 'Intermediate' })).toBeChecked()
@@ -369,7 +374,7 @@ try {
   const originalId = (await items())[0].id
   assert.equal(originalId, checkout.sessions.get('cs_test_0').metadata.order)
   const originalScore = (await library.get(originalId)).score
-  assert.equal(originalScore.style, 'Bossa nova')
+  assert.equal(originalScore.style, 'Jazz piano')
   assert.equal(originalScore.layout, 'Spacious')
   assert.equal(originalScore.composer, 'Test pianist')
   const exportsFor = (id) => [...mock.objects.keys()].filter((path) => path.includes('/exports/' + id + '/'))

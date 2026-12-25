@@ -16,7 +16,6 @@ import {
   changeLibrary,
   resolveRecording,
   archive,
-  readUploads,
   price,
   sheetPreview,
 } from '@/lib/library'
@@ -173,13 +172,6 @@ export function Storefront({
         : 'Sign in'
   const pending = useRef(new Set<string>())
   const issues = useRef(new Set<string>())
-  const deviceFavorites = () => {
-    try {
-      const list = JSON.parse(localStorage.getItem('mypiano-favorites') || '[]')
-      if (Array.isArray(list)) return catalog.filter((p) => list.includes(p.id)).map((p) => p.id)
-    } catch {}
-    return []
-  }
   useEffect(() => {
     if (upgradeBookmark()) return
     void expireDrafts().catch(() => {})
@@ -338,30 +330,6 @@ export function Storefront({
     }
   }, [owner, awaitingReview, modal])
 
-  async function importLocal() {
-    if (!owner) return 0
-    const local = await readUploads()
-    const existing = await accountLibrary(owner)
-    let count = 0
-    for (const item of local) {
-      if (existing.items.some((x) => x.id === item.id)) continue
-      await changeLibrary(owner, { action: 'import', item })
-      count++
-    }
-    for (const piece of deviceFavorites()) {
-      if (existing.favorites.includes(piece)) continue
-      await setFavorite(owner, piece, true)
-      count++
-    }
-    const updated = await accountLibrary(owner)
-    setUploads((prev) => [
-      ...prev.filter((item) => issues.current.has(item.id) || pending.current.has(item.id)),
-      ...updated.items.filter((item) => !issues.current.has(item.id) && !pending.current.has(item.id)),
-    ])
-    setFavorites(updated.favorites)
-    if (updated.likes) setLikes(updated.likes)
-    return count
-  }
   async function showRecording(item: Recording) {
     try {
       const full = await resolveRecording(item)
@@ -718,7 +686,6 @@ export function Storefront({
           {modal === 'account' ? (
             <AccountDialog
               store={store}
-              importLocal={importLocal}
               piece={returnPiece}
               appearance={theme.appearance}
               transcribe={resumeUpload}

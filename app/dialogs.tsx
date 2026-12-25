@@ -27,6 +27,7 @@ import {
   playingLevels,
   type PlayingLevel,
   pianoStyles,
+  pianoStyleGuide,
   scoreLayouts,
   type PianoStyle,
   type ScoreLayout,
@@ -562,13 +563,7 @@ export function UploadForm({
             ))}
           </select>
         </label>
-        <small aria-live="polite">
-          {style === 'Original'
-            ? 'Keep the timing and dynamics of the detected notes.'
-            : style === 'Classical piano'
-              ? 'Bring out the upper melody and soften the accompaniment.'
-              : 'Shorten chords and accent existing offbeats. Works best with a syncopated recording.'}
-        </small>
+        <small aria-live="polite">{pianoStyleGuide[style]}</small>
         <label className={offer.option}>
           PDF spacing
           <select value={layout} onChange={(e) => setLayout(e.target.value as ScoreLayout)}>
@@ -795,6 +790,7 @@ function Adjust({
           ))}
         </select>
       </label>
+      <small aria-live="polite">{pianoStyleGuide[style]}</small>
       <label>
         PDF spacing
         <select value={layout} onChange={(e) => setLayout(e.target.value as ScoreLayout)}>

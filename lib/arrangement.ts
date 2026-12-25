@@ -128,21 +128,59 @@ export function arrangeScore(source: Score): Score {
     melody.set(n.start, Math.max(melody.get(n.start) ?? 0, n.pitch))
   }
   const pulse = score.denominator === 8 && score.beats % 3 === 0 ? 1.5 : 1
+  const bar = (score.beats * 4) / (score.denominator ?? 4)
   const notes = score.notes.map((note) => {
     const upper = treble(note)
     const lead = upper && melody.get(note.start) === note.pitch
     let duration = note.duration
     let gain: number
-    if (style === 'Classical piano') {
-      gain = lead ? 1.12 : 0.8
-      // Leave space between inner voices while the top line sings.
-      if (upper && !lead && duration >= 1) duration -= 0.125
-    } else {
-      const phase = (note.start / pulse) % 1
-      const offbeat = phase >= 0.375 && phase <= 0.625
-      gain = upper ? (offbeat ? 1.18 : 0.85) : phase === 0 ? 1.05 : 0.82
-      if (upper && (chords.has(note.start) || offbeat)) duration = Math.min(duration, 0.5 * pulse)
-      if (!upper) duration = Math.min(duration, 0.75 * pulse)
+    const phase = (note.start / pulse) % 1
+    const offbeat = phase >= 0.375 && phase <= 0.625
+    const beat = (note.start % bar) / pulse
+    const chord = upper && chords.has(note.start)
+    switch (style) {
+      case 'Classical piano':
+        gain = lead ? 1.12 : 0.8
+        if (upper && !lead && duration >= 1) duration -= 0.125
+        break
+      case 'Bossa nova':
+        gain = upper ? (offbeat ? 1.18 : 0.85) : phase === 0 ? 1.05 : 0.82
+        if (chord || (upper && offbeat)) duration = Math.min(duration, 0.5 * pulse)
+        if (!upper) duration = Math.min(duration, 0.75 * pulse)
+        break
+      case 'Pop ballad':
+        gain = lead ? 1.16 : upper ? 0.72 : phase === 0 ? 0.94 : 0.74
+        if (!upper && duration >= pulse) duration -= 0.125
+        break
+      case 'Jazz piano':
+        gain = upper ? (offbeat ? 1.22 : lead ? 1 : 0.86) : 0.78
+        if (chord) duration = Math.min(duration, offbeat ? 0.25 : 0.5)
+        if (!upper) duration = Math.min(duration, pulse)
+        break
+      case 'Blues':
+        gain = upper ? (beat % 2 === 1 ? 1.24 : 0.94) : 1.07
+        if (chord && beat % 2 === 1) duration = Math.min(duration, 0.5 * pulse)
+        if (upper && !lead) duration = Math.min(duration, pulse)
+        break
+      case 'Ragtime':
+        gain = upper ? (offbeat ? 1.2 : 0.95) : phase === 0 ? 1.12 : 0.8
+        if (!upper || chord) duration = Math.min(duration, 0.25 * pulse)
+        break
+      case 'Cinematic':
+        gain = upper ? (lead ? (duration >= pulse ? 1.15 : 0.9) : 0.68) : beat === 0 ? 1.25 : 0.88
+        if (upper && !lead && duration > pulse) duration -= 0.25
+        break
+      case 'Minimalist':
+        return {
+          ...note,
+          duration: Math.min(duration, 0.5 * pulse),
+          velocity: note.velocity > 0 ? 0.32 + 0.36 * note.velocity : 0,
+        }
+      default: {
+        // A new style needs an explicit treatment. Leave unknown legacy data unchanged.
+        style satisfies never
+        return note
+      }
     }
     return { ...note, duration, velocity: Math.min(1, note.velocity * gain) }
   })

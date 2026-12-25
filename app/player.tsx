@@ -9,7 +9,7 @@ export function usePlayer(notify: (text: string) => void) {
   const [playing, setPlaying] = useState(false)
   const [loading, setLoading] = useState(false)
   const [position, setPosition] = useState(0)
-  const [length, setLength] = useState(30)
+  const [length, setLength] = useState<number>()
   const ref = useRef<HTMLAudioElement | null>(null)
   const source = useRef<PlaybackSource>('preview')
   const pendingStart = useRef(0)
@@ -28,7 +28,7 @@ export function usePlayer(notify: (text: string) => void) {
     setPlaying(false)
     setLoading(false)
     setPosition(0)
-    setLength(30)
+    setLength(undefined)
   }
   async function toggle(item: Item | Remote, mode: PlaybackSource = 'preview', start?: number) {
     let audio = ref.current
@@ -39,8 +39,8 @@ export function usePlayer(notify: (text: string) => void) {
         if (!loading) audio.currentTime = start
       }
       if (loading) return
-      if (start === undefined && !audio.paused) audio.pause()
-      else await audio.play().catch(() => notify('Press play again to listen.'))
+      if (audio.paused) await audio.play().catch(() => notify('Press play again to listen.'))
+      else if (start === undefined) audio.pause()
       return
     }
     stop()
@@ -162,7 +162,7 @@ export function usePlayer(notify: (text: string) => void) {
         type="range"
         aria-label="Playback position"
         min="0"
-        max={length}
+        max={length ?? 30}
         step=".1"
         value={position}
         disabled={loading}
@@ -170,7 +170,7 @@ export function usePlayer(notify: (text: string) => void) {
           seek(Number(e.target.value))
         }}
       />
-      <span>{time(length)}</span>
+      <span>{time(length ?? 30)}</span>
       <button className="icon" aria-label="Close player" onClick={stop}>
         <X size={19} />
       </button>
