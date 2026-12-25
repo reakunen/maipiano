@@ -30,7 +30,7 @@ type Entry = {
   audioExt?: AudioExt
 }
 type Cleanup = Pick<Entry, 'id' | 'file' | 'revision'> & { after: number }
-type Index = { items: Entry[]; favorites: string[]; cleanup?: Cleanup[] }
+type Index = { items: Entry[]; favorites: string[]; favoriteVersion?: number; cleanup?: Cleanup[] }
 const empty = (): Index => ({ items: [], favorites: [] })
 function reviewState(entry: Entry) {
   const job = entry.job
@@ -57,6 +57,7 @@ export function collection(user: string) {
         remote: true,
       })),
       favorites: offset === 0 ? data.favorites : undefined,
+      favoriteVersion: data.favoriteVersion ?? 0,
       more: data.items.length > offset + 100,
     }
   }
@@ -73,9 +74,13 @@ export function collection(user: string) {
     }
   }
   async function favorite(piece: string, active: boolean) {
-    await update((data) => {
-      data.favorites = data.favorites.filter((id) => id !== piece)
-      if (active) data.favorites.push(piece)
+    return update((data) => {
+      if (data.favorites.includes(piece) !== active) {
+        data.favorites = data.favorites.filter((id) => id !== piece)
+        if (active) data.favorites.push(piece)
+        data.favoriteVersion = (data.favoriteVersion ?? 0) + 1
+      }
+      return { favorites: data.favorites, favoriteVersion: data.favoriteVersion ?? 0 }
     })
   }
   // Register unpublished revisions before PUT. A crash leaves the keys in

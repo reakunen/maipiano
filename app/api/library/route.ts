@@ -2,6 +2,7 @@ import { paidScore } from '@/lib/transcription'
 import { z } from 'zod'
 import { account, failure, json, sameSite } from '@/lib/account'
 import { collection } from '@/lib/collection'
+import { syncLikes } from '@/lib/likes'
 import { audioLimit } from '@/lib/storage'
 import { catalog } from '@/lib/catalog'
 
@@ -83,7 +84,12 @@ export async function GET(request: Request) {
     }
     const offset = Number(params.get('offset') || 0)
     if (!Number.isSafeInteger(offset) || offset < 0) return failure('Invalid offset.', 400)
-    return json(await library.list(offset))
+    const { favoriteVersion, ...page } = await library.list(offset)
+    // Reconcile a previous interrupted tally update without blocking library access on errors.
+    const likes = page.favorites
+      ? await syncLikes(session.user.id, { favorites: page.favorites, favoriteVersion }).catch(() => undefined)
+      : undefined
+    return json({ ...page, likes })
   } catch {
     return failure('Could not load the library.', 503)
   }
@@ -103,9 +109,11 @@ export async function POST(request: Request) {
     if (!parsed.success) return failure('Invalid library item.', 400)
     const input = parsed.data
     switch (input.action) {
-      case 'favorite':
-        await library.favorite(input.piece, input.active)
-        break
+      case 'favorite': {
+        const state = await library.favorite(input.piece, input.active)
+        const likes = await syncLikes(session.user.id, state).catch(() => undefined)
+        return json({ ok: true, count: likes?.[input.piece] })
+      }
       case 'save':
       case 'import':
         // Imported notation and editor copies don't initiate audio detection or AI review.

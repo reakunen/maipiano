@@ -63,6 +63,22 @@
   width: 54px;
   border-radius: 9px;
 }
+.pair span {
+  display: none;
+}
+@media (min-width: 1160px) {
+  .toolbar .pair {
+    display: flex;
+    gap: 7px;
+    width: auto;
+    padding: 0 12px;
+    border-radius: 20px;
+    font-size: 13px;
+  }
+  .pair span {
+    display: inline;
+  }
+}
 .toolbar input {
   position: absolute;
   bottom: -7px;
@@ -134,8 +150,22 @@
   font-size: 14px;
   margin: 0 0 14px;
 }
-.page + .page {
-  margin-top: 22px;
+@media screen {
+  .sheets {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 22px;
+    align-items: start;
+  }
+  .paper[data-spread='true'] .sheets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 2px;
+  }
+  .paper[data-spread='true'] .page:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: calc(50% - 1px);
+  }
 }
 .paper p {
   font-size: 14px;
@@ -301,7 +331,7 @@
     font-size: 12px;
   }
 }
-@media (max-width: 520px), (min-width: 821px) and (max-width: 930px) {
+@media (max-width: 560px), (min-width: 821px) and (max-width: 970px) {
   .toolbar:has(.source) {
     height: 91px;
     padding-bottom: 40px;
@@ -321,10 +351,19 @@
     height: min(70dvh, calc(70vw + 193px));
   }
 }
-@media (max-width: 349px) {
+@media (max-width: 379px) {
+  .toolbar {
+    gap: 1px;
+    padding-inline: 4px;
+  }
   .toolbar > button,
   .zoom button {
     width: 29px;
+  }
+  .time {
+    margin-left: 0;
+    font-size: 11px;
+    white-space: nowrap;
   }
   .details {
     padding-inline: 14px;

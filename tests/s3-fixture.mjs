@@ -6,7 +6,8 @@ import { createHash } from 'node:crypto'
 export async function fixture({ rejectRequest } = {}) {
   const objects = new Map()
   const server = createServer(async (req, res) => {
-    const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname)
+    const url = new URL(req.url, 'http://localhost')
+    const path = decodeURIComponent(url.pathname)
     res.setHeader('Access-Control-Allow-Origin', '*')
     res.setHeader('Access-Control-Allow-Headers', '*')
     res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, OPTIONS')
@@ -19,6 +20,22 @@ export async function fixture({ rejectRequest } = {}) {
     for await (const chunk of req) chunks.push(chunk)
     if (rejectRequest?.(req.method, path)) return fail(403, 'AccessDenied')
     if (req.method === 'HEAD' && /^\/fixture-bucket\/?$/.test(path)) return res.end()
+    if (req.method === 'GET' && url.searchParams.get('list-type') === '2') {
+      const prefix = url.searchParams.get('prefix')
+      const delimiter = url.searchParams.get('delimiter')
+      if (prefix !== 'app/users/' || delimiter !== '/') return fail(400, 'InvalidRequest')
+      const folders = new Set()
+      for (const name of objects.keys()) {
+        const folder = name.match(/^\/fixture-bucket\/(app\/users\/[a-z0-9_-]+\/)/)?.[1]
+        if (folder) folders.add(folder)
+      }
+      res.writeHead(200, { 'content-type': 'application/xml' })
+      const prefixes = Array.from(
+        folders,
+        (folder) => '<CommonPrefixes><Prefix>' + folder + '</Prefix></CommonPrefixes>',
+      )
+      return res.end('<ListBucketResult>' + prefixes.join('') + '</ListBucketResult>')
+    }
     const prior = objects.get(path)
     if (req.method === 'PUT') {
       if (

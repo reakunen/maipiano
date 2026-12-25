@@ -12,6 +12,7 @@ import {
   type Recording,
   pendingReview,
   accountLibrary,
+  setFavorite,
   changeLibrary,
   resolveRecording,
   archive,
@@ -40,6 +41,7 @@ import { useTheme } from './theme'
 import { Copyright } from './copyright'
 
 const ScoreEditor = dynamic(() => import('./score-editor'))
+const compactCount = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 
 // Fragments don't reach the server. Translate old bookmarks once in the browser.
 const oldBookmarks = new Map([
@@ -93,6 +95,7 @@ export function Storefront({
   const [editorSource, setEditorSource] = useState<Upload>()
   const [modal, setModal] = useState<Dialog>()
   const [favorites, setFavorites] = useState<string[]>([])
+  const [likes, setLikes] = useState<Record<string, number>>({})
   const [uploads, setUploads] = useState<Recording[]>([])
   const [store, setStore] = useState<Store>({
     mode: 'disabled',
@@ -253,9 +256,18 @@ export function Storefront({
           '',
           location.pathname + (params.size ? '?' + params.toString() : '') + location.hash,
         )
-      if (!first && !id) return
+      if (!id) {
+        void fetch('/api/likes', { cache: 'no-store' })
+          .then(async (response) => {
+            if (!response.ok) return
+            const counts = await response.json()
+            if (live && seq === request) setLikes(counts)
+          })
+          .catch(() => {})
+        if (!first) return
+      }
       if (pending.current.size || issues.current.size) return
-      const results = id ? await accountLibrary(id) : { items: [], favorites: [] }
+      const results = id ? await accountLibrary(id) : { items: [], favorites: [], likes: undefined }
       if (
         !live ||
         seq !== request ||
@@ -266,6 +278,7 @@ export function Storefront({
         return
       initialized = true
       setFavorites(results.favorites)
+      if (results.likes) setLikes(results.likes)
       setUploads(results.items)
     }
     const load = () => {
@@ -337,7 +350,7 @@ export function Storefront({
     }
     for (const piece of deviceFavorites()) {
       if (existing.favorites.includes(piece)) continue
-      await changeLibrary(owner, { action: 'favorite', piece, active: true })
+      await setFavorite(owner, piece, true)
       count++
     }
     const updated = await accountLibrary(owner)
@@ -346,6 +359,7 @@ export function Storefront({
       ...updated.items.filter((item) => !issues.current.has(item.id) && !pending.current.has(item.id)),
     ])
     setFavorites(updated.favorites)
+    if (updated.likes) setLikes(updated.likes)
     return count
   }
   async function showRecording(item: Recording) {
@@ -462,11 +476,19 @@ export function Storefront({
   }
   function favorite(piece: Piece, label = false) {
     const active = favorites.includes(piece.id)
+    const count = likes[piece.id]
+    const description =
+      count === undefined ? undefined : count.toLocaleString('en-US') + (count === 1 ? ' like' : ' likes')
+    function showCount(value: number) {
+      setLikes((prev) => ({ ...prev, [piece.id]: value }))
+    }
     return (
       <button
         className={label ? 'btn secondary' : 'icon heart ' + (active ? 'saved' : '')}
         aria-label={(active ? 'Remove from favorites: ' : 'Save to favorites: ') + piece.title}
         aria-pressed={active}
+        aria-description={description}
+        title={description}
         disabled={!ready || !!accountStatus}
         onClick={async () => {
           if (!owner) return open('account')
@@ -474,14 +496,13 @@ export function Storefront({
           revisions.current++
           const next = active ? favorites.filter((id) => id !== piece.id) : favorites.concat(piece.id)
           setFavorites(next)
+          if (count !== undefined) showCount(Math.max(0, count + (active ? -1 : 1)))
           pending.current.add(piece.id)
           try {
-            await changeLibrary(owner, {
-              action: 'favorite',
-              piece: piece.id,
-              active: !active,
-            })
+            const result = await setFavorite(owner, piece.id, !active)
+            if (result.count !== undefined) showCount(result.count)
           } catch {
+            if (count !== undefined) showCount(count)
             setFavorites((prev) => (active ? prev.concat(piece.id) : prev.filter((id) => id !== piece.id)))
             notify('Could not save your favorites.')
           } finally {
@@ -492,6 +513,7 @@ export function Storefront({
       >
         <Heart size={19} fill={active ? 'currentColor' : 'none'} />
         {label && (active ? 'Saved' : 'Save score')}
+        {count !== undefined && <span className="like-count">{compactCount.format(count)}</span>}
       </button>
     )
   }

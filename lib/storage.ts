@@ -3,6 +3,7 @@ import {
   S3Client,
   GetObjectCommand,
   HeadBucketCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   HeadObjectCommand,
   DeleteObjectCommand,
@@ -72,6 +73,25 @@ function object(key: string) {
 export function namespace(user: string) {
   if (!/^[a-f0-9]{64}$/.test(user)) throw new Error('Invalid account')
   return 'users/' + user
+}
+// One-time bootstrap for the catalog tally. Only visit account index keys.
+export async function* accountIds() {
+  let token: string | undefined
+  do {
+    const result = await client().send(
+      new ListObjectsV2Command({
+        Bucket: process.env.S3_BUCKET!,
+        Prefix: 'app/users/',
+        Delimiter: '/',
+        ContinuationToken: token,
+      }),
+    )
+    for (const { Prefix } of result.CommonPrefixes ?? []) {
+      const id = Prefix?.match(/^app\/users\/([a-f0-9]{64})\/$/)?.[1]
+      if (id) yield id
+    }
+    token = result.NextContinuationToken
+  } while (token)
 }
 function status(error: unknown) {
   return (error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode

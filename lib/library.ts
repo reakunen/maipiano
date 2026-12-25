@@ -98,6 +98,8 @@ async function libraryRequest<T>(owner: string, path = '', body?: object): Promi
   return response.json()
 }
 export const changeLibrary = (owner: string, body: object) => libraryRequest<{ url: string }>(owner, '', body)
+export const setFavorite = (owner: string, piece: string, active: boolean) =>
+  libraryRequest<{ count?: number }>(owner, '', { action: 'favorite', piece, active })
 export async function resolveRecording(item: Recording): Promise<Upload> {
   if (!('remote' in item)) return item
   return libraryRequest(item.owner, '?id=' + encodeURIComponent(item.id))
@@ -105,15 +107,18 @@ export async function resolveRecording(item: Recording): Promise<Upload> {
 export async function accountLibrary(owner: string) {
   const items: Remote[] = []
   let favorites: string[] = []
+  let likes: Record<string, number> | undefined
   for (;;) {
     const page = await libraryRequest<{
       items: Remote[]
       favorites?: string[]
+      likes?: Record<string, number>
       more: boolean
     }>(owner, '?offset=' + items.length)
     if (page.favorites) favorites = page.favorites
+    if (page.likes) likes = page.likes
     items.push(...page.items)
-    if (!page.more) return { items, favorites }
+    if (!page.more) return { items, favorites, likes }
   }
 }
 export async function archive(owner: string, id: string, file: File) {

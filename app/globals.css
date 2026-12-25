@@ -623,6 +623,21 @@ h2 {
 .cover .heart {
   margin-left: auto;
   background: transparent;
+  width: auto;
+  min-width: 34px;
+  padding-inline: 6px;
+  gap: 5px;
+  border-radius: 18px;
+}
+.like-count {
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.btn .like-count {
+  padding-left: 7px;
+  border-left: 1px solid var(--line);
+  color: var(--muted);
 }
 .cover .free-pdf {
   margin-left: auto;
@@ -672,7 +687,7 @@ h2 {
   font-size: 13px;
   font-weight: 600;
 }
-@container (max-width: 245px) {
+@container (max-width: 286px) {
   .cover-controls {
     gap: 4px;
     padding: 5px;
@@ -685,13 +700,36 @@ h2 {
   .cover .free-pdf svg {
     display: none;
   }
-  .cover .heart,
+  .cover .heart {
+    gap: 3px;
+    padding-inline: 3px;
+  }
+  .cover .like-count {
+    font-size: 12px;
+  }
   .cover .play {
     width: 30px;
     height: 30px;
   }
+}
+@container (max-width: 220px) {
   .cover-controls:has(.free-pdf) .duration {
     display: none;
+  }
+}
+@container (max-width: 174px) {
+  .cover .free-pdf {
+    width: 30px;
+    height: 30px;
+    justify-content: center;
+    gap: 0;
+    font-size: 0;
+  }
+  .cover .free-pdf svg {
+    display: block;
+  }
+  .cover .heart {
+    padding-inline: 1px;
   }
 }
 .card-title {
