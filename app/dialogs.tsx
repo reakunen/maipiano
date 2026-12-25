@@ -845,7 +845,7 @@ function Preview({ item }: { item: Recording }) {
   )
 }
 
-function Adjust({
+export function Adjust({
   item,
   finish,
   cancel,
@@ -953,78 +953,9 @@ function Adjust({
   )
 }
 
-export function Details({
-  item,
-  play,
-  onDelete,
-  edit,
-  onUpdate,
-  syncing,
-  retry,
-  fresh,
-}: {
-  item: Recording
-  play: ReactNode
-  onDelete: (item: Recording) => void
-  edit: (item: Recording) => void
-  onUpdate: (i: Recording) => void
-  syncing: boolean
-  retry?: () => void
-  fresh: boolean
-}) {
-  const [working, setWorking] = useState(false)
-  const [error, setError] = useState('')
-  const [deleting, setDeleting] = useState(false)
-  const [editing, setEditing] = useState(false)
-  const score = item.score
-  const noteCount = useMemo(() => arrangeScore(score).notes.length, [score])
-  if (editing)
-    return (
-      <Adjust
-        item={item}
-        finish={(edited) => {
-          onUpdate(edited)
-          setEditing(false)
-        }}
-        cancel={() => setEditing(false)}
-      />
-    )
+export function ReviewInfo({ item, play }: { item: Recording; play?: ReactNode }) {
   return (
     <>
-      <div className="eyebrow">
-        {fresh ? (
-          <>
-            <Check size={17} />
-            Your score is ready
-          </>
-        ) : (
-          <>
-            <Sparkles size={16} />
-            Transcription
-          </>
-        )}
-      </div>
-      <div className="summary">
-        <div>
-          <h2 id="dialog-heading">{title(item)}</h2>
-          <p>
-            {(item.score.level ? item.score.level + ' · ' : '') +
-              item.score.bpm +
-              ' BPM · ' +
-              noteCount +
-              ' notes'}
-          </p>
-        </div>
-        <button
-          className="icon heart"
-          disabled={!!working || syncing}
-          aria-label="Adjust score"
-          title="Adjust score"
-          onClick={() => setEditing(true)}
-        >
-          <SlidersHorizontal size={18} />
-        </button>
-      </div>
       <div className="info">
         {play}
         <small>
@@ -1051,12 +982,26 @@ export function Details({
           Open reference <ArrowUpRight size={16} />
         </a>
       )}
-      <Preview item={item} />
-      <button className="btn secondary full edit-score" disabled={!!working} onClick={() => edit(item)}>
-        <PencilLine size={17} />
-        Edit MusicXML
-      </button>
+    </>
+  )
+}
 
+export function RecordingFiles({
+  item,
+  onDelete,
+  syncing,
+  retry,
+}: {
+  item: Recording
+  onDelete: (item: Recording) => void
+  syncing: boolean
+  retry?: () => void
+}) {
+  const [working, setWorking] = useState(false)
+  const [error, setError] = useState('')
+  const [deleting, setDeleting] = useState(false)
+  return (
+    <>
       <ScoreActions item={item} />
       {error && (
         <p className="error" role="alert">
@@ -1109,6 +1054,87 @@ export function Details({
           )}
         </div>
       )}
+    </>
+  )
+}
+
+export function Details({
+  item,
+  play,
+  onDelete,
+  edit,
+  onUpdate,
+  syncing,
+  retry,
+  fresh,
+}: {
+  item: Recording
+  play: ReactNode
+  onDelete: (item: Recording) => void
+  edit: (item: Recording) => void
+  onUpdate: (i: Recording) => void
+  syncing: boolean
+  retry?: () => void
+  fresh: boolean
+}) {
+  const [editing, setEditing] = useState(false)
+  const score = item.score
+  const noteCount = useMemo(() => arrangeScore(score).notes.length, [score])
+  if (editing)
+    return (
+      <Adjust
+        item={item}
+        finish={(edited) => {
+          onUpdate(edited)
+          setEditing(false)
+        }}
+        cancel={() => setEditing(false)}
+      />
+    )
+  return (
+    <>
+      <div className="eyebrow">
+        {fresh ? (
+          <>
+            <Check size={17} />
+            Your score is ready
+          </>
+        ) : (
+          <>
+            <Sparkles size={16} />
+            Transcription
+          </>
+        )}
+      </div>
+      <div className="summary">
+        <div>
+          <h2 id="dialog-heading">{title(item)}</h2>
+          <p>
+            {(item.score.level ? item.score.level + ' · ' : '') +
+              item.score.bpm +
+              ' BPM · ' +
+              noteCount +
+              ' notes'}
+          </p>
+        </div>
+        <button
+          className="icon heart"
+          disabled={syncing}
+          aria-label="Adjust score"
+          title="Adjust score"
+          onClick={() => setEditing(true)}
+        >
+          <SlidersHorizontal size={18} />
+        </button>
+      </div>
+      <ReviewInfo item={item} play={play} />
+      <Preview item={item} />
+      <button className="btn secondary full edit-score" onClick={() => edit(item)}>
+        <PencilLine size={17} />
+        Edit MusicXML
+      </button>
+
+      <RecordingFiles item={item} syncing={syncing} retry={retry} onDelete={onDelete} />
     </>
   )
 }

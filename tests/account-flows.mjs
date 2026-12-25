@@ -358,7 +358,9 @@ try {
     await page.reload({ waitUntil: 'networkidle' })
     await page.locator('.record').click()
   }
-  await expect(page.locator('.summary')).toContainText('Intermediate')
+  await expect(page.locator(queue ? 'aside[aria-label="Score details"]' : '.summary')).toContainText(
+    'Intermediate',
+  )
   await expect(page.locator('.info')).toContainText('3/8')
   await expect(page.locator('.info')).toContainText('OpenAI reviewed')
   const reservedCents = () => {
@@ -378,6 +380,11 @@ try {
   await expect(card).toContainText('Original audio')
   await expect(card).toContainText('Reviewed')
   await page.locator('.record').click()
+  await expect(page).toHaveURL(origin + '/library/' + (await items())[0].id)
+  await page.reload()
+  await expect(page.getByRole('region', { name: 'Score viewer' }).locator('img').first()).toBeVisible({
+    timeout: 15000,
+  })
   await expect(page.locator('.info')).toContainText('3/8')
   await expect(page.locator('.info')).toContainText('OpenAI reviewed')
   await expect(page.locator('.original')).toHaveText(/Original recording/)
@@ -418,6 +425,7 @@ try {
   assert.equal((await items()).length, 1)
   await button('Save a copy').click()
   await expect.poll(async () => (await items()).length).toBe(2)
+  await expect(page.getByRole('heading', { name: 'Edited version' })).toBeVisible()
   const copy = await library.get((await items()).find((item) => item.id !== originalId).id)
   assert.equal(copy.score.title, 'Edited version')
   assert(copy.score.notes.length < originalScore.notes.length)

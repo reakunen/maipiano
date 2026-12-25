@@ -78,6 +78,7 @@ export function Storefront({
 }) {
   const pathname = usePathname()
   const router = useRouter()
+  const libraryScore = pathname.startsWith('/library/')
   const theme = useTheme()
   const [editorSource, setEditorSource] = useState<Upload>()
   const [modal, setModal] = useState<Dialog>()
@@ -318,12 +319,17 @@ export function Storefront({
     }
   }, [owner, awaitingReview, modal])
 
-  async function showRecording(item: Recording) {
-    try {
-      const full = await resolveRecording(item)
-      open(full)
-    } catch {
-      notify('Could not load your score. Refresh and try again.')
+  function recordingControls(item: Upload) {
+    const problem = failed[item.id]
+    return {
+      edit: (record: Upload) => {
+        open('editor')
+        setEditorSource(record)
+      },
+      onUpdate: save,
+      onDelete: remove,
+      syncing: syncing.includes(item.id),
+      retry: problem ? () => save(problem.item, problem.file, problem.pcm, problem.generated) : undefined,
     }
   }
   function open(value: typeof modal) {
@@ -362,7 +368,11 @@ export function Storefront({
     setFresh(true)
     setDraft(undefined)
     setEditorSource(undefined)
-    setModal(record)
+    if (libraryScore) {
+      setModal(undefined)
+      const path = '/library/' + encodeURIComponent(item.id)
+      if (pathname !== path) router.push(path)
+    } else setModal(record)
     pending.current.add(item.id)
     issues.current.delete(item.id)
     setSyncing((prev) => [...prev, item.id])
@@ -425,6 +435,7 @@ export function Storefront({
       setUploads((prev) => prev.filter((i) => i.id !== item.id))
       player.stop()
       open(undefined)
+      if (libraryScore) router.replace('/library')
       notify('Transcription deleted.')
     } catch {
       notify('Could not delete the transcription.')
@@ -489,11 +500,7 @@ export function Storefront({
             {piece.title}
           </Link>
           <strong>
-            {store.owned.includes(piece.id) ? (
-              <Check size={18} aria-label="Purchased" />
-            ) : (
-              price(piece)
-            )}
+            {store.owned.includes(piece.id) ? <Check size={18} aria-label="Purchased" /> : price(piece)}
           </strong>
         </div>
         <p>{piece.composer}</p>
@@ -503,7 +510,7 @@ export function Storefront({
   }
   const home = pathname === '/'
   const scorePage = pathname.startsWith('/scores/')
-  const library = pathname === '/library' || pathname === '/favorites'
+  const library = libraryScore || pathname === '/library' || pathname === '/favorites'
   const toast = msg ? (
     <div className="toast" role="status">
       {msg}
@@ -511,7 +518,7 @@ export function Storefront({
   ) : null
   return (
     <>
-      <header className={scorePage ? 'reader-header' : undefined}>
+      <header className={scorePage || libraryScore ? 'reader-header' : undefined}>
         <div
           className="wrap top"
           onClick={(e) => {
@@ -582,7 +589,10 @@ export function Storefront({
           </div>
         </div>
       </header>
-      <main className={scorePage ? 'score-main' : 'wrap'} onClick={() => setMobile(undefined)}>
+      <main
+        className={scorePage || libraryScore ? 'score-main' : 'wrap'}
+        onClick={() => setMobile(undefined)}
+      >
         <ShopContext.Provider
           value={{
             open,
@@ -621,7 +631,7 @@ export function Storefront({
             accountStatus,
             uploads,
             favorites,
-            showRecording,
+            recordingControls,
             syncing,
             failed,
             play: player.button,
@@ -650,7 +660,11 @@ export function Storefront({
       </footer>
       {(home || pathname === '/browse') && player.player}
       {modal === 'editor' ? (
-        <ScoreEditor source={editorSource} close={() => open(editorSource)} save={save} />
+        <ScoreEditor
+          source={editorSource}
+          close={() => open(libraryScore ? undefined : editorSource)}
+          save={save}
+        />
       ) : modal ? (
         <Modal close={() => open(undefined)}>
           {modal === 'account' ? (
@@ -679,24 +693,7 @@ export function Storefront({
             <Details
               item={modal}
               play={player.button(modal, true)}
-              onDelete={remove}
-              edit={(item) => {
-                open('editor')
-                setEditorSource(item)
-              }}
-              onUpdate={save}
-              syncing={syncing.includes(modal.id)}
-              retry={
-                failed[modal.id]
-                  ? () =>
-                      save(
-                        failed[modal.id].item,
-                        failed[modal.id].file,
-                        failed[modal.id].pcm,
-                        failed[modal.id].generated,
-                      )
-                  : undefined
-              }
+              {...recordingControls(modal)}
               fresh={fresh}
             />
           )}

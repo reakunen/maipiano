@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronRight, FileMusic, LoaderCircle } from 'lucide-react'
 import { resolveRecording, title, type Recording } from '@/lib/library'
@@ -79,7 +80,7 @@ function useThumbnail(item: Recording) {
 }
 
 export function RecordingCard({ item }: { item: Recording }) {
-  const { showRecording, syncing, failed, play } = useShop()
+  const { syncing, failed, play } = useShop()
   const { target, preview } = useThumbnail(item)
   const bpm = 'remote' in item ? item.bpm : item.score.bpm
   const status = failed[item.id]
@@ -109,9 +110,13 @@ export function RecordingCard({ item }: { item: Recording }) {
         </div>
       </div>
       <div className="card-title">
-        <button className="record" aria-label={'View ' + title(item)} onClick={() => showRecording(item)}>
+        <Link
+          className="record"
+          href={'/library/' + encodeURIComponent(item.id)}
+          aria-label={'View ' + title(item)}
+        >
           {title(item)}
-        </button>
+        </Link>
       </div>
       <p>
         {preview?.composer && <>{preview.composer} · </>}

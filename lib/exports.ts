@@ -41,6 +41,7 @@ export async function openPreview(source: Score, editable = false) {
   const score = edition(source)
   const toolkit = await engrave(score, editable)
   return {
+    score,
     pages: toolkit.getPageCount(),
     pageFor: (index: number) => toolkit.getPageWithElement('mp-' + index),
     render: (page: number) => pageSVG(toolkit, score, page),

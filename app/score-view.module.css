@@ -197,6 +197,7 @@
   width: fit-content;
 }
 .details h1 {
+  overflow-wrap: anywhere;
   font-size: clamp(28px, 2.15vw, 38px);
   line-height: 1.14;
   letter-spacing: -0.04em;
@@ -395,6 +396,7 @@
   .paper p {
     display: none;
   }
+  .paper img,
   .paper canvas {
     box-shadow: none;
     object-fit: contain;

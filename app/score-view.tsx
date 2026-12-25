@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { measureMap, type Measure } from '@/lib/measures'
 import type { PlaybackSource } from './player'
@@ -19,7 +19,7 @@ import {
   SkipBack,
 } from 'lucide-react'
 import type { Piece } from '@/lib/catalog'
-import { sheetPreview, time } from '@/lib/library'
+import { sheetPreview, time, type Item } from '@/lib/library'
 import { useShop } from './shop-context'
 import { ScoreActions } from './dialogs'
 import styles from './score-view.module.css'
@@ -30,7 +30,7 @@ type Playback = {
   play: (start: number) => void
 }
 
-function Bars({ playback, page }: { playback: Playback; page: number }) {
+export function Bars({ playback, page }: { playback: Playback; page: number }) {
   return playback.measures[page]?.map(({ bar, number, top, bottom, left, right, start }) => {
     const label = number === 0 ? 'Play pickup' : 'Play measure ' + number
     return (
@@ -131,34 +131,136 @@ function Pages({
 }
 
 export function ScoreView({ piece }: { piece: Piece }) {
-  const { store, favorite, player, ready, signInToBuy } = useShop()
+  const { store, favorite, ready, signInToBuy } = useShop()
   const [printable, setPrintable] = useState<{ url: string; ratio: number }>()
-  const singleZoom = useState(100)
-  const pairZoom = useState(100)
-  const [paired, setPaired] = useState(false)
-  const [singleExpanded, setSingleExpanded] = useState(false)
   const [share, setShare] = useState('')
   const access = piece.price === 0 || store.owned.includes(piece.id)
   const pdf = access ? '/api/scores/' + piece.id + '?format=pdf' : piece.freeLetterPdf
-  const selected = player.current?.id === piece.id
-  const stage = useRef<HTMLDivElement>(null)
-  const [midi, setMidi] = useState(true)
   const source: PlaybackSource = access ? 'full' : pdf ? 'letter' : 'excerpt'
   const { pages, timeline } = useMemo(
     () => measureMap(piece.id, source === 'full' ? 'pages' : source),
     [piece.id, source],
   )
-  const canPair = Boolean(pdf) && pages.length > 1
+  const [minutes, seconds] = piece.duration.split(':').map(Number)
+  async function copyLink() {
+    const url = location.origin + '/scores/' + piece.id
+    try {
+      await navigator.clipboard.writeText(url)
+      setShare('Link copied')
+    } catch {
+      setShare(url)
+    }
+  }
+
+  return (
+    <ScoreReader
+      piece={piece}
+      source={source}
+      duration={pdf ? minutes * 60 + seconds : 30}
+      pages={pages}
+      timeline={timeline}
+      ratio={printable?.url === pdf ? printable?.ratio : undefined}
+      renderPages={(playback) => (
+        <Pages key={pdf} piece={piece} pdf={pdf} onReady={setPrintable} playback={playback} />
+      )}
+    >
+      {(midi) => (
+        <aside className={styles.details} aria-label="Score details">
+          <Link href="/browse">
+            <ChevronLeft size={16} /> Sheet Music
+          </Link>
+          <h1>{piece.title}</h1>
+          <p>{piece.composer}</p>
+          <div className={styles.instrument}>
+            <Piano size={19} /> Piano solo <span>{piece.level}</span>
+          </div>
+          <dl>
+            <div>
+              <dt>Key</dt>
+              <dd>{piece.key}</dd>
+            </div>
+            <div>
+              <dt>Length</dt>
+              <dd>{piece.duration}</dd>
+            </div>
+            <div>
+              <dt>Pages</dt>
+              <dd>{piece.pages}</dd>
+            </div>
+          </dl>
+          <p className={styles.tip}>Select a measure to hear it on piano.</p>
+          <div className={styles.actions}>
+            {favorite(piece, true)}
+            <button className="btn secondary" onClick={copyLink}>
+              <Link2 size={18} /> Share
+            </button>
+          </div>
+          {share && <small role="status">{share}</small>}
+          {pdf && (
+            <button
+              className="btn secondary full"
+              disabled={pdf !== printable?.url}
+              onClick={() => window.print()}
+            >
+              <Printer size={17} /> Print score
+            </button>
+          )}
+          <div className={styles.files}>
+            {ready || access ? (
+              <ScoreActions item={piece} store={store} signIn={() => signInToBuy(piece)} />
+            ) : (
+              <p>Loading downloads…</p>
+            )}
+          </div>
+          <small>
+            {!midi && piece.recordingCredit
+              ? 'Preview recording · ' + piece.recordingCredit
+              : 'Piano playback · Mutopia MIDI'}
+          </small>
+        </aside>
+      )}
+    </ScoreReader>
+  )
+}
+
+export function ScoreReader({
+  piece,
+  source,
+  duration,
+  pages,
+  timeline,
+  ratio,
+  renderPages,
+  children,
+}: {
+  piece: Item
+  source: PlaybackSource
+  duration: number
+  pages: Measure[][]
+  timeline: { bar: number; start: number }[]
+  ratio?: number
+  renderPages: (playback: Playback) => ReactNode
+  children: (midi: boolean) => ReactNode
+}) {
+  const { player } = useShop()
+  const singleZoom = useState(100)
+  const pairZoom = useState(100)
+  const [paired, setPaired] = useState(false)
+  const [singleExpanded, setSingleExpanded] = useState(false)
+  const selected = player.current?.id === piece.id
+  const stage = useRef<HTMLDivElement>(null)
+  const [midi, setMidi] = useState(true)
+  const canPair = source !== 'excerpt' && pages.length > 1
   const spread = canPair && paired
   const expanded = singleExpanded || spread
   const [zoom, setZoom] = spread ? pairZoom : singleZoom
-  const anchor = useRef<{ page: HTMLCanvasElement; fraction: number } | null>(null)
+  const anchor = useRef<{ page: HTMLElement; fraction: number } | null>(null)
   const togglePages = useCallback(() => {
     // Keep the same passage in view even when several rows become one.
     const container = stage.current
     if (container && container.scrollTop > 0) {
       const middle = container.getBoundingClientRect().top + container.clientHeight / 2
-      for (const page of container.querySelectorAll('canvas')) {
+      for (const page of container.querySelectorAll<HTMLElement>('.' + styles.page)) {
         const rect = page.getBoundingClientRect()
         if (rect.bottom < middle) continue
         anchor.current = { page, fraction: Math.max(0, (middle - rect.top) / rect.height) }
@@ -188,10 +290,8 @@ export function ScoreView({ piece }: { piece: Piece }) {
       behavior: 'instant',
     })
   }, [spread, zoom])
-  const [minutes, seconds] = piece.duration.split(':').map(Number)
   const playbackSource = midi ? source : 'preview'
-  const length =
-    selected && player.length !== undefined ? player.length : midi && pdf ? minutes * 60 + seconds : 30
+  const length = selected && player.length !== undefined ? player.length : midi ? duration : 30
   function playFrom(seconds: number) {
     void player.toggle(piece, playbackSource, seconds)
   }
@@ -217,7 +317,7 @@ export function ScoreView({ piece }: { piece: Piece }) {
         left: horizontal ? bar.left - view.left - (view.width - bar.width) / 2 : 0,
         behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
       })
-  }, [active, zoom, expanded, printable, spread])
+  }, [active, zoom, expanded, ratio, spread])
   const playback: Playback = {
     measures: pages,
     active,
@@ -242,22 +342,12 @@ export function ScoreView({ piece }: { piece: Piece }) {
     return () => updateLoop(false)
   }, [selected, loop, updateLoop, midi])
 
-  async function copyLink() {
-    const url = location.origin + '/scores/' + piece.id
-    try {
-      await navigator.clipboard.writeText(url)
-      setShare('Link copied')
-    } catch {
-      setShare(url)
-    }
-  }
-
   return (
     <div className={styles.layout}>
       <section
         className={styles.reader}
         data-expanded={expanded}
-        data-excerpt={!pdf}
+        data-excerpt={source === 'excerpt'}
         aria-label="Score viewer"
       >
         <div className={styles.toolbar}>
@@ -275,7 +365,7 @@ export function ScoreView({ piece }: { piece: Piece }) {
           <span className={styles.time}>
             {time(selected ? player.position : 0)} / {time(length)}
           </span>
-          {piece.recordingCredit && (
+          {'recordingCredit' in piece && piece.recordingCredit && (
             <div className={styles.source} role="group" aria-label="Playback source">
               {['MIDI', 'Recording'].map((label) => (
                 <button
@@ -309,7 +399,7 @@ export function ScoreView({ piece }: { piece: Piece }) {
               className={styles.pair}
               aria-label="Two pages"
               aria-pressed={spread}
-              disabled={printable?.url !== pdf}
+              disabled={!ratio}
               title={spread ? 'Show one page per row' : 'Show two pages in full screen'}
               onClick={togglePages}
             >
@@ -344,66 +434,14 @@ export function ScoreView({ piece }: { piece: Piece }) {
             data-spread={spread}
             style={{
               width: zoom + '%',
-              maxWidth: spread && printable ? 2 * printable.ratio * zoom + 'cqh' : zoom * 9,
+              maxWidth: spread && ratio ? 2 * ratio * zoom + 'cqh' : zoom * 9,
             }}
           >
-            <Pages key={pdf} piece={piece} pdf={pdf} onReady={setPrintable} playback={playback} />
+            {renderPages(playback)}
           </div>
         </div>
       </section>
-      <aside className={styles.details} aria-label="Score details">
-        <Link href="/browse">
-          <ChevronLeft size={16} /> Sheet Music
-        </Link>
-        <h1>{piece.title}</h1>
-        <p>{piece.composer}</p>
-        <div className={styles.instrument}>
-          <Piano size={19} /> Piano solo <span>{piece.level}</span>
-        </div>
-        <dl>
-          <div>
-            <dt>Key</dt>
-            <dd>{piece.key}</dd>
-          </div>
-          <div>
-            <dt>Length</dt>
-            <dd>{piece.duration}</dd>
-          </div>
-          <div>
-            <dt>Pages</dt>
-            <dd>{piece.pages}</dd>
-          </div>
-        </dl>
-        <p className={styles.tip}>Select a measure to hear it on piano.</p>
-        <div className={styles.actions}>
-          {favorite(piece, true)}
-          <button className="btn secondary" onClick={copyLink}>
-            <Link2 size={18} /> Share
-          </button>
-        </div>
-        {share && <small role="status">{share}</small>}
-        {pdf && (
-          <button
-            className="btn secondary full"
-            disabled={pdf !== printable?.url}
-            onClick={() => window.print()}
-          >
-            <Printer size={17} /> Print score
-          </button>
-        )}
-        <div className={styles.files}>
-          {ready || access ? (
-            <ScoreActions item={piece} store={store} signIn={() => signInToBuy(piece)} />
-          ) : (
-            <p>Loading downloads…</p>
-          )}
-        </div>
-        <small>
-          {!midi && piece.recordingCredit
-            ? 'Preview recording · ' + piece.recordingCredit
-            : 'Piano playback · Mutopia MIDI'}
-        </small>
-      </aside>
+      {children(midi)}
     </div>
   )
 }

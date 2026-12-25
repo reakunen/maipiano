@@ -19,7 +19,13 @@ type Shop = {
   accountStatus: 'loading' | 'unavailable' | null
   uploads: Recording[]
   favorites: string[]
-  showRecording: (item: Recording) => void
+  recordingControls: (item: Upload) => {
+    edit: (item: Upload) => void
+    onUpdate: (item: Upload) => void
+    onDelete: (item: Upload) => void
+    syncing: boolean
+    retry?: () => void
+  }
   syncing: string[]
   failed: Record<string, unknown>
   play: (item: Recording) => ReactNode
