@@ -1,3 +1,4 @@
+import { paidScore } from '@/lib/transcription'
 import { account, failure, json, sameSite } from '@/lib/account'
 import { maxAudioBytes } from '@/lib/notation'
 import { analyzeAudio, ReviewRejected } from '@/lib/openai-notation'
@@ -48,12 +49,15 @@ async function queued(request: Request) {
     const library = collection(owner)
     const input = parsed.data
     if (input.action === 'prepare') {
+      if (!(await paidScore(owner, input.id))) return failure('Payment required.', 402)
       if (!admitted(owner)) return failure('Please try again later.', 429)
       const job = await library.prepare(input.id)
       const url = await signAudio(reviewAudioKey(owner, job), 'pcm', input.size)
       return json({ job, url })
     }
     const { job } = input
+    const entry = await library.jobEntry(job)
+    if (!entry || !(await paidScore(owner, entry.id))) return failure('Paid score required.', 402)
     const key = reviewAudioKey(owner, job)
     const size = await existingAudio(key, 'pcm')
     if (!size || size % 2 || size > maxAudioBytes) return failure('Invalid recording.', 400)
@@ -87,6 +91,8 @@ export async function POST(request: Request) {
     const session = await account()
     if (!session || request.headers.get('x-piano-user') !== session.user.id)
       return failure('Please sign in again.', 401)
+    const id = request.headers.get('x-piano-score')
+    if (!id || !(await paidScore(session.user.id, id))) return failure('Payment required.', 402)
     if (Date.now() < pausedUntil) return failure('Audio review paused.', 503)
     if (!admitted(session.user.id)) return failure('Please try again later.', 429)
     const audio = await request.arrayBuffer()

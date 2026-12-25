@@ -5,7 +5,7 @@ type Recognition = Pick<Score, 'bpm' | 'notes' | 'fifths'>
 export type SampleSettings = Pick<Score, 'bpm' | 'beats' | 'denominator' | 'composer' | 'fifths'> & {
   pickupOffset: number
 }
-export type DetectionInput = { mono: Float32Array; sample?: SampleSettings }
+export type DetectionInput = { mono: Float32Array; order: string; sample?: SampleSettings }
 export type DetectionMessage = { progress: number } | { error: string } | Recognition
 
 const durationLimit = 'Choose a recording up to 5 minutes long.'
@@ -36,14 +36,31 @@ async function checkLength(file: File) {
   }
 }
 
-async function decode(file: File) {
+async function decode(file: File, signal?: AbortSignal) {
+  if (!file.size || !/\.(mp3|wav|m4a)$/i.test(file.name)) {
+    throw new Error('Choose a non-empty MP3, WAV or M4A recording.')
+  }
+  if (file.size > 30 * 1024 * 1024) throw new Error('Choose a file up to 30 MB.')
+  if (!globalThis.crypto?.subtle) throw new Error('Open MaiPiano over HTTPS to verify your recording.')
+  await checkLength(file)
+  signal?.throwIfAborted()
+  const bytes = await file.arrayBuffer()
+  // Web Audio detaches the input buffer. Hash the exact file before decoding it.
+  const hash = await crypto.subtle.digest('SHA-256', bytes)
+  const digest = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('')
+  signal?.throwIfAborted()
   // decodeAudioData resamples to the context rate without starting playback.
   const context = new OfflineAudioContext(1, 1, sampleRate)
-  const audio = await context.decodeAudioData(await file.arrayBuffer()).catch(() => {
+  const audio = await context.decodeAudioData(bytes).catch(() => {
     throw new Error('This recording could not be decoded. Try an MP3 or WAV file.')
   })
   if (audio.duration > 300.1) throw new Error(durationLimit)
-  return monoSamples(audio)
+  return { mono: monoSamples(audio), digest }
+}
+
+/** Check the recording locally before checkout, without loading the model. */
+export async function preflightAudio(file: File): Promise<string> {
+  return (await decode(file)).digest
 }
 
 export function monoSamples(audio: Pick<AudioBuffer, 'length' | 'numberOfChannels' | 'getChannelData'>) {
@@ -77,22 +94,17 @@ export function monoSamples(audio: Pick<AudioBuffer, 'length' | 'numberOfChannel
   return mono
 }
 
-/** The only network requests are for the worker and its local model weights. */
+/** The worker downloads the model for this purchase. Audio stays in the browser. */
 export async function transcribe(
   file: File,
+  order: string,
   onProgress: (fraction: number) => void,
   signal?: AbortSignal,
   options?: { capture?: (mono: Float32Array) => void; sample?: SampleSettings; level?: PlayingLevel },
 ): Promise<Score> {
   signal?.throwIfAborted()
-  if (!file.size || !/\.(mp3|wav|m4a)$/i.test(file.name)) {
-    throw new Error('Choose a non-empty MP3, WAV or M4A recording.')
-  }
-  if (file.size > 30 * 1024 * 1024) throw new Error('Choose a file up to 30 MB.')
   onProgress(0.01)
-  await checkLength(file)
-  signal?.throwIfAborted()
-  const mono = await decode(file)
+  const { mono } = await decode(file, signal)
   signal?.throwIfAborted()
   // Copy any needed samples synchronously. The worker takes ownership below.
   options?.capture?.(mono)
@@ -114,7 +126,7 @@ export async function transcribe(
         else if ('error' in data) reject(new Error(data.error))
         else resolve(data)
       }
-      worker.postMessage({ mono, sample: options?.sample } satisfies DetectionInput, [mono.buffer])
+      worker.postMessage({ mono, order, sample: options?.sample } satisfies DetectionInput, [mono.buffer])
     })
     onProgress(1)
     return {

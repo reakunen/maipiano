@@ -38,8 +38,7 @@ function explanation(error: unknown) {
   if (code === 'auth/popup-blocked') return 'Allow pop-ups for this site and try again.'
   if (code === 'auth/unauthorized-domain' || code === 'auth/unauthorized-continue-uri')
     return 'This site is not authorized for sign-in. Open MaiPiano on its configured domain.'
-  if (code === 'auth/operation-not-allowed')
-    return 'This sign-in method is unavailable. Try another method.'
+  if (code === 'auth/operation-not-allowed') return 'This sign-in method is unavailable. Try another method.'
   if (code === 'auth/too-many-requests') return 'Too many attempts. Wait a few minutes and try again.'
   if (code === 'auth/invalid-email') return 'Enter a valid email address.'
   if (code === 'auth/email-already-in-use' || code === 'auth/account-exists-with-different-credential')
@@ -121,12 +120,14 @@ export function AccountDialog({
   importLocal,
   close,
   piece,
+  transcribe,
   onName,
 }: {
   store: Store
   importLocal: () => Promise<number>
   close: () => void
   piece?: Piece
+  transcribe?: boolean
   onName: (name: string) => void
 }) {
   const { firebase: config, user } = store
@@ -187,10 +188,16 @@ export function AccountDialog({
     }
   }
   function enter() {
-    location.replace(piece ? '/?resume=' + encodeURIComponent(piece.id) : '/library?signed_in=1')
+    location.replace(
+      transcribe
+        ? '/library?upload=1'
+        : piece
+          ? '/?resume=' + encodeURIComponent(piece.id)
+          : '/library?signed_in=1',
+    )
   }
   async function send() {
-    await sdk!.sendVerification(piece?.id)
+    await sdk!.sendVerification(transcribe ? 'upload' : piece?.id)
     setSent(true)
     setCooldown(45)
   }
@@ -227,7 +234,7 @@ export function AccountDialog({
     void run(async () => {
       if (screen === 'login' || screen === 'signup') return authenticate(screen, password)
       if (screen === 'reset') {
-        await sdk!.reset(config!, email.trim(), piece?.id)
+        await sdk!.reset(config!, email.trim(), transcribe ? 'upload' : piece?.id)
         go('sent')
         return
       }
@@ -290,7 +297,7 @@ export function AccountDialog({
           <MailCheck size={27} />
         </div>
       )}
-      <h2 id="dialog-heading">{titles[screen]}</h2>
+      <h2 id="dialog-heading">{transcribe && login ? 'Sign in to transcribe' : titles[screen]}</h2>
       {piece && !user && <p className="auth-intro">Continue to {piece.title} after signing in.</p>}
       {!store.authEnabled || !config ? (
         <p className="auth-intro">
@@ -299,7 +306,11 @@ export function AccountDialog({
       ) : wrongOrigin ? (
         <a
           className="btn primary full"
-          href={config.signInOrigin + '/?login=1' + (piece ? '&resume=' + encodeURIComponent(piece.id) : '')}
+          href={
+            config.signInOrigin +
+            '/?login=1' +
+            (transcribe ? '&upload=1' : piece ? '&resume=' + encodeURIComponent(piece.id) : '')
+          }
         >
           Open sign-in on {new URL(config.signInOrigin!).hostname}
         </a>
@@ -309,9 +320,11 @@ export function AccountDialog({
             <>
               {!piece && (
                 <p className="auth-intro">
-                  {login
-                    ? 'Sign in to access your library and purchases.'
-                    : 'Save your scores and favorites across devices.'}
+                  {transcribe
+                    ? 'Sign in to upload audio and save the finished score in your private library.'
+                    : login
+                      ? 'Sign in to access your library and purchases.'
+                      : 'Save your scores and favorites across devices.'}
                 </p>
               )}
               <button
@@ -500,7 +513,7 @@ export function AccountDialog({
       )}
       {!user && (signIn || wrongOrigin) && (
         <button className="auth-guest" disabled={busy} onClick={close}>
-          {piece ? 'Back to score' : 'Continue as guest'}
+          {transcribe ? 'Back to browsing' : piece ? 'Back to score' : 'Continue as guest'}
         </button>
       )}
     </div>

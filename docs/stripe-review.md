@@ -4,9 +4,9 @@ Reviewed December 23, 2026 against the Stripe MCP implementation planner's accep
 
 ## What customers pay for
 
-The app sells seven individually priced catalog works at sample prices of $2.99–$4.99 USD. Bach’s Prelude in C Major and personal transcriptions are free. The [download dialog](../app/dialogs.tsx) permits immediate personal exports. The browser already has the full score and can render the PDF, MusicXML and MP3. A button that hides downloads until checkout would not protect a paid generated file.
+The app sells individually priced catalog works. Bach’s Prelude in C Major and two public-domain Letter PDFs are free. Personal transcription now requires verified sign-in and a one-time payment of $4.99 per recording. The server checks payment before serving the detection model, accepting the generated score and starting optional GPT review. Settings, edits and repeat downloads are included. See [paid transcription and score files](architecture.md#paid-transcription-and-score-files).
 
-If generated sheet music becomes the paid product, first choose the price and what the purchase unlocks. A cost-conscious option is to leave local generation free and sell a clearly defined server-provided benefit. For one-time paid generated downloads, keep the complete result on the server until fulfillment. Expose only a preview beforehand. Bind each order to the user and a stable private generation ID. Serve the paid files after an ownership check. Keep song titles, recordings and reference URLs out of Stripe metadata. The current fixed catalog checkout does not implement this business decision.
+This implementation gates access to the service. Once a paid browser receives the Basic Pitch model, it can retain a copy. The account and payment checks on the server protect cloud work. A future service that must enforce strict per-file processing could run detection in the SQS worker. The local Checkout fixture covers the new flow. A real sandbox payment is still a launch check.
 
 ## Sandbox and runtime readiness
 

@@ -73,7 +73,9 @@ Resources:
                   - !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}/app/usage/openai/????-??.json'
               - Effect: Allow
                 Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
-                Resource: !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}/app/users/*/scores/*.json'
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}/app/users/*/scores/*.json'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}/app/users/*/exports/*/*/score.*'
   ReviewWorker:
     Type: AWS::Serverless::Function
     Properties:

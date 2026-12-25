@@ -23,9 +23,16 @@ type Ledger = { orders: Order[] }
 function key(user: string, live: boolean) {
   return namespace(user) + '/orders-' + (live ? 'live' : 'test') + '.json'
 }
-export async function purchased(user: string, live: boolean) {
+export async function paidOrders(user: string, live: boolean) {
   const ledger = await readJson<Ledger>(key(user, live))
-  return ledger?.value.orders.filter((o) => o.status === 'paid').map((o) => o.piece) ?? []
+  return (
+    ledger?.value.orders.filter((o) => o.status === 'paid' && o.live === live && o.user_id === user) ?? []
+  )
+}
+export async function purchased(user: string, live: boolean) {
+  return (await paidOrders(user, live))
+    .filter((o) => !o.piece.startsWith('transcription-'))
+    .map((o) => o.piece)
 }
 export function changeOrders<R>(user: string, live: boolean, fn: (orders: Order[]) => R) {
   return updateJson<Ledger, R>(

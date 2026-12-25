@@ -5,7 +5,7 @@ import type { Piece } from '@/lib/catalog'
 import type { Item, Recording, Store } from '@/lib/library'
 
 export const levels = ['All levels', 'Beginner', 'Intermediate', 'Advanced']
-export type Dialog = 'guide' | 'upload' | 'converter' | 'account' | Item
+export type Dialog = 'editor' | 'upload' | 'converter' | 'account' | Item
 
 type Shop = {
   open: (dialog: Dialog) => void

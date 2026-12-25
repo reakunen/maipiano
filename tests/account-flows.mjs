@@ -1,4 +1,6 @@
 // Run against a fresh production build. These HTTP stand-ins are test processes only.
+import { checkoutFixture } from './checkout-fixture.mjs'
+import { verifyTranscription } from './flows.cjs'
 import { passwordFlows } from './password-flows.mjs'
 import { fixture } from './s3-fixture.mjs'
 import { createHash, randomBytes } from 'node:crypto'
@@ -21,7 +23,7 @@ const user = {
 }
 const library = collection(user.id)
 const items = async () => (await library.list(0)).items
-const audio = () => [...mock.objects.values()].find((item) => item.type === 'audio/mpeg')?.body
+const audio = () => [...mock.objects.entries()].find(([path]) => path.includes('/audio/'))?.[1].body
 const order = {
   id: crypto.randomUUID(),
   user_id: user.id,
@@ -53,12 +55,17 @@ const session = {
 await changeOrders(user.id, false, (orders) => orders.push(order))
 const port = Number(process.env.PIANO_TEST_PORT || 3199)
 const origin = 'http://127.0.0.1:' + port
+const checkout = await checkoutFixture(user.id, origin)
 const secret = 'whsec_local_integration_test'
 const server = spawn(
   process.execPath,
   [
+    // Match the deployed function that rejected jwks-rsa's require('jose').
+    '--no-experimental-require-module',
     '--import',
     './tests/openai-fixture.mjs',
+    '--import',
+    './tests/stripe-fixture.mjs',
     'node_modules/next/dist/bin/next',
     'start',
     '-H',
@@ -71,6 +78,7 @@ const server = spawn(
     env: {
       ...process.env,
       STORE_ORIGIN: origin,
+      CHECKOUT_FIXTURE_PORT: checkout.port,
       FIREBASE_PROJECT_ID: 'demo-maipiano',
       FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099',
       FIREBASE_WEB_API_KEY: 'fixture-api-key',
@@ -125,7 +133,14 @@ try {
     ).status(),
     401,
   )
-  await button('Sign in').click()
+  const transcribe = (data, owner = user.id) =>
+    api.post(origin + '/api/transcribe', { headers: { origin, 'x-piano-user': owner }, data })
+  assert.equal((await transcribe({ digest: 'a'.repeat(64) })).status(), 401)
+  const model = (id) => api.get(origin + '/api/transcribe/' + id + '/model.json')
+  assert.equal((await model(order.id)).status(), 401)
+  assert.equal((await api.get(origin + '/model/model.json')).status(), 404)
+  await button('Upload audio').click()
+  await expect(page.getByRole('heading', { name: 'Sign in to transcribe' })).toBeVisible()
   await expect(button('Continue with Google')).toBeVisible()
   const signIn = async (idToken, from = origin) =>
     api.post(origin + '/auth/login', {
@@ -181,13 +196,20 @@ try {
   assert.equal((await getStore()).user.id, user.id)
   assert.equal((await api.post(origin + '/auth/logout', { headers: { origin } })).status(), 200)
   assert.equal((await sessionCookies()).length, 0)
-  const loginResponse = page.waitForResponse((r) => r.url() === origin + '/auth/login', { timeout: 20000 })
+  const loginResponse = page
+    .waitForResponse((r) => r.url() === origin + '/auth/login', { timeout: 35000 })
+    .catch(() => null)
   const pending = page.waitForEvent('popup')
   await button('Continue with Google').click()
   const popup = await pending
   await popup.getByText(user.email, { exact: false }).first().click({ timeout: 5000 })
-  assert.equal((await loginResponse).status(), 200)
+  assert.equal((await loginResponse)?.status(), 200)
   await page.waitForURL((url) => url.pathname === '/library' && !url.hash, { timeout: 20000 })
+  await expect(page.getByRole('heading', { name: 'Upload audio' })).toBeVisible()
+  await button('Close window').click()
+  assert.equal((await model(order.id)).status(), 403)
+  assert.equal((await review(origin)).status(), 402)
+  assert.equal((await transcribe({ digest: 'a'.repeat(64) }, 'someone-else')).status(), 401)
   await expect(page.locator('.identity')).toContainText(user.email)
   assert.equal((await getStore()).user.id, user.id)
   assert.equal(
@@ -237,6 +259,33 @@ try {
   await page.getByLabel(/Save original audio/).check()
   await page.getByRole('radio', { name: 'Intermediate' }).check()
   await button('Create sheet music').click()
+  const payIfNeeded = async (cancelFirst = false) => {
+    const pay = button('Pay $4.99 with Stripe')
+    await expect(pay).toBeVisible()
+    if (cancelFirst) {
+      await page.screenshot({ path: 'test-results/paywall.png' })
+      await button('Back to upload').click()
+      await button('Create sheet music').click()
+      await pay.click()
+      await page.getByText('Cancel', { exact: true }).click()
+      await expect(sendAudio).toBeChecked()
+      assert.equal((await model(checkout.sessions.get('cs_test_0').metadata.order)).status(), 403)
+      assert.equal((await items()).length, 0)
+      await button('Create sheet music').click()
+    }
+    await pay.click()
+    await page.getByText('Complete test payment').click()
+    await expect(button('Create sheet music')).toBeEnabled({ timeout: 15000 })
+    await expect(page.locator('dialog')).toContainText('Payment confirmed')
+    if (cancelFirst) {
+      assert.equal(checkout.sessions.size, 1)
+      await expect(sendAudio).toBeChecked()
+      await expect(page.getByLabel(/Save original audio/)).toBeChecked()
+      await expect(page.getByRole('radio', { name: 'Intermediate' })).toBeChecked()
+    }
+    await button('Create sheet music').click()
+  }
+  await payIfNeeded(true)
   await expect.poll(async () => (await items())[0]?.audioExt, { timeout: 40000 }).toBe('mp3')
   if (queue) {
     await expect(page.locator('.info')).toContainText('Review queued')
@@ -271,6 +320,46 @@ try {
   const download = (await signed.json()).url
   assert.ok(new URL(download).searchParams.has('X-Amz-Signature'))
   assert.deepEqual(Buffer.from(await (await fetch(download)).arrayBuffer()), bytes)
+  const originalId = (await items())[0].id
+  assert.equal(originalId, checkout.sessions.get('cs_test_0').metadata.order)
+  const originalScore = (await library.get(originalId)).score
+  const exportsFor = (id) => [...mock.objects.keys()].filter((path) => path.includes('/exports/' + id + '/'))
+  assert.equal(exportsFor(originalId).length, 3)
+  assert.equal((await library.get(originalId)).generatedBy, user.id)
+  assert.equal(
+    (
+      await api.post(origin + '/api/library', {
+        headers: { origin, 'x-piano-user': user.id },
+        data: {
+          action: 'save',
+          item: { id: crypto.randomUUID(), created: Date.now(), score: originalScore },
+        },
+      })
+    ).status(),
+    402,
+  )
+  console.log('Transcription purchase, cancel, resume, ownership and all three exports verified')
+  await button('Edit MusicXML').click()
+  await expect(page.locator('.chosen .notehead').first()).toBeAttached({ timeout: 15000 })
+  await page.getByLabel('Score title').fill('Edited version')
+  await button('Remove note').click()
+  await expect(button('Save a copy')).toBeEnabled()
+  assert.equal((await items()).length, 1)
+  await button('Save a copy').click()
+  await expect.poll(async () => (await items()).length).toBe(2)
+  const copy = await library.get((await items()).find((item) => item.id !== originalId).id)
+  assert.equal(copy.score.title, 'Edited version')
+  assert(copy.score.notes.length < originalScore.notes.length)
+  assert.equal(copy.audioExt, undefined)
+  assert.equal(reservedCents(), 6)
+  await button('Delete transcription').click()
+  await button('Delete').click()
+  await expect.poll(async () => (await items()).length).toBe(1)
+  assert.deepEqual((await library.get(originalId)).score, originalScore)
+  assert.deepEqual(bytes, audio())
+  await page.locator('.record').click()
+  await expect(page.locator('.original')).toHaveText(/Original recording/)
+  console.log('MusicXML draft stayed local until save and preserved the original score and audio')
   await button('Delete transcription').click()
   await button('Delete').click()
   await expect.poll(async () => (await items()).length).toBe(0)
@@ -303,7 +392,24 @@ try {
   await expect.poll(async () => (await items()).length).toBe(0)
   await expect.poll(audio).toBeUndefined()
   console.log('Opt-in OpenAI review with a local fixture, PDF export and offline fallback passed')
+  await expect.poll(() => exportsFor(originalId).length).toBe(0)
+  assert.equal(checkout.sessions.size, 1, 'same recording reused its payment')
   console.log('Private upload, reload, retrieval, favorites and deletion passed')
+  if (!queued) {
+    const longClip = await renderMp3(
+      {
+        ...source,
+        notes: source.notes.map(([s, p, l, v]) => ({
+          start: s / 8,
+          pitch: p,
+          duration: l / 8,
+          velocity: v / 127,
+        })),
+      },
+      85,
+    )
+    await verifyTranscription(page, Buffer.from(await longClip.arrayBuffer()), payIfNeeded)
+  }
   const hook = async (type, object, invalid = false) => {
     const payload = JSON.stringify({
       id: 'evt_test_' + type,
@@ -326,6 +432,21 @@ try {
     ).status()
   }
   const complete = 'checkout.session.completed'
+  const paid = checkout.sessions.get('cs_test_0')
+  assert.equal(await hook(complete, paid), 200)
+  assert.equal((await model(originalId)).status(), 200)
+  assert.equal(
+    await hook('charge.refunded', {
+      metadata: paid.metadata,
+      refunded: true,
+      currency: 'usd',
+      amount_refunded: 499,
+      payment_intent: paid.payment_intent,
+    }),
+    200,
+  )
+  assert.equal(await hook(complete, paid), 200)
+  assert.equal((await model(originalId)).status(), 403)
   assert.equal(await hook(complete, session, true), 400)
   assert.equal(await hook(complete, { ...session, amount_total: 1 }), 500)
   assert.deepEqual(await purchased(user.id, false), [])
@@ -355,6 +476,7 @@ try {
 } finally {
   await browser.close()
   server.kill()
+  checkout.close()
   queue?.close()
   mock.close()
 }

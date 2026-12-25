@@ -1,3 +1,4 @@
+import { paidScore } from '@/lib/transcription'
 import { z } from 'zod'
 import { account, failure, json, sameSite } from '@/lib/account'
 import { collection } from '@/lib/collection'
@@ -42,6 +43,7 @@ const action = z.discriminatedUnion('action', [
     active: z.boolean(),
   }),
   z.object({ action: z.literal('save'), item: document }),
+  z.object({ action: z.literal('import'), item: document }),
   z.object({ action: z.literal('delete'), id }),
   z.object({
     action: z.literal('sign'),
@@ -103,6 +105,11 @@ export async function POST(request: Request) {
         await library.favorite(input.piece, input.active)
         break
       case 'save':
+      case 'import':
+        // Imported notation and editor copies don't initiate audio detection or AI review.
+        if (input.action === 'save' && !(await paidScore(session.user.id, input.item.id)))
+          return failure('Payment required.', 402)
+        if (input.action === 'import' && !(await library.get(input.item.id))) input.item.review = undefined
         if (input.item.reference && !referenceURL(input.item.reference))
           return failure('Invalid reference.', 400)
         await library.save(input.item)

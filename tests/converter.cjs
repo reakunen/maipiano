@@ -21,6 +21,24 @@ function silence(channels) {
   return wav
 }
 
+// Called with a signed-in test account. The converter itself stays free for guests.
+exports.verifyConverterHandoff = async function verifyConverterHandoff(page) {
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  await button('MP3 converter').click()
+  await page.getByLabel('Optional reference link').fill('https://open.spotify.com/track/example')
+  await page.locator('dialog input[type=file]').setInputFiles({
+    name: 'Silent.wav',
+    mimeType: 'audio/wav',
+    buffer: silence(1),
+  })
+  await button('Convert to MP3').click()
+  await button('Use MP3 for sheet music').click()
+  await expect(page.getByLabel('Reference link')).toHaveValue('https://open.spotify.com/track/example')
+  await expect(page.locator('.drop strong')).toContainText('.mp3')
+  await expect(page.getByRole('radio')).toHaveCount(3)
+  await button('Close window').click()
+}
+
 async function run() {
   const browser = await chromium.launch({ channel: 'chrome' })
   try {
@@ -70,16 +88,17 @@ async function run() {
         await page.screenshot({ path: process.env.TEST_SCREENSHOTS + '/converter.png' })
     }
     await button('Use MP3 for sheet music').click()
-    await expect(page.getByLabel('Reference link')).toHaveValue('https://open.spotify.com/track/example')
-    await expect(page.locator('.drop strong')).toContainText('.mp3')
-    await expect(page.getByRole('radio')).toHaveCount(3)
+    await expect(page.getByRole('heading', { name: 'Sign in to transcribe' })).toBeVisible()
+    await expect(page.locator('dialog input[type=file]')).toHaveCount(0)
+    await expect(button('Create sheet music')).toHaveCount(0)
     assert.deepEqual(unexpected, [])
-    console.log('Local MP3 encoding, download, privacy and transcription handoff passed')
+    console.log('Guest MP3 encoding, download, privacy and sign-in prompt passed')
   } finally {
     await browser.close()
   }
 }
-run().catch((error) => {
-  console.error(error)
-  process.exitCode = 1
-})
+if (require.main === module)
+  run().catch((error) => {
+    console.error(error)
+    process.exitCode = 1
+  })

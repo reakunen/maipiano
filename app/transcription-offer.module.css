@@ -1,0 +1,47 @@
+.summary {
+  padding: 20px;
+  background: var(--soft);
+  border-radius: 16px;
+  margin: 22px 0;
+}
+.summary div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 16px;
+}
+.summary div strong:last-child {
+  font-size: 24px;
+  letter-spacing: -0.7px;
+}
+.summary ul {
+  margin: 12px 0 0;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+.summary li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  padding-block: 4px;
+}
+.summary svg {
+  flex-shrink: 0;
+  color: var(--violet);
+}
+.file {
+  overflow-wrap: anywhere;
+}
+.back {
+  display: block;
+  padding: 14px 12px 0;
+  margin: 0 auto;
+  color: var(--muted);
+  font-weight: 600;
+}
+.back:hover {
+  color: var(--ink);
+}

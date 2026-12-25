@@ -13,11 +13,17 @@ Use this as the product brief. [Architecture](architecture.md) tracks implemente
 
 ## P0 · Sign-in, uploads and scores
 
-- Brand all customer-facing screens MaiPiano. Google and verified email/password sign-in must restore the same private library. Guests can try a local transcription and explicitly import it later.
-- Accept authorized MP3, WAV and M4A files. Report invalid, oversized, silent or unsupported recordings clearly. Keep original recording storage optional and explain temporary processing separately.
+- Brand all customer-facing screens MaiPiano. Google and verified email/password sign-in must restore the same private library. Require sign-in before every audio transcription, including sample audio and the converter handoff. Guests can browse, use the local converter and edit existing MusicXML.
+- Accept authorized MP3, WAV and M4A files. Report invalid, oversized, silent or unsupported recordings clearly. Save every generated MusicXML, piano playback MP3 and printable PDF in private S3 with the authenticated owner and revision. Keep original recording storage optional and explain temporary processing separately.
 - Ask which piano version the customer wants before generation. Beginner (easy) emphasizes the melody and sparse bass. Intermediate preserves more rhythm and manageable chords. Advanced keeps all supported notes. Preserve the source so level changes are reversible.
 - Use the [piano sheet music skill](skills/piano-sheet-music/SKILL.md). Aim for professionally engraved piano grand staff, legible rhythms, faithful rests, known pickups, restrained credits and balanced page breaks. Never invent missing notes, tags, dynamics or decorations. Support preview, notation corrections, printable PDF, editable MusicXML and MP3 playback for each level.
 - Target GPT-6.3 Astra for opt-in audio analysis. Verify detected material and schema before publication. Today's detector is Basic Pitch. GPT reviews pulse, meter and key. Full AI transcription remains a separate deliverable.
+
+## Appearance and client-side editing
+
+- Follow the device color scheme by default. Let visitors switch between light and dark in the header and restore System in the footer. Remember the preference on the device. Keep print previews and exported paper white.
+- Offer visual MusicXML corrections from personal scores and a local file picker in My Library. Keep import, engraving, edits, undo, redo and export in the browser. Keep the original unchanged. Only sync a new copy to an account after the user chooses to save it.
+- Select a note on the page or with the keyboard. Correct pitch, timing, staff and duration or remove a detection. Keep the engraved preview, MusicXML and PDF consistent. Explain input and notation limits before import.
 
 ## P1 · Paste a YouTube or Spotify link
 
@@ -31,8 +37,9 @@ Accept a local recording or video the user has permission to process. Convert it
 
 ## P1 · Discovery and pricing
 
-- Use Next.js App Router paths for Home (`/`), Sheet Music (`/browse`), Favorites (`/favorites`) and My Library (`/library`). Keep old fragment bookmarks working. Show the visitor’s local year in the copyright line automatically.
+- Use Next.js App Router paths for Home (`/`), Sheet Music (`/browse`), Favorites (`/favorites`) and My Library (`/library`). Keep old fragment bookmarks working. Give the home page one prominent Upload audio button and omit the AI badge and How it works links. Show the visitor’s local year in the copyright line automatically.
 
+- Keep sign-in in the mobile top bar and menu. Show only recent submitted queries in the search dropdown. Keep typing on the current page and submit to a shareable `/browse?text=...` URL. Support direct links, Back, Forward and clearing search history.
 - Popular sheet music is a responsive carousel. Support keyboard, touch and pointer controls. Offer real licensed or public-domain sheet music including Für Elise and Clair de Lune, working previews, source credits and downloadable PDFs. Keep paid editions distinguishable from free downloads.
 - Maintain a $100 maximum monthly OpenAI review budget with headroom, separate from subscription fees and AWS costs. Confirm provider credits and actual costs before launch. No secrets in the repository.
-- Pricing experiment pending approval — free local preview, then $4.99 per approved transcription up to five minutes, all levels, corrections and repeat downloads included. Compare with bundles after measuring conversion and cost. Avoid a token wallet at launch. Personal exports remain free. Require server-side entitlements before charging.
+- Require a verified Stripe payment before detection. Start with $4.99 USD per recording up to five minutes. Confirm pricing before taking live payments. Include all levels, edits, retries and repeat downloads. Ask for a file and level first and validate the audio before checkout. Resume the same purchase after interruptions.

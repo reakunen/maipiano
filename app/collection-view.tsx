@@ -5,17 +5,20 @@ import {
   ArrowRight,
   AudioLines,
   ChevronDown,
+  FileMusic,
   ChevronRight,
   Heart,
   Music2,
   Upload as UploadIcon,
 } from 'lucide-react'
-import { catalog } from '@/lib/catalog'
+import { catalog, type Piece } from '@/lib/catalog'
 import { title } from '@/lib/library'
 import { levels, useShop } from './shop-context'
 
-type CollectionProps =
-  { view: 'browse' | 'favorites' | 'library' } | { view: 'search'; matches: (text: string) => boolean }
+type CollectionProps = {
+  view: 'browse' | 'favorites' | 'library'
+  search?: { query: string; results: Piece[] }
+}
 
 export function CollectionView(props: CollectionProps) {
   const {
@@ -36,9 +39,7 @@ export function CollectionView(props: CollectionProps) {
   } = useShop()
   const library = props.view === 'library'
   const liked = props.view === 'favorites'
-  const searching = props.view === 'search'
-  const pieces = catalog.filter((p) => {
-    if (searching && !props.matches(p.title + ' ' + p.composer)) return false
+  const pieces = (props.search?.results ?? catalog).filter((p) => {
     if (library && !store.owned.includes(p.id)) return false
     if (liked && !favorites.includes(p.id)) return false
     return level === levels[0] || p.level === level
@@ -46,12 +47,13 @@ export function CollectionView(props: CollectionProps) {
   if (sort === 'Price: low to high') pieces.sort((a, b) => a.price - b.price)
   if (sort === 'Price: high to low') pieces.sort((a, b) => b.price - a.price)
   if (sort === 'Title A–Z') pieces.sort((a, b) => a.title.localeCompare(b.title))
-  const results = searching ? uploads.filter((i) => props.matches(title(i))) : uploads
 
   return (
     <section className="collection">
       <div className="section-top">
-        <h1>{searching ? 'Search results' : library ? 'My Library' : liked ? 'Favorites' : 'Sheet Music'}</h1>
+        <h1>
+          {props.search ? 'Search results' : library ? 'My Library' : liked ? 'Favorites' : 'Sheet Music'}
+        </h1>
         {library && (
           <button className="btn primary" onClick={() => open('upload')}>
             <UploadIcon size={18} />
@@ -59,6 +61,17 @@ export function CollectionView(props: CollectionProps) {
           </button>
         )}
       </div>
+      {props.search && (
+        <div className="search-summary">
+          <span role="status">
+            {pieces.length} {pieces.length === 1 ? 'piece' : 'pieces'} for{' '}
+            <strong>“{props.search.query}”</strong>
+          </span>
+          <Link href="/browse" onClick={clear}>
+            Clear search
+          </Link>
+        </div>
+      )}
       {library && (
         <p className="identity">
           {store.user ? (
@@ -73,12 +86,18 @@ export function CollectionView(props: CollectionProps) {
           )}
         </p>
       )}
-      {(library || (searching && results.length > 0)) && (
+      {library && (
+        <button className="inline-link library-editor" onClick={() => open('editor')}>
+          <FileMusic size={17} />
+          Open MusicXML editor
+        </button>
+      )}
+      {library && (
         <>
           <h2>Transcriptions</h2>
-          {results.length ? (
+          {uploads.length ? (
             <div className="personal">
-              {results.map((i) => (
+              {uploads.map((i) => (
                 <div key={i.id}>
                   <AudioLines size={24} />
                   <button className="record" onClick={() => showRecording(i)}>
@@ -118,7 +137,7 @@ export function CollectionView(props: CollectionProps) {
               </button>
             </div>
           )}
-          <h2>{library ? 'Purchased sheet music' : 'Sheet music'}</h2>
+          <h2>Purchased sheet music</h2>
         </>
       )}
       {!library && (

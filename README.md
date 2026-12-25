@@ -1,15 +1,18 @@
 # MaiPiano.com
 
-A Next.js piano sheet music shop and local audio transcription app. The name is a project name. No domain or hosting account is configured.
+A Next.js piano sheet music shop with in-browser audio transcription and a visual MusicXML editor.
 
-[Requirements](docs/requirements.md) · [SQS setup](docs/background-jobs.md) · [Project architecture](docs/architecture.md) · [Connect S3, Firebase, OpenAI and Stripe](docs/backend.md) · [Desktop preview](docs/desktop.png) · [Phone preview](docs/mobile.png) · [Artwork and generation prompts](docs/artwork.md)
+[Requirements](docs/requirements.md) · [SQS setup](docs/background-jobs.md) · [Project architecture](docs/architecture.md) · [Connect S3, Firebase, OpenAI and Stripe](docs/backend.md) · [Desktop preview](docs/desktop.png) · [Phone preview](docs/mobile.png) · [Dark mode](docs/dark-mode.png) · [MusicXML editor](docs/musicxml-editor.png) · [Artwork and generation prompts](docs/artwork.md)
 
 ## Run locally
 
 Use Node.js 24 and npm. Install with `npm ci`, then run `npm run dev` and open http://localhost:3000. The install step copies the Verovio WASM module to `public/`. Use the npm scripts so Webpack handles the worker and dynamic imports.
 
-- Swipe or use the arrow keys in **Popular sheet music**. Open a piece to see the first page of its preview, play up to 30 seconds and download files. Choose **Free PDF** on Clair de Lune or Für Elise for a complete US Letter edition. Bach’s Prelude in C Major is free. The remaining works have sample prices. Development defaults to clearly marked, no-charge demo checkout.
-- To try transcription without supplying a recording, choose **Upload audio** and **Try a 30-second sample of Für Elise**, choose **Beginner**, **Intermediate** or **Advanced**, then **Create sheet music**. The demo uses the catalog meter and tempo. Browse each page and zoom in before downloading the PDF. Solo piano works best. MP3, WAV and M4A are accepted up to 30 MB and five minutes, subject to browser codec support. Only use audio you have permission to transcribe.
+- Choose the sun or moon in the header to switch light and dark mode. The theme selector in the footer restores **System**.
+- Choose **Edit MusicXML** on a personal score, or **My Library → Open MusicXML editor** for an uncompressed piano score. Select a note and change pitch, timing, duration or staff. Use undo and redo, then download a PDF or MusicXML or **Save a copy**. The original stays unchanged. [Supported notation and import limits](docs/architecture.md#appearance-and-musicxml-editing).
+- Enter a title or composer and press Enter or tap the search icon to open a shareable [Browse search](http://localhost:3000/browse?text=Fur%20Elise). Focus the field to revisit or clear recent searches.
+- Swipe or use the arrow keys in **Popular sheet music**. Open a piece to see the first page of its preview, play up to 30 seconds and download files. Choose **Free PDF** on Clair de Lune or Für Elise for a complete US Letter edition. Bach’s Prelude in C Major is free. The remaining works have sample prices. Development defaults to demo checkout for the catalog only.
+- Choose **Upload audio**, sign in, select your recording or the 30-second Für Elise example and pick **Beginner**, **Intermediate** or **Advanced**. **Create sheet music** checks the recording and offers Stripe Checkout at $4.99 USD for all three levels. After checkout, choose **Create sheet music** to begin. The same account can retry the same file without paying again. [Configure a sandbox first](docs/backend.md). Browse each page and zoom in before downloading the PDF. Solo piano works best. MP3, WAV and M4A are accepted up to 30 MB and five minutes, subject to browser codec support. Only use audio you have permission to transcribe.
 - **MP3 converter** in the footer or **Upload audio → Convert a file to MP3** converts local mono or stereo audio and compatible video files to a 192 kbps MP3. Download it or use it for sheet music. Files up to five minutes and 100 MB are supported, depending on browser codecs. Links are optional references.
 - The settings button on an uploaded score changes its playing level, title, key signature, meter, and the half-time or double-time interpretation of the beat. Download the printable PDF, editable MusicXML or synthesized piano MP3. MP3 playback follows the score and does not contain the original recording.
 - Sign in with Google or verified email and password to sync scores and favorites through a private S3 bucket. Archiving original recordings is optional. Guests keep their library in the current browser and can copy it into an account later. Stripe purchases follow the signed-in account. Demo purchases are browser-only.
@@ -28,18 +31,18 @@ Pricing references checked December 2026. Recheck vendor terms at launch. These 
 
 | Need | Recommendation | Budget basis |
 | --- | --- | --- |
-| Initial transcription | Keep Basic Pitch and export generation on the listener’s device. | No per-track API bill. Original recording storage is optional. Hosting still serves code, weights, artwork and catalog downloads. |
+| Initial transcription | Run Basic Pitch in the browser and archive each saved revision on the server. | No per-track API bill. Original recording storage is optional. Hosting still serves code, weights, artwork and catalog downloads. |
 | Accounts and orders | Firebase Authentication with Google and email/password and private per-account JSON objects in [Amazon S3](https://aws.amazon.com/s3/pricing/). | No separate database required at low volume. Budget for storage, requests and outbound traffic in the selected region. |
-| Optional audio archive | Upload directly to S3 with a short-lived signed URL. | Keep audio opt-in. PDFs, MusicXML and generated MP3s are created on demand. |
+| Optional audio archive | Upload directly to S3 with a short-lived signed URL. | Keep audio opt-in. The server stores generated PDFs, MusicXML and playback MP3s in private S3 with the account owner and revision. |
 | Payments | [Stripe Checkout](https://stripe.com/payments/pricing?locale=en-US) with server-side price checks. | Standard US domestic cards cost 2.9% plus $0.30 per successful transaction. At $3.99 that is about $0.42. Consider bundles to reduce the impact of the fixed fee. |
 
-For scale, 1,000 three-minute MP3 files at 128 kbps take roughly 2.88 GB before backups or repeated downloads. Saving notes alone avoids that storage.
+For scale, 1,000 three-minute MP3 files at 128 kbps take roughly 2.88 GB before backups or repeated downloads.
 
 ## Testing and deployment
 
 - `npm run build:worker` bundles the Lambda handler. After `npm run build`, run `npm run test:queue` for the local SQS, S3, Firebase and OpenAI fixtures. Run `npm run test:converter` and `npm run test:carousel` with a local server on localhost:3000.
 - `npm test` runs the score, encoder, S3 concurrency, access control and checkout tests. After building, `npm run test:accounts` uses the Firebase Auth emulator to check Google, email verification, password recovery and session handling, library sync, private storage and Stripe events using local provider fixtures. `npm run typecheck` checks TypeScript. With the named AWS profile configured, `npm run test:s3` writes and removes temporary objects in the real bucket.
-- `npm run test:flows` runs a Chrome integration test against a local demo at http://127.0.0.1:3000. Override the address with `TEST_ORIGIN`. It checks the paywall, previews, demo receipt, downloads, transcription, settings, local library, mobile search and filters. Requires installed Google Chrome.
+- `npm run test:flows` runs a Chrome integration test against a local demo at http://127.0.0.1:3000. Override the address with `TEST_ORIGIN`. It checks the login gate, previews, demo receipt, downloads, local library, mobile search and filters. The account suite covers transcription, checkout and settings. Requires installed Google Chrome.
 - `npm run build` creates the production build. `npm start` serves it with paid checkout disabled by default. To preview the production build locally in demo mode, use `STORE_DEMO=true npm start` without a Stripe key.
 - Deploy on an HTTPS Node host with a server runtime for the checkout and score routes. Keep private scores outside the public directory. Read the [backend setup guide](docs/backend.md) and [catalog sources](private/scores/README.md). Test the configured Firebase sign-in, private bucket, and Stripe sandbox before accepting real payments. Review catalog licensing, price settings, tax and refund handling before launch.
 

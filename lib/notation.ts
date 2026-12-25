@@ -41,12 +41,19 @@ export function applyNotation(score: Score, bpm: number, meter: string, fifths =
   }
 }
 
-export async function reviewRecording(score: Score, pcm: ArrayBuffer, owner: string, signal: AbortSignal) {
+export async function reviewRecording(
+  score: Score,
+  pcm: ArrayBuffer,
+  owner: string,
+  id: string,
+  signal: AbortSignal,
+) {
   const response = await fetch('/api/notation', {
     method: 'POST',
     headers: {
       'Content-Type': 'audio/pcm',
       'X-Piano-User': owner,
+      'X-Piano-Score': id,
       'X-Piano-Tempo': String(score.bpm),
       'X-Piano-Fifths': String(score.fifths ?? 0),
     },

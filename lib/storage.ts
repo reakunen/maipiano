@@ -62,6 +62,49 @@ export async function writeJson(key: string, data: unknown, tag?: string) {
     }),
   )
 }
+
+export const exportTypes = {
+  pdf: 'application/pdf',
+  musicxml: 'application/vnd.recordare.musicxml+xml',
+  mp3: 'audio/mpeg',
+} as const
+
+export type Revision = { id: string; revision: string }
+
+function exportKey(owner: string, { id, revision }: Revision, format: keyof typeof exportTypes) {
+  if (![id, revision].every((part) => /^[a-f0-9-]{36}$/i.test(part))) throw new Error('Invalid revision')
+  return namespace(owner) + '/exports/' + id + '/' + revision + '/score.' + format
+}
+
+export function exportKeys(owner: string, version: Revision) {
+  return (Object.keys(exportTypes) as (keyof typeof exportTypes)[]).map((format) =>
+    exportKey(owner, version, format),
+  )
+}
+
+export async function writeExports(
+  owner: string,
+  version: Revision,
+  files: Record<keyof typeof exportTypes, Buffer>,
+) {
+  // All PUTs must settle before rollback, including the slowest upload.
+  const writes = await Promise.allSettled(
+    (Object.keys(exportTypes) as (keyof typeof exportTypes)[]).map((format) =>
+      client().send(
+        new PutObjectCommand({
+          ...object(exportKey(owner, version, format)),
+          Body: files[format],
+          ContentType: exportTypes[format],
+          Metadata: { generatedBy: owner, scoreId: version.id, revision: version.revision },
+          CacheControl: 'private, no-store',
+          IfNoneMatch: '*',
+        }),
+      ),
+    ),
+  )
+  const failure = writes.find((write) => write.status === 'rejected')
+  if (failure) throw failure.reason
+}
 // Each update reads the current version and only writes if that version still exists.
 // Keep callbacks free of side effects, since a concurrent writer can force a retry.
 export async function updateJson<T, R>(key: string, empty: () => T, apply: (value: T) => R): Promise<R> {

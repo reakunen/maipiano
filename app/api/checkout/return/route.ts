@@ -10,6 +10,7 @@ export async function GET(request: Request) {
     const session = await account()
     if (!session) return redirect(origin + '/library?login=1')
     const piece = await payments(origin).confirm(id, session.user.id)
+    if (piece?.startsWith('transcription-')) return redirect(origin + '/library?upload=paid')
     return redirect(origin + '/?purchased=' + encodeURIComponent(piece))
   } catch {
     return redirect(origin + '/library?payment_pending=1')

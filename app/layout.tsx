@@ -11,7 +11,16 @@ export const metadata: Metadata = {
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* Read only the appearance preference before first paint. CSS handles System. */}
+        <script
+          id="maipiano-theme"
+          dangerouslySetInnerHTML={{
+            __html: `try{const mode=localStorage.getItem('maipiano-theme');if(mode==='light'||mode==='dark')document.documentElement.dataset.theme=mode}catch{}`,
+          }}
+        />
+      </head>
       <body>{children}</body>
     </html>
   )

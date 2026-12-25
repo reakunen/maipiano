@@ -3,7 +3,7 @@ import {
   X,
   Link2,
   SlidersHorizontal,
-  Upload,
+  PencilLine,
   Music2,
   Sparkles,
   Download,
@@ -38,7 +38,10 @@ import {
   artwork,
   readScore,
 } from '@/lib/library'
-import { transcribe, type SampleSettings } from '@/lib/transcribe'
+import { checkTranscription, clearDraft, storeDraft, type Draft } from '@/lib/transcription-checkout'
+import { transcriptionPrice } from '@/lib/transcription-price'
+import offer from './transcription-offer.module.css'
+import { preflightAudio, transcribe, type SampleSettings } from '@/lib/transcribe'
 import { applyNotation, encodePCM, meters, reviewRecording } from '@/lib/notation'
 
 export function Modal({ children, close }: { children: ReactNode; close: () => void }) {
@@ -70,57 +73,11 @@ export function Modal({ children, close }: { children: ReactNode; close: () => v
   )
 }
 
-export function Guide({ start }: { start: () => void }) {
-  return (
-    <>
-      <div className="eyebrow">
-        <Sparkles size={16} />
-        AI transcription
-      </div>
-      <h2 id="dialog-heading">How it works</h2>
-      <div className="steps">
-        <div>
-          <Upload />
-          <div>
-            <strong>Choose your audio</strong>
-            <p>
-              Use a recording you have permission to transcribe. Choose Beginner, Intermediate or Advanced.
-              Clear solo piano works best.
-            </p>
-          </div>
-        </div>
-        <div>
-          <Music2 />
-          <div>
-            <strong>Turn notes into a score</strong>
-            <p>
-              Basic Pitch detects notes in your browser. MaiPiano estimates the tempo and key, then groups the
-              notes on two piano staves. Signed-in users can also send audio to OpenAI for a second estimate
-              of the meter, tempo and key.
-            </p>
-          </div>
-        </div>
-        <div>
-          <Download />
-          <div>
-            <strong>Listen and download</strong>
-            <p>
-              Play a preview, print a PDF, edit the MusicXML in notation software, or download an MP3 of the
-              piano playback.
-            </p>
-          </div>
-        </div>
-      </div>
-      <button className="btn primary full" onClick={start}>
-        <Upload size={18} />
-        Upload audio
-      </button>
-    </>
-  )
-}
-
 export function UploadForm({
   converter,
+  draft,
+  signIn,
+  existing,
   complete,
   owner,
   audioReview,
@@ -128,25 +85,29 @@ export function UploadForm({
   notify,
 }: {
   converter?: boolean
+  draft?: Draft
+  signIn: (file?: File, reference?: string) => void
+  existing: (item: Recording) => void
   complete: (item: Recording, file?: File, reviewPCM?: ArrayBuffer) => void
   owner?: string
   audioReview?: boolean
   queuedReview?: boolean
   notify: (message: string) => void
 }) {
-  const cloud = !!owner
+  const [quote, setQuote] = useState<string>()
+  const [checking, setChecking] = useState(false)
   const [converting, setConverting] = useState(!!converter)
-  const [level, setLevel] = useState<PlayingLevel>()
-  const [review, setReview] = useState(false)
+  const [level, setLevel] = useState<PlayingLevel | undefined>(draft?.level)
+  const [review, setReview] = useState(!!draft?.review && !!audioReview)
   const [reviewing, setReviewing] = useState(false)
-  const [backup, setBackup] = useState(false)
-  const [file, setFile] = useState<File>()
+  const [backup, setBackup] = useState(!!draft?.backup)
+  const [file, setFile] = useState<File | undefined>(draft?.file)
   const [loadingSample, setLoadingSample] = useState(false)
-  const [sample, setSample] = useState<SampleSettings>()
+  const [sample, setSample] = useState<SampleSettings | undefined>(draft?.sample)
   const sampleRequest = useRef(0)
   const [drag, setDrag] = useState(false)
-  const [link, setLink] = useState('')
-  const [showLink, setShowLink] = useState(false)
+  const [link, setLink] = useState(draft?.reference ?? '')
+  const [showLink, setShowLink] = useState(!!draft?.reference)
   const [error, setError] = useState('')
   const [progress, setProgress] = useState<number>()
   const input = useRef<HTMLInputElement>(null)
@@ -204,19 +165,53 @@ export function UploadForm({
     setError('')
   }
   async function run() {
-    if (!file || !level) return
+    if (!owner) return signIn()
+    if (!file || !level || checking) return
     const reference = showLink ? link.trim() : ''
     if (reference && !referenceURL(reference))
       return setError('Enter a valid HTTPS link to Spotify or YouTube.')
     setError('')
     const controller = new AbortController()
     abort.current = controller
-    setProgress(0)
+    setChecking(true)
     try {
+      const digest = quote ?? (await preflightAudio(file))
+      controller.signal.throwIfAborted()
+      const grant = await checkTranscription(owner, digest, !!quote, controller.signal)
+      if ('paymentRequired' in grant) {
+        setQuote(digest)
+        return
+      }
+      if ('url' in grant) {
+        try {
+          await storeDraft(owner, { file, level, review, backup, reference, sample, digest })
+        } catch {
+          throw new Error('Allow browser storage to keep your recording during checkout.')
+        }
+        if (controller.signal.aborted) {
+          await clearDraft()
+          return
+        }
+        location.assign(grant.url)
+        return
+      }
+      if (grant.existing) {
+        const result = await fetch('/api/library?id=' + grant.id, {
+          headers: { 'x-piano-user': owner },
+          signal: controller.signal,
+        })
+        if (!result.ok) throw new Error('Could not open the existing score. Refresh your library.')
+        existing(await result.json())
+        notify('Already in your library. Use Adjust to change the level.')
+        return
+      }
+      setQuote(undefined)
+      setProgress(0)
       const reviewOwner = review && audioReview ? owner : undefined
       let pcm: ArrayBuffer | undefined
       const local = await transcribe(
         file,
+        grant.id,
         (value) => setProgress(reviewOwner ? value * 0.85 : value),
         controller.signal,
         {
@@ -235,7 +230,7 @@ export function UploadForm({
       if (pcm && reviewOwner && !queuedReview) {
         setReviewing(true)
         try {
-          score = await reviewRecording(local, pcm, reviewOwner, controller.signal)
+          score = await reviewRecording(local, pcm, reviewOwner, grant.id, controller.signal)
           reviewStatus = 'applied'
           if (!controller.signal.aborted) notify('OpenAI reviewed the meter, tempo and key.')
         } catch {
@@ -247,20 +242,22 @@ export function UploadForm({
       if (!controller.signal.aborted)
         complete(
           {
-            id: crypto.randomUUID(),
+            id: grant.id,
             created: Date.now(),
             score,
             review: reviewStatus,
             detectedTempo: local.bpm,
             reference: referenceURL(reference),
           },
-          backup && cloud ? file : undefined,
+          backup ? file : undefined,
           queuedReview ? pcm : undefined,
         )
     } catch (e) {
       setReviewing(false)
       if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Unable to read this file.')
       setProgress(undefined)
+    } finally {
+      setChecking(false)
     }
   }
   if (converting)
@@ -268,12 +265,73 @@ export function UploadForm({
       <Converter
         initialLink={showLink ? link : ''}
         onUse={(mp3, reference) => {
+          if (!owner) return signIn(mp3, reference)
           if (mp3) choose(mp3)
           setShowLink(!!reference)
           setLink(reference ?? '')
           setConverting(false)
         }}
       />
+    )
+  if (quote && file && level)
+    return (
+      <>
+        <div className="eyebrow">
+          <LockKeyhole size={16} /> Secure checkout
+        </div>
+        <h2 id="dialog-heading">Your piano score</h2>
+        <p className={offer.file}>
+          {file.name} · {level}
+        </p>
+        <div className={offer.summary}>
+          <div>
+            <strong>One transcription</strong>
+            <strong>{transcriptionPrice}</strong>
+          </div>
+          <ul>
+            <li>
+              <Check size={16} /> Printable PDF and editable MusicXML
+            </li>
+            <li>
+              <Check size={16} /> Piano MP3 saved with your score
+            </li>
+            <li>
+              <Check size={16} /> All three levels and free retries for this file
+            </li>
+          </ul>
+        </div>
+        <p className="note">
+          One payment in USD. Your file stays in this browser during Stripe checkout. Return here to start
+          transcription.
+        </p>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <button className="btn primary full" disabled={checking} onClick={run}>
+          {checking ? <LoaderCircle className="spin" size={18} /> : <LockKeyhole size={18} />}
+          Pay {transcriptionPrice} with Stripe
+        </button>
+        <button
+          className={offer.back}
+          disabled={checking}
+          onClick={() => {
+            setQuote(undefined)
+            setError('')
+          }}
+        >
+          Back to upload
+        </button>
+      </>
+    )
+  if (checking)
+    return (
+      <div className="processing" role="status">
+        <LoaderCircle className="spin" size={35} />
+        <h2 id="dialog-heading">Checking your recording…</h2>
+        <p>{file?.name}</p>
+      </div>
     )
   if (progress !== undefined)
     return (
@@ -300,12 +358,12 @@ export function UploadForm({
     )
   return (
     <>
-      <div className="eyebrow">
-        <Sparkles size={16} />
-        AI transcription
-      </div>
       <h2 id="dialog-heading">Upload audio</h2>
-      <p>For best results, use a clear solo piano recording.</p>
+      {draft?.confirmed && file === draft.file ? (
+        <p role="status">Payment confirmed. Choose Create sheet music to start.</p>
+      ) : (
+        <p>Use a clear solo piano recording. {transcriptionPrice} per file, all levels included.</p>
+      )}
       <input
         ref={input}
         hidden
@@ -413,13 +471,13 @@ export function UploadForm({
           Convert a file to MP3
         </button>
       )}
-      {cloud && audioReview && (
+      {audioReview && (
         <label className="archive">
           <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} />
           Send audio to OpenAI to review meter, tempo and key
         </label>
       )}
-      {cloud && (
+      {owner && (
         <label className="archive">
           <input type="checkbox" checked={backup} onChange={(e) => setBackup(e.target.checked)} />
           Save original audio in my private library
@@ -427,14 +485,12 @@ export function UploadForm({
       )}
       <p className="note">
         <LockKeyhole size={16} />
-        {review && cloud && queuedReview
+        {review && queuedReview
           ? 'A temporary audio copy goes to private storage for background review. '
           : ''}
-        {cloud
-          ? backup
-            ? 'Your score and audio will sync to your account.'
-            : 'Only your score and reference link will sync to your library.'
-          : 'Audio stays on this device.'}{' '}
+        {backup
+          ? 'Your score, playback and original audio will sync to your library.'
+          : 'Your score and piano playback will sync to your library. Your original recording won’t be archived.'}{' '}
         Only upload music you have permission to transcribe.
       </p>
       {error && (
@@ -651,6 +707,7 @@ export function Details({
   play,
   favorite,
   onDelete,
+  edit,
   onUpdate,
   syncing,
   retry,
@@ -662,6 +719,7 @@ export function Details({
   play: ReactNode
   favorite?: ReactNode
   onDelete: (item: Recording) => void
+  edit: (item: Recording) => void
   onUpdate: (i: Recording) => void
   syncing: boolean
   retry?: () => void
@@ -789,7 +847,13 @@ export function Details({
         </a>
       )}
       {personal ? (
-        <Preview item={item} />
+        <>
+          <Preview item={item} />
+          <button className="btn secondary full edit-score" disabled={!!working} onClick={() => edit(item)}>
+            <PencilLine size={17} />
+            Edit MusicXML
+          </button>
+        </>
       ) : (
         <>
           <div className="preview">

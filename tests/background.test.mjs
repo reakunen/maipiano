@@ -5,7 +5,10 @@ import { collection } from '../lib/collection.ts'
 import { sampleRate } from '../lib/notation.ts'
 import { reviewCents } from '../lib/review-budget.ts'
 import { existingAudio, reviewAudioKey, signAudio } from '../lib/storage.ts'
-import { handler } from '../worker/review.ts'
+const { handler } =
+  process.env.TEST_WORKER_BUNDLE === '1'
+    ? await import('../dist/background/index.mjs')
+    : await import('../worker/review.ts')
 
 const owner = 'a'.repeat(64)
 const id = crypto.randomUUID()
@@ -114,6 +117,12 @@ test('a two-minute direct upload survives concurrent delivery and an eight-minut
 
   const saved = await library.get(id)
   assert.equal(saved.review, 'applied')
+  const archived = [...s3.objects.entries()].filter(([path]) => path.includes('/exports/'))
+  assert.equal(archived.length, 3)
+  assert.ok(archived.every(([, value]) => value.revision === saved.revision && value.generatedBy === owner))
+  assert.ok(
+    archived.find(([path]) => path.endsWith('.musicxml'))[1].body.includes('<beat-type>8</beat-type>'),
+  )
   assert.deepEqual(saved.score, {
     ...item.score,
     bpm: 45,
@@ -174,6 +183,8 @@ for (const action of ['edit', 'delete']) {
     else assert.equal(saved, undefined)
     const files = [...s3.objects.keys()].filter((key) => key.includes('/scores/'))
     assert.equal(files.length, action === 'edit' ? 1 : 0)
+    const exports = [...s3.objects.keys()].filter((key) => key.includes('/exports/'))
+    assert.equal(exports.length, action === 'edit' ? 3 : 0)
   })
 }
 

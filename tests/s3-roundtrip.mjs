@@ -9,7 +9,17 @@ export async function roundtrip(put) {
   const other = collection(randomBytes(32).toString('hex'))
   const index = namespace(user) + '/index.json'
   const id = crypto.randomUUID()
-  const item = { id, created: Date.now(), score: { title: 'S3 round trip', bpm: 90, notes: [] } }
+  const item = {
+    id,
+    created: Date.now(),
+    score: {
+      title: 'S3 round trip',
+      composer: '',
+      bpm: 90,
+      beats: 4,
+      notes: [{ pitch: 60, start: 1, duration: 2, velocity: 0.5 }],
+    },
+  }
   const data = randomBytes(256)
   assert.equal(await readJson(index), undefined)
   try {

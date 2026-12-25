@@ -22,7 +22,7 @@ const values = [
   [1, '32nd'],
 ] as const
 
-type Event = { start: number; end: number; pitch: number; staff?: 1 | 2 }
+type Event = { index?: number; start: number; end: number; pitch: number; staff?: 1 | 2 }
 type Slice = { offset: number; length: number; type: string; notes: Event[] }
 
 // Split at each onset, release and barline. Tie held keys through changes
@@ -120,7 +120,7 @@ function staffXML(
       const duration = `<duration>${length}</duration>`
       if (!notes.length) return `<note><rest/>${duration}${voice}${type}${stave}</note>`
       return notes
-        .map(({ start, end, pitch }, j) => {
+        .map(({ start, end, pitch, index }, j) => {
           const { step, alter, signature } = pitches[pitch % 12]
           const octave = Math.floor((pitch - alter) / 12) - 1
           const key = step + octave
@@ -140,17 +140,22 @@ function staffXML(
             accidentals.set(key, alter)
           }
           const writtenPitch = `<pitch><step>${step}</step>${alter ? `<alter>${alter}</alter>` : ''}<octave>${octave}</octave></pitch>`
-          return `<note>${j ? '<chord/>' : ''}${writtenPitch}${duration}${ties}${voice}${type}${accidental}${stave}${j ? '' : beams(group, i, pulse)}${notation}</note>`
+          // Give every tied segment a unique SVG target for the same source note.
+          const id = index === undefined ? '' : ` id="mp-${index}${time === start ? '' : '-' + time}"`
+          return `<note${id}>${j ? '<chord/>' : ''}${writtenPitch}${duration}${ties}${voice}${type}${accidental}${stave}${j ? '' : beams(group, i, pulse)}${notation}</note>`
         })
         .join('')
     })
     .join('')
 }
 
-export function musicXML(score: Score) {
+export function musicXML(score: Score, editable = false) {
   const events: Event[] = []
   const keys = new Map<number, Event>()
-  for (const note of [...score.notes].sort((a, b) => a.start - b.start)) {
+  const ordered = score.notes
+    .map((note, index) => ({ note, index }))
+    .sort((a, b) => a.note.start - b.note.start)
+  for (const { note, index } of ordered) {
     const start = Math.max(0, Math.round(note.start * divisions))
     const duration = Math.max(1, Math.round(note.duration * divisions))
     const pitch = Math.round(note.pitch)
@@ -159,7 +164,13 @@ export function musicXML(score: Score) {
       previous.end = Math.max(previous.end, start + duration)
     } else {
       if (previous && previous.end > start) previous.end = start
-      const event = { start, end: start + duration, pitch, staff: note.staff }
+      const event = {
+        index: editable ? index : undefined,
+        start,
+        end: start + duration,
+        pitch,
+        staff: note.staff,
+      }
       keys.set(pitch, event)
       events.push(event)
     }

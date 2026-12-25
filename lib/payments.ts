@@ -43,8 +43,12 @@ export function payments(origin: string, stripe = new Stripe(process.env.STRIPE_
       return order.status
     })
   }
-  async function checkout(userId: string, piece: Piece): Promise<string> {
-    const success = '/?purchased=' + piece.id
+  async function checkout(
+    userId: string,
+    piece: Pick<Piece, 'id' | 'title' | 'price' | 'composer'>,
+  ): Promise<string> {
+    const recording = piece.id.startsWith('transcription-')
+    const success = recording ? '/library?upload=paid' : '/?purchased=' + piece.id
     for (let attempt = 0; attempt < 3; attempt++) {
       const order = await changeOrders(userId, live, (orders) => {
         const found = orders.find(
@@ -76,6 +80,7 @@ export function payments(origin: string, stripe = new Stripe(process.env.STRIPE_
         : await stripe.checkout.sessions.create(
             {
               mode: 'payment',
+              integration_identifier: recording ? 'maipiano_audio_pdrxmkva' : 'maipiano_catalog_cgtbhjxe',
               client_reference_id: userId,
               allowed_payment_method_types: ['card'],
               ui_mode: 'hosted_page',
@@ -93,7 +98,8 @@ export function payments(origin: string, stripe = new Stripe(process.env.STRIPE_
               metadata,
               payment_intent_data: { metadata },
               success_url: order.origin + '/api/checkout/return?session_id={CHECKOUT_SESSION_ID}',
-              cancel_url: order.origin + '/?canceled=' + order.piece,
+              cancel_url:
+                order.origin + (recording ? '/library?upload=canceled' : '/?canceled=' + order.piece),
             },
             { idempotencyKey: 'piano-' + order.id },
           )

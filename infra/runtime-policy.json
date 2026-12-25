@@ -27,6 +27,7 @@
       "Resource": [
         "arn:aws:s3:::maipiano-private-ddcc5b67a9e4b0/app/users/*/audio/*",
         "arn:aws:s3:::maipiano-private-ddcc5b67a9e4b0/app/users/*/scores/*",
+        "arn:aws:s3:::maipiano-private-ddcc5b67a9e4b0/app/users/*/exports/*",
         "arn:aws:s3:::maipiano-private-ddcc5b67a9e4b0/app/users/*/index.json"
       ]
     }

@@ -1,9 +1,10 @@
 'use client'
 
+import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState, useRef, useCallback, type ReactNode } from 'react'
-import { Search, LibraryBig, Heart, Sparkles, Download, X, Menu, Check, Command } from 'lucide-react'
+import { Search, LibraryBig, Heart, Sparkles, Download, X, Menu, Check, UserRound } from 'lucide-react'
 import { catalog, type Piece } from '@/lib/catalog'
 import {
   type Store,
@@ -19,22 +20,26 @@ import {
   removeUpload,
   price,
   artwork,
-  title,
 } from '@/lib/library'
+import {
+  checkTranscription,
+  clearDraft,
+  expireDrafts,
+  restoreDraft,
+  storeDraft,
+  type Draft,
+} from '@/lib/transcription-checkout'
 import { queueRecording } from '@/lib/notation'
-import { Modal, Guide, UploadForm, Details } from './dialogs'
+import { Modal, UploadForm, Details } from './dialogs'
 import { AccountDialog } from './account-dialog'
 import { usePlayer } from './player'
 import { ShopContext, levels, type Dialog } from './shop-context'
-import { CollectionView } from './collection-view'
+import { CatalogSearch } from './catalog-search'
+import { useTheme } from './theme'
 import { Copyright } from './copyright'
 
-const clean = (s: string) =>
-  s
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim()
+const ScoreEditor = dynamic(() => import('./score-editor'))
+
 // Fragments don't reach the server. Translate old bookmarks once in the browser.
 const oldBookmarks = new Map([
   ['#home', '/'],
@@ -76,6 +81,8 @@ function Difficulty({ piece }: { piece: Piece }) {
 
 export function Storefront({ children }: { children: ReactNode }) {
   const pathname = usePathname()
+  const theme = useTheme()
+  const [editorSource, setEditorSource] = useState<Upload>()
   const [modal, setModal] = useState<Dialog>()
   const [favorites, setFavorites] = useState<string[]>([])
   const [uploads, setUploads] = useState<Recording[]>([])
@@ -87,8 +94,9 @@ export function Storefront({ children }: { children: ReactNode }) {
   })
   const [msg, setMsg] = useState('')
   const [returnPiece, setReturnPiece] = useState<Piece>()
+  const [resumeUpload, setResumeUpload] = useState(false)
+  const [draft, setDraft] = useState<Draft>()
   const [fresh, setFresh] = useState(false)
-  const [query, setQuery] = useState('')
   const [level, setLevel] = useState(levels[0])
   const [sort, setSort] = useState('Popular')
   const [mobile, setMobile] = useState<'menu' | 'search'>()
@@ -101,7 +109,6 @@ export function Storefront({ children }: { children: ReactNode }) {
   }, [])
   const player = usePlayer(notify)
   function clear() {
-    setQuery('')
     setMobile(undefined)
     setLevel(levels[0])
     setSort('Popular')
@@ -133,7 +140,9 @@ export function Storefront({ children }: { children: ReactNode }) {
   const revisions = useRef(0)
   const identity = useRef<string | null | undefined>(undefined)
   const [syncing, setSyncing] = useState<string[]>([])
-  const [failed, setFailed] = useState<Record<string, { item: Upload; file?: File }>>({})
+  const [failed, setFailed] = useState<
+    Record<string, { item: Upload; file?: File; generated: boolean; pcm?: ArrayBuffer }>
+  >({})
   const [ready, setReady] = useState(false)
   const pending = useRef(new Set<string>())
   const issues = useRef(new Set<string>())
@@ -146,6 +155,7 @@ export function Storefront({ children }: { children: ReactNode }) {
   }
   useEffect(() => {
     if (upgradeBookmark()) return
+    void expireDrafts().catch(() => {})
     let live = true
     let request = 0,
       initialized = false
@@ -167,7 +177,24 @@ export function Storefront({ children }: { children: ReactNode }) {
       const params = new URLSearchParams(location.search)
       const resume = catalog.find((p) => p.id === params.get('resume'))
       const piece = catalog.find((p) => p.id === params.get('purchased') || p.id === params.get('canceled'))
-      if (params.has('payment_pending'))
+      if (params.has('upload') || params.get('resume') === 'upload') {
+        setResumeUpload(!id)
+        if (id) {
+          const returning = params.get('upload')
+          const restored = await restoreDraft(returning === '1' ? 'converter' : id).catch(() => undefined)
+          if (!live || seq !== request) return
+          setDraft(restored)
+          if (returning === 'paid') {
+            if (restored?.digest) {
+              const status = await checkTranscription(id, restored.digest, false).catch(() => undefined)
+              if (!live || seq !== request) return
+              if (status && 'id' in status) setDraft({ ...restored, confirmed: true })
+              else notify('Choose Create sheet music to check your payment status.')
+            } else notify('Select the same file to check your purchase and continue.')
+          } else if (returning === 'canceled') notify('Checkout canceled.')
+          setModal('upload')
+        } else setModal('account')
+      } else if (params.has('payment_pending'))
         notify('Payment confirmation is pending. Refresh your library before trying again.')
       else if (params.has('login')) {
         setReturnPiece(resume)
@@ -181,7 +208,9 @@ export function Storefront({ children }: { children: ReactNode }) {
         } else
           notify(params.has('canceled') ? 'Checkout canceled.' : 'Refresh your library to confirm payment.')
       }
+      const previousParams = params.toString()
       for (const key of [
+        'upload',
         'resume',
         'purchased',
         'canceled',
@@ -192,7 +221,7 @@ export function Storefront({ children }: { children: ReactNode }) {
         'login',
       ])
         params.delete(key)
-      if (location.search)
+      if (params.toString() !== previousParams)
         history.replaceState(
           null,
           '',
@@ -277,7 +306,7 @@ export function Storefront({ children }: { children: ReactNode }) {
     let count = 0
     for (const item of local) {
       if (existing.items.some((x) => x.id === item.id)) continue
-      await changeLibrary(owner, { action: 'save', item })
+      await changeLibrary(owner, { action: 'import', item })
       count++
     }
     for (const piece of guestFavorites()) {
@@ -302,14 +331,19 @@ export function Storefront({ children }: { children: ReactNode }) {
     }
   }
   function open(value: typeof modal) {
+    if (resumeUpload && modal === 'account') void clearDraft().catch(() => {})
     setMsg('')
+    setEditorSource(undefined)
     if (value && (typeof value === 'string' || value.id !== player.current?.id)) player.stop()
     setMobile(undefined)
     setFresh(false)
     setReturnPiece(undefined)
-    setModal(value)
+    setDraft(undefined)
+    const loginRequired = value === 'upload' && !owner
+    setResumeUpload(loginRequired)
+    setModal(loginRequired ? 'account' : value)
   }
-  async function save(item: Upload, file?: File, reviewPCM?: ArrayBuffer) {
+  async function save(item: Upload, file?: File, reviewPCM?: ArrayBuffer, generated = false) {
     player.stop()
     revisions.current++
     let record: Upload = owner ? { ...item, owner } : item
@@ -320,6 +354,8 @@ export function Storefront({ children }: { children: ReactNode }) {
       )
     put(record)
     setFresh(true)
+    setDraft(undefined)
+    setEditorSource(undefined)
     setModal(record)
     if (!owner) {
       try {
@@ -339,7 +375,7 @@ export function Storefront({ children }: { children: ReactNode }) {
     })
     let saved = false
     try {
-      await changeLibrary(owner, { action: 'save', item: record })
+      await changeLibrary(owner, { action: generated ? 'save' : 'import', item: record })
       saved = true
       if (reviewPCM) {
         try {
@@ -361,7 +397,10 @@ export function Storefront({ children }: { children: ReactNode }) {
       }
     } catch {
       issues.current.add(item.id)
-      setFailed((prev) => ({ ...prev, [item.id]: { item: record, file } }))
+      setFailed((prev) => ({
+        ...prev,
+        [item.id]: { item: record, file, generated, pcm: saved ? undefined : reviewPCM },
+      }))
       notify(
         saved
           ? 'Score saved, but the recording did not sync.'
@@ -473,10 +512,9 @@ export function Storefront({ children }: { children: ReactNode }) {
       </article>
     )
   }
-  const searching = !!clean(query)
-  const home = pathname === '/' && !searching
-  const library = pathname === '/library' && !searching
-  const liked = pathname === '/favorites' && !searching
+  const home = pathname === '/'
+  const library = pathname === '/library'
+  const liked = pathname === '/favorites'
   const toast = msg ? (
     <div className="toast" role="status">
       {msg}
@@ -496,7 +534,7 @@ export function Storefront({ children }: { children: ReactNode }) {
             <Link className={home ? 'active' : ''} href="/">
               Home
             </Link>
-            <Link className={pathname === '/browse' || searching ? 'active' : ''} href="/browse">
+            <Link className={pathname === '/browse' ? 'active' : ''} href="/browse">
               Sheet Music
             </Link>
             <button onClick={() => open('upload')}>
@@ -509,49 +547,29 @@ export function Storefront({ children }: { children: ReactNode }) {
             <Link className="compact" href="/library">
               My Library
             </Link>
+            <button className="compact mobile-account" disabled={!ready} onClick={() => open('account')}>
+              <UserRound size={17} /> {store.user ? 'Your account' : 'Sign in'}
+            </button>
           </nav>
           <div className="tools">
-            <label className={'search ' + (mobile === 'search' ? 'expanded' : '')}>
-              <Search size={18} />
-              <input
-                ref={search}
-                placeholder="Search sheet music"
-                value={query}
-                aria-label="Search sheet music"
-                onChange={(e) => {
-                  setQuery(e.target.value)
-                  setLevel(levels[0])
-                  window.scrollTo(0, 0)
-                }}
-              />
-              {query ? (
-                <button
-                  className="icon"
-                  onClick={() => {
-                    setQuery('')
-                    search.current?.focus()
-                  }}
-                  aria-label="Clear search"
-                >
-                  <X size={16} />
-                </button>
-              ) : (
-                <kbd>
-                  <Command size={12} />K
-                </kbd>
-              )}
-            </label>
+            <CatalogSearch
+              input={search}
+              expanded={mobile === 'search'}
+              owner={ready ? (owner ?? null) : undefined}
+              onNavigate={clear}
+            />
             <button
               className="compact icon"
               aria-label="Toggle search"
+              aria-expanded={mobile === 'search'}
               onClick={() => {
                 setMobile(mobile === 'search' ? undefined : 'search')
-                if (mobile === 'search') setQuery('')
-                else requestAnimationFrame(() => search.current?.focus())
+                if (mobile !== 'search') requestAnimationFrame(() => search.current?.focus())
               }}
             >
               {mobile === 'search' ? <X /> : <Search size={22} />}
             </button>
+            {theme.toggle}
             <Link className={'icon ' + (liked ? 'selected' : '')} href="/favorites" aria-label="Favorites">
               <Heart size={22} fill={liked ? 'currentColor' : 'none'} />
             </Link>
@@ -570,6 +588,7 @@ export function Storefront({ children }: { children: ReactNode }) {
             <button
               className="icon compact"
               aria-label="Toggle menu"
+              aria-expanded={mobile === 'menu'}
               onClick={() => setMobile(mobile === 'menu' ? undefined : 'menu')}
             >
               {mobile === 'menu' ? <X /> : <Menu />}
@@ -596,11 +615,7 @@ export function Storefront({ children }: { children: ReactNode }) {
             clear,
           }}
         >
-          {searching ? (
-            <CollectionView view="search" matches={(text) => clean(text).includes(clean(query))} />
-          ) : (
-            children
-          )}
+          {children}
         </ShopContext.Provider>
       </main>
       <footer>
@@ -609,7 +624,6 @@ export function Storefront({ children }: { children: ReactNode }) {
           <Link href="/browse" onClick={clear}>
             Sheet Music
           </Link>
-          <button onClick={() => open('guide')}>How it works</button>
           <Link href="/library" onClick={clear}>
             My Library
           </Link>
@@ -617,10 +631,13 @@ export function Storefront({ children }: { children: ReactNode }) {
           <a href="/credits.txt" target="_blank" rel="noreferrer">
             Credits
           </a>
+          {theme.selector}
         </div>
       </footer>
       {player.player}
-      {modal ? (
+      {modal === 'editor' ? (
+        <ScoreEditor source={editorSource} close={() => open(editorSource)} save={save} signedIn={!!owner} />
+      ) : modal ? (
         <Modal close={() => open(undefined)}>
           {modal === 'account' ? (
             <AccountDialog
@@ -628,16 +645,36 @@ export function Storefront({ children }: { children: ReactNode }) {
               importLocal={importLocal}
               close={() => open(returnPiece)}
               piece={returnPiece}
+              transcribe={resumeUpload}
               onName={(name) =>
                 setStore((prev) => (prev.user ? { ...prev, user: { ...prev.user, name } } : prev))
               }
             />
-          ) : modal === 'guide' ? (
-            <Guide start={() => open('upload')} />
           ) : modal === 'upload' || modal === 'converter' ? (
             <UploadForm
               converter={modal === 'converter'}
-              complete={save}
+              draft={draft}
+              signIn={async (file, reference) => {
+                if (file || reference) {
+                  try {
+                    await storeDraft('converter', {
+                      file,
+                      reference: reference ?? '',
+                      backup: false,
+                      review: false,
+                    })
+                  } catch {
+                    open('upload')
+                    notify('Select your file again after signing in.')
+                    return
+                  }
+                }
+                open('upload')
+              }}
+              existing={(item) => open(item)}
+              complete={(item, file, pcm) => {
+                if (owner) void save(item, file, pcm, true)
+              }}
               owner={owner}
               audioReview={store.audioReview}
               queuedReview={store.queuedReview}
@@ -656,9 +693,23 @@ export function Storefront({ children }: { children: ReactNode }) {
               play={player.button(modal, true)}
               favorite={'score' in modal ? null : favorite(modal)}
               onDelete={remove}
+              edit={(item) => {
+                open('editor')
+                setEditorSource(item)
+              }}
               onUpdate={save}
               syncing={syncing.includes(modal.id)}
-              retry={failed[modal.id] ? () => save(failed[modal.id].item, failed[modal.id].file) : undefined}
+              retry={
+                failed[modal.id]
+                  ? () =>
+                      save(
+                        failed[modal.id].item,
+                        failed[modal.id].file,
+                        failed[modal.id].pcm,
+                        failed[modal.id].generated,
+                      )
+                  : undefined
+              }
               fresh={fresh}
             />
           )}

@@ -1,0 +1,125 @@
+import { chromium, expect } from '@playwright/test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { musicXML } from '../lib/musicxml.ts'
+
+// Authorized 1888 Für Elise engraving from the local catalog.
+const raw = JSON.parse(await readFile('private/scores/fur-elise.json', 'utf8'))
+const score = {
+  ...raw,
+  pickup: true,
+  title: 'Für Elise',
+  composer: 'Ludwig van Beethoven',
+  notes: raw.notes.map(([t, pitch, d, v, staff]) => ({
+    start: t / 8,
+    pitch,
+    duration: d / 8,
+    velocity: v / 127,
+    staff,
+  })),
+}
+const origin = process.env.TEST_ORIGIN || 'http://localhost:3000'
+const browser = await chromium.launch({ channel: 'chrome', timeout: 30000 })
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, colorScheme: 'dark' })
+  const errors = []
+  page.setDefaultTimeout(9000)
+  page.on('pageerror', (error) => {
+    errors.push(error.message)
+    console.error(error.message)
+  })
+  const posted = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST') posted.push(new URL(r.url()).pathname)
+  })
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const shot = async (name) => {
+    if (process.env.TEST_SCREENSHOTS)
+      await page.screenshot({ path: process.env.TEST_SCREENSHOTS + '/' + name + '.png' })
+  }
+  const ready = async () => {
+    await expect(page.locator('.editor-scroll')).toHaveAttribute('aria-busy', 'false', { timeout: 15000 })
+    await expect(page.locator('.chosen .notehead').first()).toBeAttached()
+  }
+  const file = async (format) => {
+    const [download] = await Promise.all([page.waitForEvent('download'), button(format).click()])
+    return readFile(await download.path())
+  }
+  await page.goto(origin + '/library', { waitUntil: 'networkidle' })
+  await button('Open MusicXML editor').click()
+  const input = page.getByLabel('Open MusicXML file')
+  await input.setInputFiles({
+    name: 'broken.xml',
+    mimeType: 'application/xml',
+    buffer: Buffer.from('<other/>'),
+  })
+  await expect(page.locator('dialog [role="alert"]')).toBeVisible()
+  await input.setInputFiles({
+    name: 'sample.musicxml',
+    mimeType: 'application/xml',
+    buffer: Buffer.from(musicXML(score)),
+  })
+  await ready()
+  await shot('editor')
+  await expect(page.locator('output')).toHaveText('E5')
+  await button('Next page').click()
+  await expect(page.locator('.editor-paging')).toContainText('Page 2')
+  await button('Previous page').click()
+  await expect(page.locator('.editor-paging')).toContainText('Page 1')
+  await page.locator('.note[id="mp-1"] .notehead').click()
+  await expect(page.locator('output')).toHaveText('D♯5')
+  await button('Raise a semitone').click()
+  await expect(page.locator('output')).toHaveText('E5')
+  await ready()
+  await button('Undo').click()
+  await expect(page.locator('output')).toHaveText('D♯5')
+  await button('Redo').click()
+  await expect(page.locator('output')).toHaveText('E5')
+  await button('Undo').click()
+  await page.getByLabel('Duration', { exact: true }).selectOption('0.125')
+  await page.getByLabel('Staff', { exact: true }).selectOption('2')
+  await button('Move later by a 32nd note').click()
+  await button('Remove note').click()
+  await button('Undo').click()
+  await page.getByLabel('Score title').fill('Für Elise & test <edit>')
+  await ready()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await shot('editor-mobile')
+  const xml = (await file('MusicXML')).toString()
+  assert(xml.includes('Für Elise &amp; test &lt;edit&gt;'))
+  assert(!xml.includes('id="mp-'))
+  assert.match(
+    xml,
+    /<step>D<\/step><alter>1<\/alter><octave>5<\/octave><\/pitch><duration>1<\/duration><voice>2<\/voice>/,
+  )
+  assert.equal((await file('PDF')).subarray(0, 4).toString(), '%PDF')
+  assert.deepEqual(posted, [])
+  await button('Save a copy').click()
+  await expect(page.locator('.summary')).toContainText('Für Elise & test <edit>')
+  await button('Edit MusicXML').click()
+  await ready()
+  await button('Next note').click()
+  await expect(page.getByLabel('Staff', { exact: true })).toHaveValue('2')
+  await expect(page.getByLabel('Duration', { exact: true })).toHaveValue('0.125')
+  await page.locator('.editor-scroll').press('ArrowDown')
+  await expect(page.locator('output')).toHaveText('D5')
+  await ready()
+  await button('Save a copy').click()
+  await expect(page.locator('.summary')).toContainText('(edited)')
+  await button('Close window').click()
+  await page.reload({ waitUntil: 'networkidle' })
+  await expect(page.locator('.record')).toHaveCount(2)
+  await expect(page.locator('.record').first()).toContainText('(edited)')
+  await page.locator('.record').last().click()
+  await button('Edit MusicXML').click()
+  await ready()
+  await button('Next note').click()
+  await expect(page.locator('output')).toHaveText('D♯5')
+  await button('Close editor').click()
+  await button('Close window').click()
+  assert.deepEqual(posted, [])
+  assert.deepEqual(errors, [])
+  console.log('MusicXML import, page navigation, editing, undo, downloads, privacy and local save passed')
+} finally {
+  await browser.close()
+}

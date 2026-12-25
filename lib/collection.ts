@@ -5,6 +5,8 @@ import {
   readJson,
   updateJson,
   writeJson,
+  writeExports,
+  exportKeys,
   removeObject,
   existingAudio,
   downloadAudio,
@@ -24,9 +26,11 @@ type Entry = {
   created: number
   bpm: number
   file: string
+  revision?: string
   audioExt?: AudioExt
 }
-type Index = { items: Entry[]; favorites: string[] }
+type Cleanup = Pick<Entry, 'id' | 'file' | 'revision'> & { after: number }
+type Index = { items: Entry[]; favorites: string[]; cleanup?: Cleanup[] }
 const empty = (): Index => ({ items: [], favorites: [] })
 function reviewState(entry: Entry) {
   const job = entry.job
@@ -59,7 +63,7 @@ export function collection(user: string) {
   async function get(id: string) {
     const entry = await find(id)
     if (!entry) return
-    const full = await readJson<Upload>(entry.file)
+    const full = await readJson<Upload & { generatedBy?: string; revision?: string }>(entry.file)
     if (!full) throw new Error('Missing score')
     return {
       ...full.value,
@@ -74,43 +78,95 @@ export function collection(user: string) {
       if (active) data.favorites.push(piece)
     })
   }
-  async function save(item: Upload) {
-    const { id, score, created, reference, detectedTempo, review } = item
-    const file = base + '/scores/' + id + '-' + crypto.randomUUID() + '.json'
-    await writeJson(file, {
-      id,
-      score,
-      created,
-      reference,
-      detectedTempo,
-      review,
+  // Register unpublished revisions before PUT. A crash leaves the keys in
+  // the private index for a later mutation to reclaim. Committing publishes
+  // the whole revision and retires its predecessor in one conditional write.
+  function retire(data: Index, { id, file, revision }: Entry) {
+    data.cleanup ??= []
+    data.cleanup.push({ id, file, revision, after: 0 })
+  }
+  async function clean(force?: string) {
+    const { cleanup } = await read()
+    const expired = cleanup?.filter((row) => row.file === force || row.after <= Date.now())
+    if (!expired?.length) return
+    for (const { id, file, revision } of expired) {
+      const keys = revision ? exportKeys(user, { id, revision }) : []
+      await Promise.all([file, ...keys].map(removeObject))
+    }
+    const deleted = new Set(expired.map(({ file }) => file))
+    await update((data) => {
+      data.cleanup = data.cleanup?.filter((row) => !deleted.has(row.file))
+      if (!data.cleanup?.length) delete data.cleanup
     })
-    const previous = await update((data) => {
-      const old = data.items.find((row) => row.id === id)
-      const entry = {
+  }
+  async function publish(item: Upload, job?: string) {
+    const { id, score, created, reference, detectedTempo } = item
+    const review = job ? 'applied' : item.review
+    const revision = crypto.randomUUID()
+    const file = base + '/scores/' + id + '-' + revision + '.json'
+    const after = Date.now() + 3600000
+    const active = (row?: Entry) => !job || (row?.job?.id === job && reviewState(row) === 'processing')
+    const initial = await update((data) => {
+      const row = data.items.find((row) => row.id === id)
+      if (!active(row)) return
+      data.cleanup ??= []
+      data.cleanup.push({ id, file, revision, after })
+      return row?.file ?? null
+    })
+    if (initial === undefined) return
+    try {
+      const { renderRevision } = await import('./server-exports')
+      const files = await renderRevision(score)
+      await writeExports(user, { id, revision }, files)
+      await writeJson(file, {
         id,
+        score,
         created,
+        reference,
+        detectedTempo,
         review,
-        title: score.title,
-        bpm: score.bpm,
-        file,
-        audioExt: old?.audioExt,
-      }
-      data.items = [entry, ...data.items.filter((row) => row.id !== id)].sort(
-        (a, b) => b.created - a.created || a.id.localeCompare(b.id),
-      )
-      return old?.file
-    })
-    if (previous) await removeObject(previous)
+        revision,
+        generatedBy: user,
+      })
+      await update((data) => {
+        const old = data.items.find((row) => row.id === id)
+        if (!active(old)) return
+        if ((old?.file ?? null) !== initial || Date.now() >= after)
+          throw new Error('The score changed while exporting. Please retry.')
+        data.cleanup = data.cleanup?.filter((row) => row.file !== file)
+        if (old) retire(data, old)
+        if (!data.cleanup?.length) delete data.cleanup
+        const entry: Entry = {
+          id,
+          created,
+          review,
+          title: score.title,
+          bpm: score.bpm,
+          file,
+          revision,
+          audioExt: old?.audioExt,
+        }
+        data.items = [entry, ...data.items.filter((row) => row.id !== id)].sort(
+          (a, b) => b.created - a.created || a.id.localeCompare(b.id),
+        )
+      })
+    } finally {
+      // Re-read after ambiguous failures. Never delete a published version.
+      await clean(file)
+    }
+  }
+  async function save(item: Upload) {
+    await publish(item)
   }
   async function remove(id: string) {
     const old = await update((data) => {
       const row = data.items.find((entry) => entry.id === id)
       data.items = data.items.filter((entry) => entry.id !== id)
+      if (row) retire(data, row)
       return row
     })
     await Promise.all([
-      ...(old ? [removeObject(old.file)] : []),
+      clean(),
       ...(old?.job ? [removeObject(reviewAudioKey(user, old.job.id))] : []),
       ...(['mp3', 'wav', 'm4a'] as const).map((ext) => removeObject(audio(id, ext))),
     ])
@@ -175,20 +231,7 @@ export function collection(user: string) {
   }
 
   async function completeReview(job: string, item: Upload) {
-    const file = base + '/scores/' + item.id + '-' + crypto.randomUUID() + '.json'
-    const { owner, audioExt, ...document } = item
-    await writeJson(file, { ...document, review: 'applied' })
-    const previous = await update(({ items }) => {
-      const row = items.find((x) => x.id === item.id && x.job?.id === job)
-      if (!row || reviewState(row) !== 'processing') return
-      const prior = row.file
-      row.file = file
-      row.bpm = item.score.bpm
-      row.review = 'applied'
-      delete row.job
-      return prior
-    })
-    await removeObject(previous ?? file)
+    await publish(item, job)
   }
   return {
     list,

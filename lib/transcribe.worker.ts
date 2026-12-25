@@ -12,9 +12,23 @@ const windowSamples = 2 * rate - 256
 const margin = 15 * 256
 const stride = windowSamples - 2 * margin
 
-async function detect(samples: Float32Array) {
+class ModelAccessError extends Error {}
+
+// TensorFlow uses this loader for the manifest and each relative weights file.
+async function fetchModelAsset(url: string) {
+  const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', mode: 'same-origin' })
+  if (response.status === 401) throw new ModelAccessError('Sign in again to transcribe this recording.')
+  if (response.status === 403)
+    throw new ModelAccessError('Choose the recording you purchased or complete checkout first.')
+  if (!response.ok) throw new ModelAccessError('Could not load the transcriber. Please try again.')
+  return response
+}
+
+async function detect(samples: Float32Array, order: string) {
   await tf.ready()
-  const detector = new BasicPitch('/model/model.json')
+  const detector = new BasicPitch(
+    tf.loadGraphModel('/api/transcribe/' + order + '/model.json', { fetchFunc: fetchModelAsset }),
+  )
   await detector.model
   const frames: number[][] = []
   const onsets: number[][] = []
@@ -195,7 +209,7 @@ function quantize(events: Notes, sample?: SampleSettings) {
 
 self.onmessage = async ({ data }: MessageEvent<DetectionInput>) => {
   try {
-    const events = await detect(data.mono)
+    const events = await detect(data.mono, data.order)
     if (!events.length) {
       send({ error: 'No clear notes found. Try a recording with one instrument and less background noise.' })
       return
@@ -203,7 +217,11 @@ self.onmessage = async ({ data }: MessageEvent<DetectionInput>) => {
     send({ progress: 0.96 })
     send(quantize(events, data.sample))
   } catch (error) {
-    console.error('Local transcription failed', error)
-    send({ error: 'Could not analyze this recording. Reload and try a shorter clip.' })
+    send({
+      error:
+        error instanceof ModelAccessError
+          ? error.message
+          : 'Could not analyze this recording. Reload and try a shorter clip.',
+    })
   }
 }

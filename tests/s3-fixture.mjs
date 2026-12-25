@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { createHash } from 'node:crypto'
 
 // Local HTTP fixture for conditional writes. The opt-in AWS test also verifies signatures and CORS.
-export async function fixture() {
+export async function fixture({ rejectRequest } = {}) {
   const objects = new Map()
   const server = createServer(async (req, res) => {
     const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname)
@@ -17,6 +17,7 @@ export async function fixture() {
     if (req.method === 'OPTIONS') return res.end()
     const chunks = []
     for await (const chunk of req) chunks.push(chunk)
+    if (rejectRequest?.(req.method, path)) return fail(403, 'AccessDenied')
     const prior = objects.get(path)
     if (req.method === 'PUT') {
       if (
@@ -26,7 +27,14 @@ export async function fixture() {
         return fail(412, 'PreconditionFailed')
       const body = Buffer.concat(chunks)
       const etag = '"' + createHash('sha256').update(body).digest('hex') + '"'
-      objects.set(path, { etag, body, type: req.headers['content-type'] })
+      objects.set(path, {
+        etag,
+        body,
+        type: req.headers['content-type'],
+        generatedBy: req.headers['x-amz-meta-generatedby'],
+        revision: req.headers['x-amz-meta-revision'],
+        scoreId: req.headers['x-amz-meta-scoreid'],
+      })
       res.writeHead(200, { etag })
       return res.end()
     }
