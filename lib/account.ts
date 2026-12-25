@@ -69,6 +69,7 @@ export async function account() {
       id: member.owner,
       email: profile.email,
       name: member.name,
+      avatar: member.avatar,
       password: providers.includes('password'),
       google: providers.includes('google.com'),
     },

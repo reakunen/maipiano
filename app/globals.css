@@ -1718,8 +1718,28 @@ dialog h3 {
   height: 38px;
   padding: 0;
   background: var(--soft);
-  color: light-dark(#633bd3, #d2baff);
-  font-size: 17px;
+  flex: none;
+}
+.cat-avatar {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  position: relative;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--soft);
+}
+.cat-avatar img {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+.mobile-account .cat-avatar {
+  width: 26px;
+}
+.account-link.avatar:hover,
+.auth-avatar:hover {
+  box-shadow: 0 0 0 3px var(--panel), 0 0 0 5px var(--violet);
 }
 .identity {
   overflow-wrap: anywhere;
@@ -1962,8 +1982,7 @@ dialog h3 {
   gap: 6px;
   justify-content: center;
 }
-.auth-envelope,
-.auth-avatar {
+.auth-envelope {
   background: var(--soft);
   color: var(--violet);
   display: grid;
@@ -1981,13 +2000,59 @@ dialog h3 {
   padding: 16px;
 }
 .auth-avatar {
-  background: linear-gradient(140deg, #875bf5, #5932c4);
+  position: relative;
+  flex: none;
+  width: 60px;
+  border-radius: 50%;
+}
+.auth-avatar > span:last-child,
+.avatar-check {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  background: var(--action);
   color: white;
+  border-radius: 50%;
+  border: 2px solid var(--panel);
+  width: 24px;
+  height: 24px;
+}
+.auth-panel .avatar-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(14px, 4vw, 22px);
+  width: min(100%, 344px);
+  margin: 10px auto;
+}
+.avatar-grid label {
+  position: relative;
+  cursor: pointer;
+}
+.avatar-grid input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  width: 45px;
-  height: 45px;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 1;
+}
+.avatar-grid label:hover .cat-avatar {
+  outline: 2px solid var(--control);
+  outline-offset: 3px;
+}
+.avatar-grid input:checked + .cat-avatar {
+  outline: 3px solid var(--violet);
+  outline-offset: 3px;
+}
+.avatar-grid input:focus-visible + .cat-avatar {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.avatar-grid input:not(:checked) ~ .avatar-check {
+  display: none;
 }
 .auth-person small {
   gap: 4px;

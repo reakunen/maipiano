@@ -1,4 +1,5 @@
 import type { WebConfig } from './firebase-config'
+import type { AvatarId } from './avatars'
 import { values, createStore } from 'idb-keyval'
 import type { Score } from './score'
 import type { Piece } from './catalog'
@@ -33,6 +34,7 @@ export type Account = {
   id: string
   email: string
   name: string
+  avatar: AvatarId
   password: boolean
   google: boolean
 }

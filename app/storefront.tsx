@@ -30,6 +30,7 @@ import {
 import { queueRecording } from '@/lib/notation'
 import { Modal, UploadForm, Details } from './dialogs'
 import { AccountDialog } from './account-dialog'
+import { Avatar } from './avatar'
 import { usePlayer } from './player'
 import { ShopContext, levels, type Dialog } from './shop-context'
 import { CatalogSearch } from './catalog-search'
@@ -530,7 +531,8 @@ export function Storefront({ children }: { children: ReactNode }) {
               My Library
             </Link>
             <button className="compact mobile-account" disabled={!ready} onClick={() => open('account')}>
-              <UserRound size={17} /> {store.user ? 'Your account' : 'Sign in'}
+              {store.user ? <Avatar id={store.user.avatar} /> : <UserRound size={17} />}
+              {store.user ? 'Your account' : 'Sign in'}
             </button>
           </nav>
           <div className="tools">
@@ -565,7 +567,7 @@ export function Storefront({ children }: { children: ReactNode }) {
               onClick={() => open('account')}
               aria-label={store.user ? 'Your account' : 'Sign in'}
             >
-              {store.user ? (store.user.name || store.user.email)[0]?.toUpperCase() || 'M' : 'Sign in'}
+              {store.user ? <Avatar id={store.user.avatar} /> : 'Sign in'}
             </button>
             <button
               className="icon compact"
@@ -627,8 +629,8 @@ export function Storefront({ children }: { children: ReactNode }) {
               importLocal={importLocal}
               piece={returnPiece}
               transcribe={resumeUpload}
-              onName={(name) =>
-                setStore((prev) => (prev.user ? { ...prev, user: { ...prev.user, name } } : prev))
+              onProfile={(change) =>
+                setStore((prev) => (prev.user ? { ...prev, user: { ...prev.user, ...change } } : prev))
               }
             />
           ) : modal === 'upload' || modal === 'converter' ? (

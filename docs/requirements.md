@@ -21,6 +21,8 @@ Use this as the product brief. [Architecture](architecture.md) tracks implemente
 
 ## Appearance and client-side editing
 
+- Give each new account one random Cat Orchestra avatar. Display it in mobile and desktop navigation. Let users select any of the nine approved portraits from account settings and keep their choice across devices.
+
 - Follow the device color scheme by default. Let visitors switch between light and dark in the header and restore System in the footer. Remember the preference on the device. Keep print previews and exported paper white.
 - Offer visual MusicXML corrections from personal scores and a local file picker in My Library. Keep import, engraving, edits, undo, redo and export in the browser. Keep the original unchanged. Only sync a new copy to an account after the user chooses to save it.
 - Select a note on the page or with the keyboard. Correct pitch, timing, staff and duration or remove a detection. Keep the engraved preview, MusicXML and PDF consistent. Explain input and notation limits before import.

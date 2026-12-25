@@ -12,13 +12,18 @@ import {
   Mail,
   MailCheck,
   MonitorX,
+  Pencil,
   UserRound,
   ArrowLeft,
 } from 'lucide-react'
 import type { Store } from '@/lib/library'
 import type { Piece } from '@/lib/catalog'
+import { avatarIds, avatarNames, type AvatarId } from '@/lib/avatars'
+import { Avatar } from './avatar'
 
-type Screen = 'login' | 'signup' | 'verify' | 'reset' | 'sent' | 'profile' | 'name' | 'password' | 'email'
+type Screen =
+  'login' | 'signup' | 'verify' | 'reset' | 'sent' | 'profile' | 'name' | 'password' | 'email' | 'avatar'
+type ProfileChange = { name: string } | { avatar: AvatarId }
 const titles: Record<Screen, string> = {
   login: 'Welcome back',
   signup: 'Create your account',
@@ -26,6 +31,7 @@ const titles: Record<Screen, string> = {
   reset: 'Reset your password',
   sent: 'Check your inbox',
   profile: 'Your account',
+  avatar: 'Choose your avatar',
   name: 'Edit display name',
   password: 'Change password',
   email: 'Change email',
@@ -120,13 +126,13 @@ export function AccountDialog({
   importLocal,
   piece,
   transcribe,
-  onName,
+  onProfile,
 }: {
   store: Store
   importLocal: () => Promise<number>
   piece?: Piece
   transcribe?: boolean
-  onName: (name: string) => void
+  onProfile: (change: ProfileChange) => void
 }) {
   const { firebase: config, user } = store
   const [sdk, setSdk] = useState<Sdk>()
@@ -236,21 +242,24 @@ export function AccountDialog({
         go('sent')
         return
       }
-      if (screen === 'name' && user) {
+      if ((screen === 'name' || screen === 'avatar') && user) {
         const name = value('name').trim()
-        if (!name) {
+        const avatar = avatarIds.find((id) => id === value('avatar'))
+        if (screen === 'name' && !name) {
           setError('Enter a display name.')
           return
         }
+        if (screen === 'avatar' && !avatar) return setError('Choose an avatar.')
+        const change = avatar ? { avatar } : { name }
         const res = await fetch('/auth/profile', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ name, owner: user.id }),
+          body: JSON.stringify({ ...change, owner: user.id }),
         })
         if (!res.ok) throw new Error()
-        onName(name)
+        onProfile(change)
         go('profile')
-        setNotice('Display name updated.')
+        setNotice(avatar ? 'Avatar updated.' : 'Display name updated.')
         return
       }
       if (user && (screen === 'password' || screen === 'email')) {
@@ -405,7 +414,18 @@ export function AccountDialog({
           {screen === 'profile' && user && (
             <>
               <div className="auth-person">
-                <div className="auth-avatar">{(user.name || user.email).slice(0, 1).toUpperCase()}</div>
+                <button
+                  className="auth-avatar"
+                  type="button"
+                  onClick={() => go('avatar')}
+                  aria-label="Change avatar"
+                  title="Change avatar"
+                >
+                  <Avatar id={user.avatar} />
+                  <span>
+                    <Pencil size={12} />
+                  </span>
+                </button>
                 <div>
                   <strong>{user.name || user.email}</strong>
                   {user.name && <small>{user.email}</small>}
@@ -443,6 +463,29 @@ export function AccountDialog({
                 </button>
               )}
             </>
+          )}
+          {screen === 'avatar' && user && (
+            <form onSubmit={submit}>
+              <fieldset className="avatar-grid" aria-label="Cat Orchestra avatars">
+                {avatarIds.map((id) => (
+                  <label key={id} title={avatarNames[id]}>
+                    <input
+                      type="radio"
+                      name="avatar"
+                      value={id}
+                      aria-label={avatarNames[id]}
+                      defaultChecked={user.avatar === id}
+                      required
+                    />
+                    <Avatar id={id} />
+                    <span className="avatar-check">
+                      <Check size={15} />
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+              {submitButton('Save avatar')}
+            </form>
           )}
           {screen === 'name' && user && (
             <form onSubmit={submit}>

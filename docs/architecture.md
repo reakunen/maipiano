@@ -27,9 +27,15 @@ The Next.js server build bundles Firebase Admin and its jwks-rsa and jose depend
 
 1. The Firebase web SDK runs in memory. Google uses a popup. Email accounts require verification before access. Firebase handles verification links, email changes and password recovery. The app prompts for the current password before changing credentials.
 2. A same-origin request to `/auth/login` sends the Firebase ID and refresh tokens. The Node server verifies the token, project, provider, email, freshness and current account status. The browser then clears the temporary Firebase SDK session. The server keeps the tokens in a sealed HttpOnly session cookie, split into chunks for long provider profiles. Never include these tokens in responses to the UI, server logs, or S3 manifests.
-3. A hash of the Firebase project and UID selects a private `identity.json` record. It holds the account’s fixed library owner, optional display name and active device IDs with expiries. First Google login retains the original Google-subject library key. Email accounts initially use the Firebase identity hash. Subsequent sign-ins with the same Firebase UID always use the recorded owner. Never combine libraries by matching email addresses.
+3. A hash of the Firebase project and UID selects a private `identity.json` record. It holds the account’s fixed library owner, optional display name, avatar ID and active device IDs with expiries. First Google login retains the original Google-subject library key. Email accounts initially use the Firebase identity hash. Subsequent sign-ins with the same Firebase UID always use the recorded owner. Never combine libraries by matching email addresses.
 4. Protected requests check device membership and the Firebase account, including its revocation boundary. A session lasts at most seven days and can renew its ID token inside that period. Signing out removes the device. Signing out everywhere clears all MaiPiano devices for that UID. Existing downloads remain on the device.
 5. The server derives all S3 paths from authenticated ownership. Older device items remain tied to their browser origin until explicitly imported.
+
+### Cat Orchestra avatars
+
+The server assigns a random [avatar ID](../lib/avatars.ts) when it creates an identity. Accounts created before avatars get a stable default from their hashed identity until the next sign-in or explicit selection stores the ID. The [profile route](../app/auth/profile/route.ts) accepts one change at a time for the authenticated owner and checks the device again during the write. The display name and avatar can change independently.
+
+The [navbar and account picker](../app/avatar.tsx) use the same [nine-cat sprite sheet](../public/art/cat-orchestra.png). The picker previews selections locally until **Save avatar**. Only the chosen ID is stored in the private identity record. A new session or refreshed page reads the saved choice.
 
 ## Storage and payments
 

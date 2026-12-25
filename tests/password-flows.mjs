@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { expect } from '@playwright/test'
 import { randomBytes } from 'node:crypto'
 import { unsealData, sealData } from 'iron-session'
+import { avatarIds } from '../lib/avatars.ts'
 
 export async function passwordFlows(browser, origin, secret) {
   let email = 'piano-' + randomBytes(5).toString('hex') + '@example.test'
@@ -64,8 +65,37 @@ export async function passwordFlows(browser, origin, secret) {
     assert.equal(member.email, email)
     assert.equal(member.password, true)
     assert.equal(member.google, false)
+    assert.ok(avatarIds.includes(member.avatar))
     await action('Close window').click()
     await account()
+    const avatar = avatarIds.find((id) => id !== member.avatar)
+    const headerAvatar = '.tools .account-link .cat-avatar'
+    await expect(page.locator(headerAvatar)).toHaveAttribute('data-avatar', member.avatar)
+    await action('Change avatar').click()
+    await expect(modal.getByRole('radio')).toHaveCount(9)
+    await expect(modal.locator('input:checked')).toHaveValue(member.avatar)
+    await expect
+      .poll(() =>
+        modal
+          .locator('.cat-avatar img')
+          .evaluateAll((images) => images.every((image) => image.complete && image.naturalWidth > 0)),
+      )
+      .toBe(true)
+    await modal.locator('input[value="' + avatar + '"]').check()
+    if (process.env.TEST_SCREENSHOTS)
+      await page.screenshot({ path: process.env.TEST_SCREENSHOTS + '/avatar-picker.png' })
+    await action('Back to account').click()
+    assert.equal((await store()).user.avatar, member.avatar)
+    await action('Change avatar').click()
+    await modal.locator('input[value="' + avatar + '"]').check()
+    await action('Save avatar').click()
+    await expect(modal).toContainText('Avatar updated.')
+    await expect(page.locator(headerAvatar)).toHaveAttribute('data-avatar', avatar)
+    if (process.env.TEST_SCREENSHOTS)
+      await page.screenshot({ path: process.env.TEST_SCREENSHOTS + '/avatar-account.png' })
+    const update = (data) => request.post(origin + '/auth/profile', { headers: { origin }, data })
+    assert.equal((await update({ owner: member.id, avatar: 'unknown' })).status(), 400)
+    assert.equal((await update({ owner: 'other', avatar: member.avatar })).status(), 401)
     await action('Edit display name').click()
     await fill('Display name', 'Test pianist')
     await action('Save changes').click()
@@ -82,6 +112,17 @@ export async function passwordFlows(browser, origin, secret) {
     await other.goto(origin, { waitUntil: 'networkidle' })
     await signIn(other)
     assert.equal((await store(other)).user.id, member.id)
+    await expect(other.locator(headerAvatar)).toHaveAttribute('data-avatar', avatar)
+    if (process.env.TEST_SCREENSHOTS) {
+      await other.emulateMedia({ colorScheme: 'dark' })
+      await other.locator('.tools .account-link').click()
+      await other.getByRole('button', { name: 'Change avatar' }).click()
+      await other
+        .locator('.avatar-grid img')
+        .first()
+        .evaluate((img) => img.decode())
+      await other.locator('dialog').screenshot({ path: process.env.TEST_SCREENSHOTS + '/avatar-desktop.png' })
+    }
     await action('Sign out everywhere').click()
     await action('Sign out all devices').click()
     await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled()
@@ -112,6 +153,7 @@ export async function passwordFlows(browser, origin, secret) {
     await signIn(page, password + 'C')
     assert.equal((await store()).user.id, member.id)
     assert.equal((await store()).user.name, 'Test pianist')
+    assert.equal((await store()).user.avatar, avatar)
     await account()
     await action('Sign out').click()
     await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled()
