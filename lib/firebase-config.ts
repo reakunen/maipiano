@@ -1,3 +1,4 @@
+import { siteOrigin } from './site-origin'
 // Only send the public Firebase Web app settings. Admin credentials stay outside the app.
 export function firebaseConfig() {
   const {
@@ -12,7 +13,7 @@ export function firebaseConfig() {
     !(
       emulator === '127.0.0.1:9099' &&
       projectId === 'demo-maipiano' &&
-      process.env.STORE_ORIGIN?.startsWith('http://127.0.0.1:') &&
+      siteOrigin()?.startsWith('http://127.0.0.1:') &&
       process.env.AWS_ENDPOINT_URL_S3?.startsWith('http://127.0.0.1:')
     )
   )
@@ -23,7 +24,7 @@ export function firebaseConfig() {
     appId,
     authDomain: projectId + '.firebaseapp.com',
     emulator,
-    signInOrigin: process.env.STORE_ORIGIN?.replace(/\/$/, ''),
+    signInOrigin: siteOrigin() ?? undefined,
   }
 }
 export type WebConfig = NonNullable<ReturnType<typeof firebaseConfig>>

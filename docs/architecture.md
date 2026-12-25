@@ -21,6 +21,8 @@ Only submitted searches enter the browser’s recent list. It holds up to five d
 
 ## Identity, privacy and access
 
+The [site origin](../lib/site-origin.ts) is shared by Firebase, session cookies, same-origin checks, Stripe returns and local-only integrations. A loopback setting on Vercel production resolves to `https://www.maipiano.com`. Previews with a loopback setting cannot sign in. Request headers never select the trusted origin.
+
 The Next.js server build bundles Firebase Admin and its jwks-rsa and jose dependencies. Leaving these modules external broke both `/api/store` and `/auth/login` on the production Node runtime before any session or credentials were checked. Keep the [account test](../tests/account-flows.mjs) running with `--no-experimental-require-module` to exercise that configuration.
 
 1. The Firebase web SDK runs in memory. Google uses a popup. Email accounts require verification before access. Firebase handles verification links, email changes and password recovery. The app prompts for the current password before changing credentials.

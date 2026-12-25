@@ -1,3 +1,4 @@
+import { siteOrigin } from './site-origin'
 import { getIronSession } from 'iron-session'
 import { firebaseConfig } from './firebase-config'
 import { storageReady } from './storage'
@@ -17,10 +18,7 @@ export const redirect = (url: string) =>
     status: 303,
     headers: { ...privateHeaders, Location: url, 'Referrer-Policy': 'no-referrer' },
   })
-export function siteOrigin() {
-  const url = process.env.STORE_ORIGIN?.replace(/\/$/, '')
-  return url && /^(?:https:\/\/[\w.-]+|http:\/\/(?:localhost|127\.0\.0\.1))(?::\d+)?$/.test(url) ? url : null
-}
+export { siteOrigin }
 export function sameSite(req: Request) {
   return (
     !!siteOrigin() &&

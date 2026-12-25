@@ -1,3 +1,4 @@
+import { siteOrigin } from './site-origin'
 import {
   S3Client,
   GetObjectCommand,
@@ -20,7 +21,7 @@ function client() {
   if (!storageReady()) throw new Error('Missing S3 configuration')
   return (instance ??= new S3Client({
     region: process.env.AWS_REGION,
-    profile: localAwsProfile(process.env.STORE_ORIGIN, process.env.MAIPIANO_AWS_PROFILE),
+    profile: localAwsProfile(siteOrigin() ?? undefined, process.env.MAIPIANO_AWS_PROFILE),
     requestChecksumCalculation: 'WHEN_REQUIRED',
     responseChecksumValidation: 'WHEN_REQUIRED',
     forcePathStyle: !!process.env.AWS_ENDPOINT_URL_S3,
