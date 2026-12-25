@@ -26,6 +26,7 @@ export function CollectionView(props: CollectionProps) {
     open,
     card,
     store,
+    accountStatus,
     uploads,
     favorites,
     showRecording,
@@ -40,6 +41,23 @@ export function CollectionView(props: CollectionProps) {
   } = useShop()
   const library = props.view === 'library'
   const liked = props.view === 'favorites'
+  if ((library || liked) && accountStatus) {
+    return (
+      <section className="collection" aria-busy={accountStatus === 'loading'}>
+        <h1>{library ? 'My Library' : 'Favorites'}</h1>
+        {accountStatus === 'loading' ? (
+          <p role="status">{library ? 'Loading your library…' : 'Loading your favorites…'}</p>
+        ) : (
+          <div className="empty">
+            <p>We couldn’t load your account.</p>
+            <button className="btn primary" onClick={() => location.reload()}>
+              Try again
+            </button>
+          </div>
+        )}
+      </section>
+    )
+  }
   if ((library || liked) && !store.user) {
     return (
       <section className="collection">

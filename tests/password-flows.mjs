@@ -101,11 +101,63 @@ export async function passwordFlows(browser, origin, secret) {
     await action('Save changes').click()
     await expect(modal).toContainText('Display name updated')
     assert.equal((await store()).user.name, 'Test pianist')
+    await page.goto(origin + '/library', { waitUntil: 'networkidle' })
     const cookie = (await page.context().cookies()).find((c) => c.name === 'maipiano_session')
     assert.equal(cookie.httpOnly, true)
     const saved = await unsealData(cookie.value, { password: secret })
     saved.login.tokens.expires = 1
     await page.context().addCookies([{ ...cookie, value: await sealData(saved, { password: secret }) }])
+    // The first HTML response must contain the avatar even before the API renews the token.
+    for (const path of ['/', '/browse', '/favorites', '/library']) {
+      const response = await request.get(origin + path)
+      assert.equal(response.status(), 200)
+      assert.match(response.headers()['cache-control'], /private/)
+      assert.equal(response.headers()['set-cookie'], undefined)
+      const html = await response.text()
+      const header = html.match(/<header>.*?<\/header>/s)?.[0]
+      assert.ok(header?.includes('data-avatar="' + avatar + '"'), path)
+      assert.ok(
+        !html.includes('>Sign in<') &&
+          !html.includes('Sign in to My Library') &&
+          !html.includes('Sign in to Favorites'),
+      )
+      for (const value of [
+        email,
+        saved.login.tokens.idToken,
+        saved.login.tokens.refreshToken,
+        saved.login.device,
+      ])
+        assert.ok(!html.includes(value), 'No private profile or session data in initial HTML')
+    }
+    const paused = Promise.withResolvers()
+    await page.route('**/api/store', async (route) => {
+      await paused.promise
+      await route.continue()
+    })
+    try {
+      const started = page.waitForRequest('**/api/store')
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      await started
+      await expect(page.locator(headerAvatar)).toHaveAttribute('data-avatar', avatar)
+      await expect(page.locator('header')).not.toContainText('Sign in')
+      await expect(page.locator('main')).not.toContainText('Sign in')
+      paused.resolve()
+      await expect(page.locator('.identity')).toContainText(email)
+      await expect(page.locator(headerAvatar)).toHaveAttribute('data-avatar', avatar)
+    } finally {
+      paused.resolve()
+      await page.unroute('**/api/store')
+    }
+    await page.route('**/api/store', (route) => route.fulfill({ status: 503 }))
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
+    await expect(page.locator(headerAvatar)).toHaveAttribute('data-avatar', avatar)
+    await expect(page.locator('.identity')).toHaveCount(0)
+    await page.unroute('**/api/store')
+    await page.getByRole('button', { name: 'Try again' }).click()
+    await expect(page.locator('.identity')).toContainText(email)
+    await account()
+    console.log('Server-rendered avatar, private HTML and delayed account hydration passed')
     assert.equal((await store()).user?.id, member.id, 'renewing an expired ID token')
     console.log('Email signup, verification, checkout return, profile editing and renewal passed')
     const other = await browser.newPage()
@@ -127,6 +179,8 @@ export async function passwordFlows(browser, origin, secret) {
     await action('Sign out all devices').click()
     await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled()
     assert.equal((await store(other)).user, null)
+    const revoked = await (await other.request.get(origin + '/library')).text()
+    assert.ok(revoked.includes('aria-label="Sign in"') && !revoked.includes('data-avatar='))
     await other.close()
     await signIn()
     await account()

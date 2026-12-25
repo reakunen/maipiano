@@ -43,7 +43,7 @@ export async function sessionCookie() {
     cookieOptions: { httpOnly: true, secure: siteOrigin()!.startsWith('https:'), sameSite: 'lax', path: '/' },
   })
 }
-export async function account() {
+async function activeDevice() {
   const config = firebaseConfig()
   if (!config || !accountsEnabled()) return null
   const session = await sessionCookie()
@@ -52,6 +52,19 @@ export async function account() {
   const id = identityId(login.project, login.uid)
   const member = await identity(id, login.device)
   if (!member) return null
+  return { config, session, login, id, member }
+}
+
+// Display only. Keep Firebase validation, cookie renewal and private data in route handlers.
+export async function sessionAvatar() {
+  const device = await activeDevice()
+  return device?.member.avatar ?? null
+}
+
+export async function account() {
+  const device = await activeDevice()
+  if (!device) return null
+  const { config, session, login, id, member } = device
   const expired = login.tokens.expires < Date.now() / 1000 + 120
   if (expired) {
     const next = await renew(config, login.tokens.refreshToken, login.uid)

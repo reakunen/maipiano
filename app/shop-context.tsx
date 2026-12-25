@@ -11,6 +11,7 @@ type Shop = {
   open: (dialog: Dialog) => void
   card: (piece: Piece) => ReactNode
   store: Store
+  accountStatus: 'loading' | 'unavailable' | null
   uploads: Recording[]
   favorites: string[]
   showRecording: (item: Recording) => void

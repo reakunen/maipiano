@@ -7,7 +7,7 @@ const columns = [209, 624, 1040]
 const rows = [215, 631, 1046]
 const diameter = 370
 
-export function Avatar({ id }: { id: AvatarId }) {
+export function Avatar({ id, eager = false }: { id: AvatarId; eager?: boolean }) {
   const index = Math.max(0, avatarIds.indexOf(id))
   const x = columns[index % 3]
   const y = rows[Math.floor(index / 3)]
@@ -17,6 +17,7 @@ export function Avatar({ id }: { id: AvatarId }) {
         src={orchestra}
         alt=""
         sizes="340px"
+        loading={eager ? 'eager' : 'lazy'}
         draggable={false}
         style={{
           width: (100 * orchestra.width) / diameter + '%',

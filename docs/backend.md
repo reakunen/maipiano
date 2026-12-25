@@ -18,6 +18,8 @@ The production project serving `www.maipiano.com` is `maipiano-5rrr`. Its produc
 
 After deployment, run `curl --head https://www.maipiano.com/api/store`. HTTP 204 confirms account configuration and an authenticated S3 bucket check. HTTP 503 indicates incomplete configuration or failed storage access. The result can take 30 seconds to refresh. A successful anonymous `GET /api/store` response confirms configuration only. A full sign-in must register the device in S3 and reopen My Library. If `/auth/login` returns 503, check the server log for `MaiPiano sign-in failed`. The `register-device` stage uses S3. Confirm role trust, the production variable, bucket name and policy. The other stages cover Firebase verification and opening or saving the sealed cookie. Keep raw provider errors and credentials out of logs.
 
+Check a hard reload on Home, Browse, My Library and Favorites with a signed-in test account. The first HTML response should show the saved avatar. The account test checks all four routes, delays `/api/store` during a reload and verifies that signing out everywhere removes the avatar on the other device. Signed-out requests should render **Sign in** immediately.
+
 ## 2. Firebase Authentication
 
 The Firebase project is `maipiano-3896b` and the registered web app is `maipiano.com`. The app uses [Google sign-in with Firebase](https://firebase.google.com/docs/auth/web/google-signin). It also supports [email and password](https://firebase.google.com/docs/auth/web/password-auth) with verified inbox ownership. Recordings, library data and orders remain private in S3.

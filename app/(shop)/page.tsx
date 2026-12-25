@@ -6,7 +6,7 @@ import { PopularCarousel } from '../popular-carousel'
 import { useShop } from '../shop-context'
 
 export default function HomePage() {
-  const { open, card } = useShop()
+  const { open, card, accountStatus } = useShop()
   return (
     <>
       <section className="hero">
@@ -20,7 +20,11 @@ export default function HomePage() {
             Choose a playing level for your recording.
             <br className="wide" /> Get a printable PDF and editable MusicXML.
           </p>
-          <button className="btn primary hero-upload" onClick={() => open('upload')}>
+          <button
+            className="btn primary hero-upload"
+            disabled={!!accountStatus}
+            onClick={() => open('upload')}
+          >
             <Upload size={22} aria-hidden="true" />
             Upload audio
           </button>

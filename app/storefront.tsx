@@ -31,6 +31,7 @@ import { queueRecording } from '@/lib/notation'
 import { Modal, UploadForm, Details } from './dialogs'
 import { AccountDialog } from './account-dialog'
 import { Avatar } from './avatar'
+import type { AvatarId } from '@/lib/avatars'
 import { usePlayer } from './player'
 import { ShopContext, levels, type Dialog } from './shop-context'
 import { CatalogSearch } from './catalog-search'
@@ -78,7 +79,13 @@ function Difficulty({ piece }: { piece: Piece }) {
   )
 }
 
-export function Storefront({ children }: { children: ReactNode }) {
+export function Storefront({
+  children,
+  initialAvatar,
+}: {
+  children: ReactNode
+  initialAvatar: AvatarId | 'loading' | null
+}) {
   const pathname = usePathname()
   const theme = useTheme()
   const [editorSource, setEditorSource] = useState<Upload>()
@@ -143,6 +150,16 @@ export function Storefront({ children }: { children: ReactNode }) {
     Record<string, { item: Upload; file?: File; generated: boolean; pcm?: ArrayBuffer }>
   >({})
   const [ready, setReady] = useState(false)
+  const [preview, setPreview] = useState(initialAvatar)
+  const accountStatus = preview === null ? null : ready ? 'unavailable' : 'loading'
+  const avatar = store.user?.avatar ?? (preview === 'loading' ? null : preview)
+  const accountLabel = avatar
+    ? 'Your account'
+    : accountStatus === 'loading'
+      ? 'Loading account'
+      : accountStatus
+        ? 'Account unavailable'
+        : 'Sign in'
   const pending = useRef(new Set<string>())
   const issues = useRef(new Set<string>())
   const deviceFavorites = () => {
@@ -158,8 +175,7 @@ export function Storefront({ children }: { children: ReactNode }) {
     let live = true
     let request = 0,
       initialized = false
-    async function refresh() {
-      const seq = ++request
+    async function refresh(seq: number) {
       const revision = revisions.current
       const response = await fetch('/api/store', { cache: 'no-store' })
       if (!response.ok) throw new Error()
@@ -173,6 +189,7 @@ export function Storefront({ children }: { children: ReactNode }) {
       const first = !initialized
       identity.current = id
       setStore(data)
+      setPreview(null)
       const params = new URLSearchParams(location.search)
       const resume = catalog.find((p) => p.id === params.get('resume'))
       const piece = catalog.find((p) => p.id === params.get('purchased') || p.id === params.get('canceled'))
@@ -241,14 +258,16 @@ export function Storefront({ children }: { children: ReactNode }) {
       setFavorites(results.favorites)
       setUploads(results.items)
     }
-    const load = () =>
-      refresh()
+    const load = () => {
+      const seq = ++request
+      void refresh(seq)
         .catch(() => {
-          if (live) notify('Library unavailable. Refresh to try again.')
+          if (live && seq === request) notify('Library unavailable. Refresh to try again.')
         })
         .finally(() => {
-          if (live) setReady(true)
+          if (live && seq === request) setReady(true)
         })
+    }
     load()
     window.addEventListener('focus', load)
     window.addEventListener('pageshow', load)
@@ -429,7 +448,7 @@ export function Storefront({ children }: { children: ReactNode }) {
         className={'icon heart ' + (active ? 'saved' : '')}
         aria-label={(active ? 'Remove from favorites: ' : 'Save to favorites: ') + piece.title}
         aria-pressed={active}
-        disabled={!ready}
+        disabled={!ready || !!accountStatus}
         onClick={async () => {
           if (!owner) return open('account')
           if (pending.current.has(piece.id)) return
@@ -520,7 +539,7 @@ export function Storefront({ children }: { children: ReactNode }) {
             <Link className={pathname === '/browse' ? 'active' : ''} href="/browse">
               Sheet Music
             </Link>
-            <button onClick={() => open('upload')}>
+            <button disabled={!!accountStatus} onClick={() => open('upload')}>
               <Sparkles size={17} />
               Transcribe
             </button>
@@ -531,15 +550,15 @@ export function Storefront({ children }: { children: ReactNode }) {
               My Library
             </Link>
             <button className="compact mobile-account" disabled={!ready} onClick={() => open('account')}>
-              {store.user ? <Avatar id={store.user.avatar} /> : <UserRound size={17} />}
-              {store.user ? 'Your account' : 'Sign in'}
+              {avatar ? <Avatar id={avatar} /> : <UserRound size={17} />}
+              {accountLabel}
             </button>
           </nav>
           <div className="tools">
             <CatalogSearch
               input={search}
               expanded={mobile === 'search'}
-              owner={ready ? (owner ?? null) : undefined}
+              owner={ready && !accountStatus ? (owner ?? null) : undefined}
               onNavigate={clear}
             />
             <button
@@ -562,12 +581,12 @@ export function Storefront({ children }: { children: ReactNode }) {
               My Library
             </Link>
             <button
-              className={store.user ? 'account-link avatar' : 'account-link'}
+              className={avatar || accountStatus ? 'account-link avatar' : 'account-link'}
               disabled={!ready}
               onClick={() => open('account')}
-              aria-label={store.user ? 'Your account' : 'Sign in'}
+              aria-label={accountLabel}
             >
-              {store.user ? <Avatar id={store.user.avatar} /> : 'Sign in'}
+              {avatar ? <Avatar id={avatar} eager /> : accountStatus ? <UserRound size={19} /> : 'Sign in'}
             </button>
             <button
               className="icon compact"
@@ -586,6 +605,7 @@ export function Storefront({ children }: { children: ReactNode }) {
             open,
             card,
             store,
+            accountStatus,
             uploads,
             favorites,
             showRecording,

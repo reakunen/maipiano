@@ -1719,6 +1719,8 @@ dialog h3 {
   padding: 0;
   background: var(--soft);
   flex: none;
+  opacity: 1;
+  color: var(--violet);
 }
 .cat-avatar {
   display: block;
