@@ -2,6 +2,8 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { FileMusic, LoaderCircle, Pause, Play, X } from 'lucide-react'
 import { type Item, type Remote, title, sheetPreview, readScore, time } from '@/lib/library'
 
+export type PlaybackSource = 'preview' | 'excerpt' | 'letter' | 'full'
+
 export function usePlayer(notify: (text: string) => void) {
   const [current, setCurrent] = useState<Item | Remote>()
   const [playing, setPlaying] = useState(false)
@@ -9,6 +11,8 @@ export function usePlayer(notify: (text: string) => void) {
   const [position, setPosition] = useState(0)
   const [length, setLength] = useState(30)
   const ref = useRef<HTMLAudioElement | null>(null)
+  const source = useRef<PlaybackSource>('preview')
+  const pendingStart = useRef(0)
   function dispose() {
     const old = ref.current
     if (old) {
@@ -26,15 +30,23 @@ export function usePlayer(notify: (text: string) => void) {
     setPosition(0)
     setLength(30)
   }
-  async function toggle(item: Item | Remote) {
+  async function toggle(item: Item | Remote, mode: PlaybackSource = 'preview', start?: number) {
     let audio = ref.current
-    if (current?.id === item.id && audio) {
+    if (current?.id === item.id && audio && source.current === mode) {
+      if (start !== undefined) {
+        pendingStart.current = start
+        setPosition(start)
+        if (!loading) audio.currentTime = start
+      }
       if (loading) return
-      if (!audio.paused) audio.pause()
+      if (start === undefined && !audio.paused) audio.pause()
       else await audio.play().catch(() => notify('Press play again to listen.'))
       return
     }
     stop()
+    source.current = mode
+    pendingStart.current = start ?? 0
+    setPosition(pendingStart.current)
     audio = new Audio()
     ref.current = audio
     setCurrent(item)
@@ -55,12 +67,19 @@ export function usePlayer(notify: (text: string) => void) {
       if (ref.current === audio) stop()
     }
     try {
-      if ('recordingCredit' in item && item.recordingCredit) {
+      if (mode === 'letter') {
+        audio.src = '/practice/' + item.id + '.mp3'
+      } else if (mode === 'preview' && 'recordingCredit' in item && item.recordingCredit) {
         audio.src = '/previews/' + item.id + '.mp3'
       } else {
-        const [{ previewAudio }, score] = await Promise.all([import('@/lib/exports'), readScore(item, true)])
+        const [{ practiceAudio }, score] = await Promise.all([
+          import('@/lib/piano'),
+          readScore(item, mode !== 'full'),
+        ])
         if (ref.current !== audio) return
-        const blob = await previewAudio(score)
+        // Personal scores use the same level and style settings as downloads.
+        const arranged = 'composer' in item ? score : (await import('@/lib/engraving')).edition(score)
+        const blob = await practiceAudio(arranged, mode === 'full' ? Infinity : 30)
         if (ref.current !== audio) return
         audio.src = URL.createObjectURL(blob)
       }
@@ -69,6 +88,7 @@ export function usePlayer(notify: (text: string) => void) {
         stop()
         notify('Preview unavailable. Please try again.')
       }
+      if (pendingStart.current) audio.currentTime = pendingStart.current
       setLoading(false)
       await audio.play().catch(() => {
         if (ref.current === audio) notify('Press play to start your preview.')
@@ -80,14 +100,14 @@ export function usePlayer(notify: (text: string) => void) {
       }
     }
   }
-  function button(item: Item | Remote, label = false) {
+  function button(item: Item | Remote, label = false, mode: PlaybackSource = 'preview') {
     const busy = current?.id === item.id && loading
     const active = current?.id === item.id && playing
     return (
       <button
         className={label ? 'btn listen' : 'round play'}
         disabled={busy}
-        onClick={() => toggle(item)}
+        onClick={() => toggle(item, mode)}
         aria-label={(active ? 'Pause ' : 'Play ') + title(item)}
       >
         {busy ? (
@@ -102,8 +122,24 @@ export function usePlayer(notify: (text: string) => void) {
     )
   }
   function seek(seconds: number) {
-    if (ref.current) ref.current.currentTime = seconds
+    if (ref.current) {
+      ref.current.currentTime = seconds
+      setPosition(seconds)
+    }
   }
+  // Media timeupdate can lag the downbeat by 250 ms. Take an extra
+  // reading at the next bar line without re-rendering on every frame.
+  const syncAt = useCallback((seconds: number) => {
+    const audio = ref.current
+    if (!audio) return
+    const timer = window.setTimeout(
+      () => {
+        if (audio === ref.current) setPosition(audio.currentTime)
+      },
+      Math.max(16, (seconds - audio.currentTime) * 1000),
+    )
+    return () => window.clearTimeout(timer)
+  }, [])
   const setLoop = useCallback((value: boolean) => {
     if (ref.current) ref.current.loop = value
   }, [])
@@ -140,5 +176,5 @@ export function usePlayer(notify: (text: string) => void) {
       </button>
     </aside>
   )
-  return { button, player, stop, current, seek, length, position, loading, setLoop }
+  return { button, player, stop, current, seek, length, position, loading, setLoop, toggle, playing, syncAt }
 }

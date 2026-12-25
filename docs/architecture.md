@@ -17,7 +17,13 @@ MaiPiano is a Next.js app for buying piano sheet music and turning a recording i
 
 Catalog thumbnails use the first systems of each actual engraving. Cards in the carousel, browse results, favorites and purchases link to [a score page](../app/score-view.tsx) at `/scores/[id]`. Sign-in and checkout return to that page. Zoom, full-screen reading, sharing, saving and audio previews work independently of purchases. The viewer uses PDF.js to render and print the free US Letter edition when available or the full A4 PDF for free or owned scores. Locked pieces without a free edition show only the public excerpt. The existing score endpoint checks ownership before serving paid files.
 
-The [player](../app/player.tsx) uses locally hosted 30-second CC0 audio excerpts for Für Elise, Gymnopédie No. 1 and Prelude in C Major. [Credits](../public/credits.txt) list sources. Other catalog previews are labeled score playback. Those previews, the detector's practice sample and downloadable piano MP3s continue to use the Mutopia MIDI data. Spotify and YouTube links remain references.
+Favorites is a tab within My Library. The original `/favorites` route still works. Score cards and the reader retain their save controls. The floating [player](../app/player.tsx) appears only on Home and Browse. Moving between those two pages preserves playback. Leaving them stops playback, and library cards have inline controls.
+
+Catalog cards use locally hosted 30-second CC0 audio excerpts for Für Elise, Gymnopédie No. 1 and Prelude in C Major. [Credits](../public/credits.txt) list sources. Other catalog previews are labeled score playback. Spotify and YouTube links remain references.
+
+Score pages default to MIDI. Selecting a measure starts the corresponding passage and follows it across both staves, including when zoomed. The [measure map](../lib/measures.ts) uses percentage coordinates extracted from the engraving and the catalog's fixed MIDI tempo, with adjustments for pickups, short endings and unfolded repeats. Recording mode plays a separate excerpt without the MIDI highlight because performance timing differs. Locked excerpts support only the visible measures within the first 30 seconds. The two free Letter editions have public 64 kbps listening copies under `public/practice`. Paid score data, A4 PDFs and the 128 kbps export remain separate.
+
+The [piano renderer](../lib/piano.ts) loads 22 isolated CC0 Steinway B keys on demand, resamples the nearest key and adjusts attack brightness and release for each note. It renders PCM for interactive playback and MP3 for downloads, new archives and the transcription sample. Pre-existing archived MP3s keep their original sound. See the [catalog notes](../private/scores/README.md) for regeneration instructions.
 
 ## Catalog search
 
@@ -71,7 +77,7 @@ Every signed-in library save and completed background review uses the [revision 
 
 ## Appearance and MusicXML editing
 
-The profile dialog and footer offer System, Light and Dark. The navbar has no theme switch. The [theme hook](../app/theme.tsx) stores an explicit preference under `maipiano-theme` in local storage. The layout reads it before first paint. CSS follows the OS when the key is absent. The score sheet and printable exports keep black notation on white paper.
+Profile → Appearance uses a segmented radio group for System, Light and Dark. The footer keeps a compact selector with the same choices. The navbar has no theme switch. The [theme hook](../app/theme.tsx) stores an explicit preference under `maipiano-theme` in local storage. The layout reads it before first paint. CSS follows the OS when the key is absent. The score sheet and printable exports keep black notation on white paper.
 
 The [MusicXML editor](../app/score-editor.tsx) is loaded on demand. **Edit MusicXML** starts from a copy of the selected personal edition, with reductions applied once. **My Library → Open MusicXML editor** reads a local uncompressed partwise file. The [reader](../lib/read-musicxml.ts) extracts validated notes and metadata and rebuilds notation. It supports one piano part, a single tempo, time and key signature, straight rhythms through 32nds, chords, ties and implicit pickups. Original page layout, expression, pedal, detailed voice assignments and arbitrary XML are not preserved. Compressed MXL, repeats, grace notes, tuplets and multi-part imports are unsupported.
 

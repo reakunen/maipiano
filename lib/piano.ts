@@ -2,41 +2,44 @@ import { Mp3Encoder } from '@breezystack/lamejs'
 import type { Score } from './score'
 
 const rate = 32000
-const release = Math.round(0.22 * rate)
+const release = Math.round(0.38 * rate)
 
-// Generate the damped, slightly inharmonic partials of one struck key.
-// Reuse the waveform for every occurrence of that key in the input.
-function keyWave(pitch: number, length: number) {
-  const hz = 440 * 2 ** ((pitch - 69) / 12)
-  const wave = new Float32Array(length)
-  const weights = [Math.min(1, hz / 95), 0.55, 0.32, 0.2, 0.13, 0.08, 0.03, 0.07, 0.03, 0.028, 0.012]
-  const stiffness = 0.00013 + 0.00003 * (hz / 440) ** 2
-  for (let i = 0; i < weights.length; i++) {
-    const harmonic = i + 1
-    const frequency = hz * harmonic * Math.sqrt(1 + stiffness * (harmonic ** 2 - 1))
-    if (frequency >= rate * 0.46) break
-    const damping = (0.8 + 0.0012 * hz) * (1 + i * 0.55)
-    const decay = Math.exp(-damping / rate)
-    // A decaying sine recurrence avoids computing sin for every sample.
-    const angle = (2 * Math.PI * frequency) / rate
-    const a = 2 * Math.cos(angle) * decay
-    const b = decay * decay
-    let last = (-weights[i] * Math.sin(angle)) / decay
-    let sample = 0
-    const stop = Math.min(length, Math.ceil((rate * 10) / damping))
-    for (let j = 0; j < stop; j++) {
-      wave[j] += sample
-      const next = a * sample - b * last
-      last = sample
-      sample = next
-    }
+// An MP3 bank of isolated Steinway B notes. Keep the decoded PCM for later
+// previews and exports, but only load it when the first note is requested.
+async function loadPiano() {
+  const [{ default: bank }, { MPEGDecoder }] = await Promise.all([
+    import('./steinway.json'),
+    import('mpg123-decoder'),
+  ])
+  const decoder = new MPEGDecoder()
+  await decoder.ready
+  try {
+    const audio = decoder.decode(Uint8Array.from(atob(bank.mp3), (char) => char.charCodeAt(0)))
+    if (audio.sampleRate !== rate || audio.errors.length) throw new Error('Unable to load the piano.')
+    const size = rate * bank.seconds
+    // Raw LAME stream with 576 encoder + 529 decoder delay samples.
+    const pcm = audio.channelData[0].subarray(1105)
+    return bank.keys.map((pitch, i) => ({ pitch, wave: pcm.subarray(i * size, (i + 1) * size) }))
+  } finally {
+    decoder.free()
   }
-  const attack = Math.round(0.004 * rate)
-  for (let i = 0; i < Math.min(attack, length); i++) wave[i] *= i / attack
+}
+let instrument: ReturnType<typeof loadPiano> | undefined
+function keyWave(bank: Awaited<ReturnType<typeof loadPiano>>, pitch: number, length: number) {
+  const sample = bank.reduce((best, next) =>
+    Math.abs(next.pitch - pitch) < Math.abs(best.pitch - pitch) ? next : best,
+  )
+  const step = 2 ** ((pitch - sample.pitch) / 12)
+  const wave = new Float32Array(Math.min(length, Math.floor((sample.wave.length - 1) / step)))
+  for (let i = 0; i < wave.length; i++) {
+    const at = i * step
+    const start = Math.floor(at)
+    wave[i] = sample.wave[start] + (sample.wave[start + 1] - sample.wave[start]) * (at - start)
+  }
   return wave
 }
 
-export async function renderMp3(score: Score, maxSeconds = Infinity): Promise<Blob> {
+async function mixPiano(score: Score, maxSeconds: number) {
   const framesPerBeat = (60 * rate) / score.bpm
   const cap = Math.ceil(maxSeconds * rate)
   const starts = new Map<number, { start: number; hold: number; velocity: number }[]>()
@@ -51,6 +54,11 @@ export async function renderMp3(score: Score, maxSeconds = Infinity): Promise<Bl
     starts.set(n.pitch, group)
   }
   if (!total) throw new Error('There are no notes in this preview.')
+  instrument ??= loadPiano().catch((error) => {
+    instrument = undefined
+    throw error
+  })
+  const bank = await instrument
   const mix = new Float32Array(Math.min(cap, total))
   let checkpoint = performance.now()
   const yieldUI = async () => {
@@ -60,12 +68,18 @@ export async function renderMp3(score: Score, maxSeconds = Infinity): Promise<Bl
   }
   for (const [pitch, notes] of starts) {
     const longest = notes.reduce((max, n) => Math.max(max, n.hold), 0)
-    const wave = keyWave(pitch, Math.min(10 * rate, longest + release))
+    const wave = keyWave(bank, pitch, longest + release)
     for (const { start, hold, velocity } of notes) {
       const length = Math.min(wave.length, mix.length - start, hold + release)
+      // A softer hammer strike has less high frequency energy. Keep the
+      // recorded attack and resonance, damping the brightest overtones.
+      const cutoff = 2200 + 11000 * velocity ** 2
+      const response = 1 - Math.exp((-2 * Math.PI * cutoff) / rate)
+      let sample = 0
       for (let i = 0; i < length; i++) {
-        const envelope = i < hold ? 1 : (1 - (i - hold) / release) ** 3
-        mix[start + i] += velocity * wave[i] * envelope
+        sample += response * (wave[i] - sample)
+        const envelope = i < hold ? 1 : (1 - (i - hold) / release) ** 2
+        mix[start + i] += velocity * sample * envelope
       }
     }
     await yieldUI()
@@ -74,17 +88,46 @@ export async function renderMp3(score: Score, maxSeconds = Infinity): Promise<Bl
   for (let i = 0; i < mix.length; i++) peak = Math.max(peak, Math.abs(mix[i]))
   const gain = (0.9 * 32767) / peak
   const fade = total > cap ? rate * 0.5 : 0
-  const encoder = new Mp3Encoder(1, rate, 128)
+  const pcm = new Int16Array(mix.length)
+  for (let frame = 0; frame < mix.length; frame++) {
+    pcm[frame] = gain * mix[frame] * (fade ? Math.min(1, (mix.length - frame) / fade) : 1)
+  }
+  return pcm
+}
+
+// Use PCM for interactive playback. Encoding a long piece to MP3 on the
+// main thread would delay the first note after a click.
+export async function practiceAudio(score: Score, maxSeconds = Infinity) {
+  const samples = await mixPiano(score, maxSeconds)
+  const header = new DataView(new ArrayBuffer(44))
+  header.setUint32(0, 0x52494646) // RIFF
+  header.setUint32(4, 36 + samples.byteLength, true)
+  header.setUint32(8, 0x57415645) // WAVE
+  header.setUint32(12, 0x666d7420) // fmt
+  header.setUint32(16, 16, true)
+  header.setUint16(20, 1, true)
+  header.setUint16(22, 1, true)
+  header.setUint32(24, rate, true)
+  header.setUint32(28, rate * 2, true)
+  header.setUint16(32, 2, true)
+  header.setUint16(34, 16, true)
+  header.setUint32(36, 0x64617461) // data
+  header.setUint32(40, samples.byteLength, true)
+  return new Blob([header, samples], { type: 'audio/wav' })
+}
+
+export async function renderMp3(score: Score, maxSeconds = Infinity, bitrate = 128): Promise<Blob> {
+  const samples = await mixPiano(score, maxSeconds)
+  const encoder = new Mp3Encoder(1, rate, bitrate)
   const parts: BlobPart[] = []
   const chunk = 1152 * 12
-  for (let start = 0; start < mix.length; start += chunk) {
-    const pcm = new Int16Array(Math.min(chunk, mix.length - start))
-    for (let i = 0; i < pcm.length; i++) {
-      const frame = start + i
-      pcm[i] = gain * mix[frame] * (fade ? Math.min(1, (mix.length - frame) / fade) : 1)
+  let checkpoint = performance.now()
+  for (let start = 0; start < samples.length; start += chunk) {
+    parts.push(new Uint8Array(encoder.encodeBuffer(samples.subarray(start, start + chunk))))
+    if (performance.now() - checkpoint >= 36) {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      checkpoint = performance.now()
     }
-    parts.push(new Uint8Array(encoder.encodeBuffer(pcm)))
-    await yieldUI()
   }
   parts.push(new Uint8Array(encoder.flush()))
   return new Blob(parts, { type: 'audio/mpeg' })

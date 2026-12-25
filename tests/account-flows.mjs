@@ -244,6 +244,14 @@ try {
   await page.locator('nav [href="/"]').click()
   await button('Save to favorites: Clair de Lune').click()
   await expect.poll(async () => (await library.list(0)).favorites.length).toBe(1)
+  await page.locator('header .library').click()
+  await page.getByRole('link', { name: 'Favorites (1)' }).click()
+  await expect(page.locator('main article')).toContainText('Clair de Lune')
+  await button('Play Clair de Lune').click()
+  await expect(button('Pause Clair de Lune')).toBeVisible()
+  await expect(page.locator('.player')).toHaveCount(0)
+  await page.getByRole('link', { name: 'My scores' }).click()
+  await expect(page.locator('.player')).toHaveCount(0)
   const source = JSON.parse(await readFile('private/scores/prelude-in-c-major.json', 'utf8'))
   const excerpt = await renderMp3(
     {

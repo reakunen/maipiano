@@ -1809,9 +1809,6 @@ dialog h3 {
   }
 }
 @media (max-width: 385px) {
-  .tools a[aria-label='Favorites'] {
-    display: none;
-  }
   .top {
     gap: 4px;
   }
@@ -2211,13 +2208,63 @@ dialog .use-mp3 {
   accent-color: var(--violet);
 }
 
-.profile-appearance {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.auth-panel .profile-appearance {
+  margin: 18px 0 0;
   font-weight: 600;
-  margin: 16px 0;
   font-size: 14px;
+}
+.profile-appearance legend {
+  padding: 0 0 9px;
+}
+.profile-appearance div {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  padding: 4px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.profile-appearance label {
+  position: relative;
+  cursor: pointer;
+}
+.profile-appearance input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.profile-appearance span {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  border-radius: 10px;
+  color: var(--muted);
+}
+.profile-appearance label:hover span {
+  color: var(--ink);
+}
+.profile-appearance input:checked + span {
+  background: var(--panel);
+  color: var(--violet);
+  box-shadow: 0 1px 4px #19182420;
+}
+.profile-appearance input:focus-visible + span {
+  outline: 2px solid var(--violet);
+}
+@media (max-width: 375px) {
+  .profile-appearance span {
+    flex-direction: column;
+    font-size: 12px;
+    padding: 6px 0;
+    gap: 3px;
+  }
 }
 .theme-select {
   position: relative;
@@ -2580,6 +2627,35 @@ dialog.editor {
   }
 }
 
+.library-tabs {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  border-bottom: 1px solid var(--line);
+  margin: 24px 0;
+  font-weight: 620;
+  color: var(--muted);
+}
+.library-tabs a {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 12px 0;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
+}
+.library-tabs a[aria-current],
+.library-tabs a:hover {
+  color: var(--violet);
+  border-color: currentColor;
+}
+@media (min-width: 821px) {
+  .reader-header .top {
+    max-width: none;
+    width: auto;
+    margin-inline: clamp(10px, 2vw, 36px);
+  }
+}
 .score-main + footer {
   margin-top: 0;
 }

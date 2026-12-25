@@ -24,7 +24,7 @@ Use this as the product brief. [Architecture](architecture.md) tracks implemente
 
 - Give each new account one random Cat Orchestra avatar. Render the saved avatar in the first HTML response on mobile and desktop so a reload never flashes **Sign in** for an active account. Let users select any of the nine approved portraits from account settings and keep their choice across devices.
 
-- Follow the device color scheme by default. Offer Light, Dark and System in the profile dialog and footer. Keep theme controls out of the navbar. Remember the preference on the device. Keep print previews and exported paper white.
+- Follow the device color scheme by default. Offer a System, Light and Dark radio group under Profile → Appearance and a compact selector in the footer. Keep theme controls out of the navbar. Remember the preference on the device. Keep print previews and exported paper white.
 - Offer visual MusicXML corrections from personal scores and a local file picker in My Library. Keep import, engraving, edits, undo, redo and export in the browser. Keep the original unchanged. Only sync a new copy to an account after the user chooses to save it.
 - Select a note on the page or with the keyboard. Correct pitch, timing, staff and duration or remove a detection. Keep the engraved preview, MusicXML and PDF consistent. Explain input and notation limits before import.
 
@@ -44,6 +44,8 @@ Accept a local recording or video the user has permission to process. Convert it
 
 - Keep sign-in in the mobile top bar and menu. Show only recent submitted queries in the search dropdown. Keep typing on the current page and submit to a shareable `/browse?text=...` URL. Support direct links, Back, Forward and clearing search history.
 - Display notation in every catalog thumbnail. Link cards to shareable `/scores/[id]` pages with playback, zoom, print, download, save and share. Respect edition access and credit audio sources. Prefer authorized recordings and distinguish MIDI playback.
+- Keep Favorites inside My Library and off the top navigation. Keep the floating 30-second player on Home and Browse only. Align the score-page header with its full-width reader.
+- Play MIDI with sampled acoustic piano keys. Let readers click a measure, follow its highlight, seek, pause and loop. Keep live recordings separate from score playback. Support both free Letter editions, owned and free A4 editions, and visible bars within the 30-second preview for locked scores.
 - Popular sheet music is a responsive carousel. Support keyboard, touch and pointer controls. Offer real licensed or public-domain sheet music including Für Elise and Clair de Lune, working previews, source credits and downloadable PDFs. Keep paid editions distinguishable from free downloads.
 - Maintain a $100 maximum monthly OpenAI review budget with headroom, separate from subscription fees and AWS costs. Confirm provider credits and actual costs before launch. No secrets in the repository.
 - Require a verified Stripe payment before detection. Start with $4.99 USD per recording up to five minutes. Confirm pricing before taking live payments. Include all levels, edits, retries and repeat downloads. Ask for a file and level first and validate the audio before checkout. Resume the same purchase after interruptions.

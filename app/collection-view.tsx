@@ -66,7 +66,7 @@ export function CollectionView(props: CollectionProps) {
           <LockKeyhole size={30} />
           <p>
             {library
-              ? 'Sign in to access your scores, purchases and MusicXML editor.'
+              ? 'Sign in to access your scores, favorites, purchases and MusicXML editor.'
               : 'Sign in to view and save your favorite sheet music.'}
           </p>
           <button className="btn primary" onClick={() => open('account')}>
@@ -98,6 +98,16 @@ export function CollectionView(props: CollectionProps) {
           </Link>
         )}
       </div>
+      {(library || liked) && (
+        <div className="library-tabs">
+          <Link href="/library" aria-current={library ? 'page' : undefined}>
+            My scores
+          </Link>
+          <Link href="/favorites" aria-current={liked ? 'page' : undefined}>
+            <Heart size={16} fill={liked ? 'currentColor' : 'none'} /> Favorites ({favorites.length})
+          </Link>
+        </div>
+      )}
       {props.search && (
         <div className="search-summary">
           <span role="status">

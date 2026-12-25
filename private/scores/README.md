@@ -21,6 +21,15 @@ The public catalog offers free US Letter copies of [Clair de Lune](https://www.m
 
 The checked-in data is ready to serve. To rebuild the private bundles, install Python and [mido](https://mido.readthedocs.io/) in a virtual environment and run `python3 private/scores/import.py`. Check the links and rights before adding or replacing any score. Keep the A4 and score data files outside `public/`. On custom hosts, include `private/scores/*.pdf` and `private/scores/*.json` with the Node server.
 
+## Updating playback assets
+
+Run these from the repository root. The generated assets are checked in.
+
+- After changing PDFs or WebP crops, run `python3 scripts/measure-map.py` with PyMuPDF, Pillow and NumPy installed. Check each repeat, pickup and courtesy signature against the printed edition and update `lib/measures.ts` if the MIDI sequence changes. The generated JSON contains geometry and timing metadata only.
+- To repack the piano, run `node scripts/pack-piano.mjs <directory>` with ffmpeg and the original CC0 Steinway B NoSus close-mic WAV files from [the credited source](../../public/credits.txt). Use the original filenames for velocity layer 3, round robin 1.
+- After changing the instrument or MIDI, run `node --import tsx scripts/practice-audio.mjs` to refresh the lower-bitrate listening copies for just the free Letter scores. These are MIDI performances using acoustic samples. Keep recordings by individual performers in the separate preview directory.
+- Run `npm test` and the browser checks in [the backend guide](../../docs/backend.md).
+
 ## Checkout setup
 
 See the [backend setup guide](../../docs/backend.md) for Firebase Authentication, private S3 storage, and Stripe Checkout. Paid access uses the signed-in account and the S3 order ledger. Local demo purchases remain browser-only.

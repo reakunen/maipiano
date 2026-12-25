@@ -1,7 +1,10 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useMemo } from 'react'
+import { createPortal } from 'react-dom'
+import { measureMap, type Measure } from '@/lib/measures'
+import type { PlaybackSource } from './player'
 import {
   ChevronLeft,
   Download,
@@ -21,7 +24,41 @@ import { useShop } from './shop-context'
 import { ScoreActions } from './dialogs'
 import styles from './score-view.module.css'
 
-function Pages({ piece, pdf, onReady }: { piece: Piece; pdf?: string; onReady: (url: string) => void }) {
+type Playback = {
+  measures: Measure[][]
+  active?: number
+  play: (start: number) => void
+}
+
+function Bars({ playback, page }: { playback: Playback; page: number }) {
+  return playback.measures[page]?.map(({ bar, number, top, bottom, left, right, start }) => {
+    const label = number === 0 ? 'Play pickup' : 'Play measure ' + number
+    return (
+      <button
+        key={bar}
+        className={styles.measure}
+        title={label}
+        aria-label={label}
+        aria-current={bar === playback.active ? 'true' : undefined}
+        style={{ left: left + '%', top: top + '%', width: right - left + '%', height: bottom - top + '%' }}
+        onClick={() => playback.play(start)}
+      />
+    )
+  })
+}
+
+function Pages({
+  piece,
+  pdf,
+  onReady,
+  playback,
+}: {
+  piece: Piece
+  pdf?: string
+  onReady: (url: string) => void
+  playback: Playback
+}) {
+  const [targets, setTargets] = useState<HTMLDivElement[]>([])
   const pages = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
   useEffect(() => {
@@ -49,7 +86,11 @@ function Pages({ piece, pdf, onReady }: { piece: Piece; pdf?: string; onReady: (
         canvas.setAttribute('aria-label', piece.title + ', page ' + n + ' of ' + doc.numPages)
         await page.render({ canvas, viewport }).promise
         if (canceled) return
-        root.append(canvas)
+        const target = document.createElement('div')
+        target.className = styles.page
+        target.append(canvas)
+        root.append(target)
+        setTargets((previous) => [...previous, target])
         setStatus('ready')
       }
       if (!canceled) onReady(pdf)
@@ -68,10 +109,16 @@ function Pages({ piece, pdf, onReady }: { piece: Piece; pdf?: string; onReady: (
   }, [pdf, piece.title, onReady])
   return (
     <>
-      {status !== 'ready' && <img src={sheetPreview(piece)} alt={'Sheet music preview of ' + piece.title} />}
+      {status !== 'ready' && (
+        <div className={styles.page}>
+          <img src={sheetPreview(piece)} alt={'Sheet music preview of ' + piece.title} />
+          {!pdf && <Bars playback={playback} page={0} />}
+        </div>
+      )}
+      {targets.map((target, i) => createPortal(<Bars playback={playback} page={i} />, target, String(i)))}
       <div ref={pages} />
       {!pdf ? (
-        <p>Score preview · The full score is available with purchase.</p>
+        <p>Score preview · Play up to 30 seconds. Purchase to unlock the full score.</p>
       ) : status === 'loading' ? (
         <p role="status">Loading score…</p>
       ) : status === 'failed' ? (
@@ -90,7 +137,45 @@ export function ScoreView({ piece }: { piece: Piece }) {
   const access = piece.price === 0 || store.owned.includes(piece.id)
   const pdf = access ? '/api/scores/' + piece.id + '?format=pdf' : piece.freeLetterPdf
   const selected = player.current?.id === piece.id
-  const length = selected ? player.length : 30
+  const stage = useRef<HTMLDivElement>(null)
+  const [midi, setMidi] = useState(true)
+  const source: PlaybackSource = access ? 'full' : pdf ? 'letter' : 'excerpt'
+  const { pages, timeline } = useMemo(
+    () => measureMap(piece.id, source === 'full' ? 'pages' : source),
+    [piece.id, source],
+  )
+  const [minutes, seconds] = piece.duration.split(':').map(Number)
+  const length = selected && !player.loading ? player.length : midi && pdf ? minutes * 60 + seconds : 30
+  const index = selected && midi ? timeline.findLastIndex((event) => event.start <= player.position) : -1
+  const active = timeline[index]?.bar
+  const next = timeline[index + 1]?.start
+  const { syncAt } = player
+  useEffect(() => {
+    if (selected && midi && player.playing && next !== undefined) return syncAt(next)
+  }, [selected, midi, player.playing, player.position, next, syncAt])
+  useEffect(() => {
+    const container = stage.current
+    const current = container?.querySelector('[aria-current]')
+    if (!active || !container || !current) return
+    const view = container.getBoundingClientRect()
+    const bar = current.getBoundingClientRect()
+    const vertical = bar.bottom > view.bottom - 8 || bar.top < view.top + 8
+    const horizontal = bar.left < view.left || bar.right > view.right
+    if (vertical || horizontal)
+      container.scrollBy({
+        top: vertical ? bar.top - view.top - (view.height - bar.height) / 2 : 0,
+        left: horizontal ? bar.left - view.left - (view.width - bar.width) / 2 : 0,
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      })
+  }, [active, zoom, expanded, printable])
+  const playback: Playback = {
+    measures: pages,
+    active,
+    play(start) {
+      setMidi(true)
+      void player.toggle(piece, source, start)
+    },
+  }
   const [loop, setLoop] = useState(false)
   useEffect(() => {
     if (!expanded) return
@@ -105,7 +190,7 @@ export function ScoreView({ piece }: { piece: Piece }) {
     if (!selected) return
     updateLoop(loop)
     return () => updateLoop(false)
-  }, [selected, loop, updateLoop])
+  }, [selected, loop, updateLoop, midi])
 
   async function copyLink() {
     const url = location.origin + '/scores/' + piece.id
@@ -133,13 +218,31 @@ export function ScoreView({ piece }: { piece: Piece }) {
           >
             <SkipBack size={18} fill="currentColor" />
           </button>
-          {player.button(piece)}
+          {player.button(piece, false, midi ? source : 'preview')}
           <button aria-label="Loop preview" aria-pressed={loop} onClick={() => setLoop(!loop)}>
             <Repeat size={18} />
           </button>
           <span className={styles.time}>
             {time(selected ? player.position : 0)} / {time(length)}
           </span>
+          {piece.recordingCredit && (
+            <div className={styles.source} role="group" aria-label="Playback source">
+              {['MIDI', 'Recording'].map((label) => (
+                <button
+                  key={label}
+                  aria-pressed={midi === (label === 'MIDI')}
+                  onClick={() => {
+                    if (midi !== (label === 'MIDI')) {
+                      player.stop()
+                      setMidi(label === 'MIDI')
+                    }
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           <div className={styles.zoom}>
             <button aria-label="Zoom out" disabled={zoom <= 50} onClick={() => setZoom(zoom - 25)}>
               <Minus size={18} />
@@ -168,9 +271,9 @@ export function ScoreView({ piece }: { piece: Piece }) {
             onChange={(event) => player.seek(Number(event.target.value))}
           />
         </div>
-        <div className={styles.stage} tabIndex={0} aria-label="Sheet music">
+        <div ref={stage} className={styles.stage} tabIndex={0} aria-label="Sheet music">
           <div className={styles.paper} style={{ width: zoom + '%', maxWidth: zoom * 9 }}>
-            <Pages key={pdf} piece={piece} pdf={pdf} onReady={setPrintable} />
+            <Pages key={pdf} piece={piece} pdf={pdf} onReady={setPrintable} playback={playback} />
           </div>
         </div>
       </section>
@@ -197,6 +300,7 @@ export function ScoreView({ piece }: { piece: Piece }) {
             <dd>{piece.pages}</dd>
           </div>
         </dl>
+        <p className={styles.tip}>Select a measure to hear it on piano.</p>
         <div className={styles.actions}>
           {favorite(piece, true)}
           <button className="btn secondary" onClick={copyLink}>
@@ -222,9 +326,9 @@ export function ScoreView({ piece }: { piece: Piece }) {
           )}
         </div>
         <small>
-          {piece.recordingCredit
+          {!midi && piece.recordingCredit
             ? 'Preview recording · ' + piece.recordingCredit
-            : 'Score playback · Mutopia MIDI'}
+            : 'Piano playback · Mutopia MIDI'}
         </small>
       </aside>
     </div>

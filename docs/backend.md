@@ -68,7 +68,7 @@ Sign in and save a favorite. Open your account, select the pencil on your avatar
 
 ## Checks
 
-With a local demo server, run `npm run test:flows`, `npm run test:carousel`, `npm run test:routes` and `npm run test:theme`. Verify that the local PDF.js worker renders all pages on `/scores/fur-elise`, that `/scores/gymnopedie` shows the public excerpt before purchase and that both previews play. The worker is bundled by Webpack. Catalog MP3 excerpts are served from `public/previews`. No additional service configuration is needed.
+With a local demo server, run `npm run test:flows`, `npm run test:carousel`, `npm run test:routes` and `npm run test:theme`. Verify that the local PDF.js worker renders all pages on `/scores/fur-elise`, that `/scores/gymnopedie` shows the public excerpt before purchase and that both previews play. The worker is bundled by Webpack. Catalog recordings are served from `public/previews`. Switch between Recording and MIDI, select a measure after zooming and verify the highlight follows the score. The free Letter listening tracks come from `public/practice`. Check that navigating from Home to Transcribe stops the floating player. Sign in with the emulator and check My Library → Favorites. No additional service configuration is needed.
 
 The account fixture exercises sign-in from `/transcribe`, style and spacing restoration after checkout, the saved private score, and profile theme controls. Run `npm run test:queue` for background review with the local queue fixture.
 

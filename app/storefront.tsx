@@ -125,6 +125,8 @@ export function Storefront({
   const previousPath = useRef(pathname)
   useEffect(() => {
     if (!pathname.startsWith('/scores/') && !previousPath.current.startsWith('/scores/')) clear()
+    const catalogRoute = (path: string) => path === '/' || path === '/browse'
+    if (!catalogRoute(pathname) || !catalogRoute(previousPath.current)) player.stop()
     previousPath.current = pathname
     setMobile(undefined)
     setModal(undefined)
@@ -538,8 +540,7 @@ export function Storefront({
   }
   const home = pathname === '/'
   const scorePage = pathname.startsWith('/scores/')
-  const library = pathname === '/library'
-  const liked = pathname === '/favorites'
+  const library = pathname === '/library' || pathname === '/favorites'
   const toast = msg ? (
     <div className="toast" role="status">
       {msg}
@@ -547,7 +548,7 @@ export function Storefront({
   ) : null
   return (
     <>
-      <header>
+      <header className={scorePage ? 'reader-header' : undefined}>
         <div
           className="wrap top"
           onClick={(e) => {
@@ -568,9 +569,6 @@ export function Storefront({
             >
               <Sparkles size={17} />
               Transcribe
-            </Link>
-            <Link className="compact" href="/favorites">
-              Favorites
             </Link>
             <Link className="compact" href="/library">
               My Library
@@ -598,9 +596,6 @@ export function Storefront({
             >
               {mobile === 'search' ? <X /> : <Search size={22} />}
             </button>
-            <Link className={'icon ' + (liked ? 'selected' : '')} href="/favorites" aria-label="Favorites">
-              <Heart size={22} fill={liked ? 'currentColor' : 'none'} />
-            </Link>
             <Link href="/library" className={'library ' + (library ? 'selected' : '')}>
               <LibraryBig size={21} />
               My Library
@@ -693,7 +688,7 @@ export function Storefront({
           {theme.selector}
         </div>
       </footer>
-      {pathname !== '/scores/' + player.current?.id && player.player}
+      {(home || pathname === '/browse') && player.player}
       {modal === 'editor' ? (
         <ScoreEditor source={editorSource} close={() => open(editorSource)} save={save} />
       ) : modal ? (
@@ -703,7 +698,7 @@ export function Storefront({
               store={store}
               importLocal={importLocal}
               piece={returnPiece}
-              appearance={theme.selector}
+              appearance={theme.appearance}
               transcribe={resumeUpload}
               onProfile={(change) =>
                 setStore((prev) => (prev.user ? { ...prev, user: { ...prev.user, ...change } } : prev))

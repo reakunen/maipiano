@@ -2,7 +2,12 @@ import { useEffect, useState } from 'react'
 import { ChevronDown, Monitor, Moon, Sun } from 'lucide-react'
 
 const key = 'maipiano-theme'
-type Preference = 'system' | 'dark' | 'light'
+const modes = [
+  { value: 'system', label: 'System', icon: Monitor },
+  { value: 'light', label: 'Light', icon: Sun },
+  { value: 'dark', label: 'Dark', icon: Moon },
+] as const
+type Preference = (typeof modes)[number]['value']
 
 export function useTheme() {
   const [preference, setPreference] = useState<Preference>('system')
@@ -40,6 +45,28 @@ export function useTheme() {
   }
   const Icon = preference === 'system' ? Monitor : preference === 'dark' ? Moon : Sun
   return {
+    appearance: (
+      <fieldset className="profile-appearance">
+        <legend>Appearance</legend>
+        <div>
+          {modes.map(({ value, label, icon: ModeIcon }) => (
+            <label key={value}>
+              <input
+                type="radio"
+                name="appearance"
+                value={value}
+                checked={preference === value}
+                onChange={() => choose(value)}
+              />
+              <span>
+                <ModeIcon size={16} aria-hidden="true" />
+                {label}
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    ),
     selector: (
       <label className="theme-select">
         <Icon size={16} />
@@ -48,9 +75,11 @@ export function useTheme() {
           value={preference}
           onChange={(event) => choose(event.target.value as Preference)}
         >
-          <option value="system">System</option>
-          <option value="light">Light</option>
-          <option value="dark">Dark</option>
+          {modes.map(({ value, label }) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
         </select>
         <ChevronDown size={14} />
       </label>

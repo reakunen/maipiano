@@ -92,7 +92,49 @@
   background: white;
   box-shadow: 0 2px 12px #11102021;
 }
-.paper canvas + canvas {
+.page {
+  position: relative;
+}
+.measure {
+  position: absolute;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .measure:hover {
+    background: #7851ec19;
+  }
+}
+.measure[aria-current] {
+  background: #7851ec38;
+  box-shadow: inset 3px 0 #7042e8ac;
+}
+.measure:focus-visible {
+  outline: 2px solid #7449ed;
+  outline-offset: 1px;
+}
+.source {
+  display: flex;
+  margin-left: auto;
+  padding: 3px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+}
+.source button {
+  padding: 0 12px;
+  width: auto;
+  height: 30px;
+  border-radius: 16px;
+  font-size: 13px;
+}
+.tip {
+  font-size: 14px;
+  margin: 0 0 14px;
+}
+.page + .page {
   margin-top: 22px;
 }
 .paper p {
@@ -234,7 +276,8 @@
     padding: 0 7px 4px;
     font-size: 12px;
   }
-  .toolbar button {
+  .toolbar > button,
+  .zoom button {
     width: 33px;
     height: 33px;
   }
@@ -248,8 +291,39 @@
     width: 40px;
   }
 }
+@media (max-width: 1120px) {
+  .toolbar {
+    gap: 3px;
+    padding-inline: 10px;
+  }
+  .source button {
+    padding: 0 7px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 520px), (min-width: 821px) and (max-width: 930px) {
+  .toolbar:has(.source) {
+    height: 91px;
+    padding-bottom: 40px;
+  }
+  .source {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .source button {
+    height: 24px;
+    width: auto;
+    padding: 0 14px;
+  }
+  .reader[data-excerpt='true'][data-expanded='false']:has(.source) {
+    height: min(70dvh, calc(70vw + 193px));
+  }
+}
 @media (max-width: 349px) {
-  .toolbar button {
+  .toolbar > button,
+  .zoom button {
     width: 29px;
   }
   .details {
@@ -272,6 +346,7 @@
     background: white;
   }
   .details,
+  .measure,
   .toolbar,
   .paper p {
     display: none;
@@ -282,7 +357,7 @@
     max-height: 99vh;
     break-inside: avoid;
   }
-  .paper canvas + canvas {
+  .page + .page {
     margin: 0;
     break-before: page;
   }

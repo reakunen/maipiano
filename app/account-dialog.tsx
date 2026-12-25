@@ -441,7 +441,7 @@ export function AccountDialog({
                   </small>
                 </div>
               </div>
-              <div className="profile-appearance">Appearance {appearance}</div>
+              {appearance}
               <div className="auth-list">
                 {action(<UserRound />, 'Edit display name', () => go('name'))}
                 {user.password && action(<KeyRound />, 'Change password', () => go('password'))}

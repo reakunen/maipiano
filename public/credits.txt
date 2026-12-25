@@ -45,3 +45,9 @@ Other catalog previews and the downloadable piano MP3s use Mutopia MIDI data.
 
 PDF viewing uses PDF.js, Apache 2.0
 https://github.com/mozilla/pdf.js
+
+Piano playback · sampled Steinway B · Versilian Community Sample Library, CC0 1.0
+https://github.com/sgossner/VCSL/tree/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/NoSus
+22 isolated close-mic keys, velocity layer 3. Trimmed, faded, resampled and packed locally.
+MP3 decoding uses mpg123-decoder by Ethan Halsall, MIT, and mpg123, LGPL.
+https://github.com/eshaz/wasm-audio-decoders/tree/main/src/mpg123-decoder
