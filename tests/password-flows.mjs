@@ -118,6 +118,7 @@ export async function passwordFlows(browser, origin, secret) {
       await page.screenshot({ path: process.env.TEST_SCREENSHOTS + '/avatar-account.png' })
     const update = (data) => request.post(origin + '/auth/profile', { headers: { origin }, data })
     assert.equal((await update({ owner: member.id, avatar: 'unknown' })).status(), 400)
+    assert.equal((await update({ owner: member.id, avatar: 'trumpet' })).status(), 400)
     assert.equal((await update({ owner: 'other', avatar: member.avatar })).status(), 401)
     await action('Edit display name').click()
     await fill('Display name', 'Test pianist')

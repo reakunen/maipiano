@@ -10,7 +10,7 @@ export const originalAvatarIds = [
   'sheet-music',
   'drum',
 ] as const
-export const avatarIds = [...originalAvatarIds, 'triangle', 'trumpet', 'harp', 'accordion'] as const
+export const avatarIds = [...originalAvatarIds, 'triangle', 'harp', 'accordion'] as const
 export type AvatarId = (typeof avatarIds)[number]
 
 export const avatarNames: Record<AvatarId, string> = {
@@ -24,7 +24,6 @@ export const avatarNames: Record<AvatarId, string> = {
   'sheet-music': 'White cat reading sheet music',
   drum: 'Ginger drummer',
   triangle: 'Black cat playing the triangle',
-  trumpet: 'Orange tabby playing the trumpet',
   harp: 'White cat playing the harp',
   accordion: 'Brown tabby playing the accordion',
 }

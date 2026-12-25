@@ -69,7 +69,7 @@ The avatar is a display hint. Only the account API verifies the current Firebase
 
 The server assigns a random [avatar ID](../lib/avatars.ts) when it creates an identity. Accounts created before avatars get a stable default from the original nine portraits based on their hashed identity until the next sign-in or explicit selection stores the ID. The [profile route](../app/auth/profile/route.ts) accepts one change at a time for the authenticated owner and checks the device again during the write. The display name and avatar can change independently.
 
-The [navbar and account picker](../app/avatar.tsx) show 13 portraits from the [original nine-cat sheet](../public/art/cat-orchestra.png) and the [four additional musicians](../public/art/cat-orchestra-02.png). The picker previews selections locally until **Save avatar**. Only the chosen ID is stored in the private identity record. A new session or refreshed page reads the saved choice.
+The [navbar and account picker](../app/avatar.tsx) show 12 portraits from the [original nine-cat sheet](../public/art/cat-orchestra.png) and the [second sheet](../public/art/cat-orchestra-02.png). Stored IDs for retired portraits use the same stable fallback as older accounts. The picker previews selections locally until **Save avatar**. Only the chosen ID is stored in the private identity record. A new session or refreshed page reads the saved choice.
 
 ## Storage and payments
 

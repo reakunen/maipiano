@@ -2005,17 +2005,12 @@ dialog h3 {
 }
 .auth-panel .avatar-grid {
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: clamp(12px, 4vw, 16px);
   width: min(100%, 344px);
   margin: 8px auto;
 }
-/* Center the three original trios above the four new players. */
-.avatar-grid label:nth-child(-n + 9):nth-child(3n + 1) {
-  grid-column-start: 2;
-}
 .avatar-grid label {
-  grid-column-end: span 2;
   position: relative;
   cursor: pointer;
 }

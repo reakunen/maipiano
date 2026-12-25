@@ -20,7 +20,7 @@ prop. The face and prop need to read at 38 pixels across.
 
 Draw these from left to right.
 Top row — a cream kitten playing a red accordion, a black kitten blowing
-a gold trumpet, a silver tabby striking a rainbow xylophone.
+a gold saxophone, a silver tabby striking a rainbow xylophone.
 Middle row — a ginger kitten plucking a harp, a calico playing a violet
 keytar, a white kitten shaking a gold tambourine.
 Bottom row — a tuxedo kitten at a turntable, a brown tabby hugging a cello,
@@ -69,7 +69,7 @@ This 1254 × 1254 PNG uses a 2 × 2 grid. The circle centers are at x coordinate
 
 | Row | Left | Right |
 | --- | --- | --- |
-| Top | `triangle` | `trumpet` |
+| Top | `triangle` | Retired, leave unused |
 | Bottom | `harp` | `accordion` |
 
 ## Adding another sheet to MaiPiano

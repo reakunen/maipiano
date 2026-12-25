@@ -46,4 +46,17 @@ test('Firebase UID keeps its original library across sign-in methods and revokes
   assert.equal(fallback, 'sheet-music', 'legacy accounts keep the original nine-cat assignment')
   const returning = await register(legacy, undefined, expiration)
   assert.equal((await identity(legacy, returning.device)).avatar, fallback)
+
+  const retired = identityId('demo', 'retired')
+  await writeJson(namespace(retired) + '/identity.json', {
+    name: 'Returning pianist',
+    owner: retired,
+    avatar: 'trumpet',
+    devices: [{ id: 'existing', until: expiration }],
+  })
+  const replacement = (await identity(retired, 'existing')).avatar
+  assert.ok(avatarIds.includes(replacement))
+  assert.ok(!avatarIds.includes('trumpet'))
+  const renewed = await register(retired, undefined, expiration)
+  assert.equal((await identity(retired, renewed.device)).avatar, replacement)
 })
