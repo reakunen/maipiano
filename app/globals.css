@@ -1336,9 +1336,18 @@ dialog h3 {
     font-size: 14px;
   }
 }
-@media (max-width: 985px) {
-  .tools .compact:first-of-type {
+@media (max-width: 1024px) {
+  .library,
+  .tools .account-link,
+  nav {
+    display: none;
+  }
+  .compact {
     display: flex;
+  }
+  .tools .icon {
+    width: 44px;
+    height: 44px;
   }
   .search {
     display: none;
@@ -1371,6 +1380,30 @@ dialog h3 {
   .tools {
     gap: 12px;
   }
+  nav.expanded {
+    display: grid;
+    gap: 0;
+    position: absolute;
+    inset: 100% 0 auto;
+    padding: 8px var(--gutter) 16px;
+    background: var(--panel);
+    box-shadow: 0 16px 25px var(--shadow);
+    height: auto;
+  }
+  nav a,
+  nav button {
+    height: 48px;
+  }
+  nav .mobile-account {
+    margin-top: 4px;
+    border-top: 1px solid var(--line);
+    color: var(--violet);
+  }
+  nav a.active:after {
+    display: none;
+  }
+}
+@media (max-width: 985px) {
   .grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -1397,16 +1430,8 @@ dialog h3 {
   .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .library,
-  .tools .account-link:not(.avatar),
-  nav {
-    display: none;
-  }
   .top {
     height: 68px;
-  }
-  .compact {
-    display: flex;
   }
   .logo {
     font-size: 21px;
@@ -1415,28 +1440,6 @@ dialog h3 {
   .logo img {
     height: 28px;
     width: 28px;
-  }
-  nav.expanded {
-    display: grid;
-    gap: 0;
-    position: absolute;
-    inset: 100% 0 auto;
-    padding: 8px var(--gutter) 16px;
-    background: var(--panel);
-    box-shadow: 0 16px 25px var(--shadow);
-    height: auto;
-  }
-  nav a,
-  nav button {
-    height: 48px;
-  }
-  nav .mobile-account {
-    margin-top: 4px;
-    border-top: 1px solid var(--line);
-    color: var(--violet);
-  }
-  nav a.active:after {
-    display: none;
   }
   .actions .btn {
     font-size: 13px;
@@ -1738,7 +1741,7 @@ dialog h3 {
   justify-content: center;
   margin: 16px auto 0;
 }
-@media (min-width: 986px) and (max-width: 1300px) {
+@media (min-width: 1025px) and (max-width: 1300px) {
   .top {
     gap: 2.2vw;
   }
@@ -1758,27 +1761,9 @@ dialog h3 {
     gap: 1.8vw;
   }
 }
-@media (min-width: 781px) and (max-width: 900px) {
-  .top {
-    gap: 2vw;
-  }
-  .tools {
-    gap: 12px;
-  }
-  nav {
-    gap: 1.4vw;
-  }
-  .account-link {
-    padding-inline: 8px;
-  }
-}
 @media (max-width: 650px) {
   .tools {
     gap: 8px;
-  }
-  .tools .icon {
-    width: 44px;
-    height: 44px;
   }
 }
 

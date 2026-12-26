@@ -14,10 +14,23 @@ export async function passwordFlows(browser, origin, secret) {
   const action = (label) => modal.getByRole('button', { name: label, exact: true })
   const fill = (label, value) => modal.getByLabel(label, { exact: true }).fill(value)
   const store = async (p = page) => (await p.request.get(origin + '/api/store')).json()
-  const account = async () => page.getByRole('button', { name: 'Your account' }).click()
+  const menu = page.getByRole('button', { name: 'Toggle menu' })
+  const account = async () => {
+    await expect(page.locator('.tools .account-link')).toBeHidden()
+    await menu.click()
+    await expect(page.locator('nav .cat-avatar')).toBeVisible()
+    await page.getByRole('button', { name: 'Your account' }).click()
+  }
+  const showSignIn = async () => {
+    await menu.click()
+    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled()
+  }
   const signIn = async (p = page, pass = password) => {
     const dlg = p.locator('dialog')
-    if (!(await dlg.isVisible())) await p.getByRole('button', { name: 'Sign in', exact: true }).click()
+    if (!(await dlg.isVisible())) {
+      if (p === page && (await menu.getAttribute('aria-expanded')) === 'false') await showSignIn()
+      await p.getByRole('button', { name: 'Sign in', exact: true }).click()
+    }
     await dlg.getByLabel('Email address').fill(email)
     await dlg.getByLabel('Password', { exact: true }).fill(pass)
     await dlg.getByRole('button', { name: 'Sign in', exact: true }).click()
@@ -79,6 +92,12 @@ export async function passwordFlows(browser, origin, secret) {
     assert.equal(member.password, true)
     assert.equal(member.google, false)
     assert.ok(avatarIds.includes(member.avatar))
+    await page.setViewportSize({ width: 1024, height: 1366 })
+    await expect(page.locator('.tools .account-link')).toBeHidden()
+    await menu.click()
+    await expect(page.locator('nav .cat-avatar')).toBeVisible()
+    await menu.click()
+    await page.setViewportSize({ width: 390, height: 780 })
     await account()
     const appearance = modal.getByRole('group', { name: 'Appearance' })
     const radio = (name) => appearance.getByRole('radio', { name })
@@ -189,6 +208,7 @@ export async function passwordFlows(browser, origin, secret) {
     await signIn(other)
     assert.equal((await store(other)).user.id, member.id)
     await expect(other.locator(headerAvatar)).toHaveAttribute('data-avatar', avatar)
+    await expect(other.locator(headerAvatar)).toBeVisible()
     if (process.env.TEST_SCREENSHOTS) {
       await other.emulateMedia({ colorScheme: 'dark' })
       await other.locator('.tools .account-link').click()
@@ -202,7 +222,7 @@ export async function passwordFlows(browser, origin, secret) {
     await expect(action('Import items from this device')).toHaveCount(0)
     await expect(action('Sign out everywhere')).toHaveCount(0)
     await action('Sign out').click()
-    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled()
+    await showSignIn()
     assert.equal((await store(other)).user.id, member.id)
     await signIn()
     await account()
@@ -236,7 +256,7 @@ export async function passwordFlows(browser, origin, secret) {
     assert.equal((await store()).user.avatar, avatar)
     await account()
     await action('Sign out').click()
-    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled()
+    await showSignIn()
     await page.context().addCookies(beforeReset)
     assert.equal((await store()).user, null)
     await signIn(page, password + 'C')
@@ -253,7 +273,7 @@ export async function passwordFlows(browser, origin, secret) {
     await redeem('update', { oobCode: change.oobCode })
     email = nextEmail
     await action('Sign out').click()
-    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled()
+    await showSignIn()
     await signIn(page, password + 'C')
     assert.equal((await store()).user.id, member.id)
     assert.equal((await store()).user.name, 'Test pianist')
