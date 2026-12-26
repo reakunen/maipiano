@@ -226,11 +226,11 @@ export function ScoreView({ piece }: { piece: Piece }) {
               </div>
             )}
           </div>
-          <small>
-            {!midi && piece.preview
-              ? piece.preview.kind + ' · ' + piece.preview.credit
-              : 'Piano playback from Mutopia MIDI'}
-          </small>
+          {!midi && piece.preview && (
+            <small>
+              {piece.preview.kind} · {piece.preview.credit}
+            </small>
+          )}
         </aside>
       )}
     </ScoreReader>

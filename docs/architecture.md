@@ -115,6 +115,8 @@ Only internally generated MusicXML goes to Verovio. Editor-only note IDs connect
 
 ## MP3 conversion
 
+The homepage footer omits the MP3 converter. It remains available on Transcribe and in the footer on other storefront pages.
+
 The [converter](../app/converter.tsx) accepts local WAV, M4A, AAC, FLAC, OGG, MP4, MOV and WebM files with browser-decodable mono or stereo audio, up to five minutes and 100 MB. [Conversion](../lib/convert-mp3.ts) uses Web Audio and LAME locally at 44.1 kHz and 192 kbps. The output can be downloaded or passed to the Transcribe page. Conversion requires no API, cloud upload or account. The sheet music handoff requires sign-in. The converted recording and link are temporarily saved in the same tab’s local draft until the sign-in redirect returns. A Spotify or YouTube link travels with the optional transcription as a reference only. With a link alone, the converter points uploaders to YouTube Studio for their own MP4 or asks for the original recording for a Spotify link. No streaming audio is fetched.
 
 ## Audio transcription and review

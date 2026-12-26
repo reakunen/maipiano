@@ -21,10 +21,18 @@ function silence(channels) {
   return wav
 }
 
+async function openConverter(page) {
+  const converter = page.getByRole('button', { name: 'MP3 converter', exact: true })
+  await expect(page.locator('.hero')).toBeVisible()
+  await expect(converter).toHaveCount(0)
+  await page.locator('footer a[href="/browse"]').click()
+  await converter.click()
+}
+
 // Called with a signed-in test account. The converter itself stays free for guests.
 exports.verifyConverterHandoff = async function verifyConverterHandoff(page) {
   const button = (name) => page.getByRole('button', { name, exact: true })
-  await button('MP3 converter').click()
+  await openConverter(page)
   await page.getByLabel('Optional reference link').fill('https://open.spotify.com/track/example')
   await page.locator('dialog input[type=file]').setInputFiles({
     name: 'Silent.wav',
@@ -53,7 +61,7 @@ async function run() {
       if (url.protocol.startsWith('http') && (url.origin !== origin || request.method() !== 'GET'))
         unexpected.push(url.pathname)
     })
-    await button('MP3 converter').click()
+    await openConverter(page)
     const input = page.locator('input[type=file]')
     const reference = page.getByLabel('Optional reference link')
     await reference.fill('https://youtu.be/example')

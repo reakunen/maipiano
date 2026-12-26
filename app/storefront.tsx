@@ -678,7 +678,7 @@ export function Storefront({
             <Link href="/library" onClick={clear}>
               My Library
             </Link>
-            <button onClick={() => open('converter')}>MP3 converter</button>
+            {!home && <button onClick={() => open('converter')}>MP3 converter</button>}
             {theme.selector}
           </div>
         </footer>
