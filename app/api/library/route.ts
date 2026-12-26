@@ -73,9 +73,7 @@ export async function GET(request: Request) {
     }
     const offset = Number(params.get('offset') || 0)
     if (!Number.isSafeInteger(offset) || offset < 0) return failure('Invalid offset.', 400)
-    const page = await library.list(offset)
-    const likes = page.favorites ? await likeCounts().catch(() => undefined) : undefined
-    return json({ ...page, likes })
+    return json(await library.list(offset))
   } catch {
     return failure('Could not load the library.', 503)
   }

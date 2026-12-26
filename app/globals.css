@@ -706,23 +706,6 @@ h2 {
   position: relative;
   z-index: 2;
 }
-.heart {
-  border-radius: 50%;
-  width: 36px;
-  height: 36px;
-  color: var(--ink);
-}
-.cover .heart {
-  margin-left: auto;
-  width: auto;
-  min-width: 36px;
-  padding-inline: 8px;
-  gap: 8px;
-  border-radius: 6px;
-}
-.cover .heart svg {
-  stroke-width: 1.65;
-}
 .like-count {
   font-size: 13px;
   font-weight: 550;
@@ -732,13 +715,6 @@ h2 {
   padding-left: 8px;
   border-left: 1px solid var(--line);
   color: var(--muted);
-}
-.heart.saved,
-.heart:hover:not(:disabled) {
-  color: var(--violet);
-}
-.heart:hover:not(:disabled) {
-  background: var(--soft);
 }
 .play {
   width: 40px;
@@ -781,11 +757,6 @@ h2 {
     gap: 8px;
     padding: 4px 8px;
   }
-  .cover .heart {
-    gap: 4px;
-    padding-inline: 4px;
-  }
-  .cover .like-count,
   .duration {
     font-size: 13px;
   }
@@ -799,13 +770,6 @@ h2 {
     gap: 4px;
     padding: 4px;
   }
-  .cover .heart {
-    padding-inline: 0;
-  }
-  .cover .heart svg {
-    width: 16px;
-  }
-  .cover .like-count,
   .duration {
     font-size: 12px;
   }
@@ -1220,12 +1184,6 @@ progress {
   font-size: 24px;
   margin: 0 0 4px;
   line-height: 1.1;
-}
-.summary .heart {
-  margin-left: auto;
-  border: 1px solid var(--line);
-  height: 40px;
-  width: 40px;
 }
 .info {
   gap: 12px;

@@ -9,7 +9,7 @@ export type Dialog = 'converter' | 'account' | Upload
 
 type Shop = {
   player: ReturnType<typeof import('./player').usePlayer>
-  favorite: (piece: Piece, label?: boolean) => ReactNode
+  favorite: (piece: Piece) => ReactNode
   signInToBuy: (piece: Piece) => void
   ready: boolean
   libraryUnavailable: boolean

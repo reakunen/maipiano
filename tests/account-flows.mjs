@@ -253,11 +253,13 @@ try {
     assert(!JSON.stringify(counts).includes(user.id))
     return counts['clair-de-lune']
   }
+  await expect(page.locator('.card .like-count, .card .lucide-heart')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Clair de Lune', exact: true }).click()
   await expect(save.locator('.like-count')).toHaveText('0')
   await save.click()
   await expect(remove.locator('.like-count')).toHaveText('1')
   await expect.poll(publicCount).toBe(1)
-  await page.getByRole('link', { name: 'Clair de Lune', exact: true }).click()
+  await page.reload()
   await expect(remove.locator('.like-count')).toHaveText('1')
   await remove.click()
   await expect(save.locator('.like-count')).toHaveText('0')
@@ -268,6 +270,7 @@ try {
   await page.locator('header .library').click()
   await page.getByRole('link', { name: 'Favorites (1)' }).click()
   await expect(page.locator('main article')).toContainText('Clair de Lune')
+  await expect(page.locator('.card .like-count, .card .lucide-heart')).toHaveCount(0)
   await button('Play Clair de Lune').click()
   const previewPlayer = page.locator('.player')
   await expect(previewPlayer.getByRole('button', { name: 'Pause Clair de Lune' })).toBeVisible()

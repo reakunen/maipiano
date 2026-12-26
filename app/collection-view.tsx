@@ -216,7 +216,7 @@ export function CollectionView(props: CollectionProps) {
             {library
               ? 'Your purchases will appear here.'
               : liked && !favorites.length
-                ? 'Tap the heart on a piece to save it here.'
+                ? 'Open a piece and choose “Save score” to add it here.'
                 : 'No matching pieces. Try a different title, composer, or level.'}
           </p>
           <Link href="/browse" onClick={clear} className="inline-link">

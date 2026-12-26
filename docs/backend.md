@@ -94,7 +94,7 @@ For deployed workers, [configure and confirm SNS email delivery](background-jobs
 
 The account favorites and the corresponding per-piece counts change in a single transaction. The public endpoint queries the counts partition only.
 
-To check locally, run `npm test` for existing favorites and competing writes. The account emulator checks that saving and removing on different pages updates the public count. `GET /api/likes` returns only numeric totals keyed by score ID. An unconfigured demo shows zero counts. If a transaction fails, neither side changes.
+To check locally, run `npm test` for existing favorites and competing writes. The account emulator checks that saving and removing a score in the reader updates the public count across reloads. The carousel test checks that the homepage skips the likes request. `GET /api/likes` returns only numeric totals keyed by score ID. An unconfigured demo shows zero counts. If a transaction fails, neither side changes.
 
 ## Checks
 

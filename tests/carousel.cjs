@@ -7,6 +7,10 @@ async function run() {
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 960 }, hasTouch: true })
     const errors = []
+    const likes = []
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/api/likes') likes.push(request.url())
+    })
     page.on('pageerror', (error) => errors.push(error.message))
     await page.goto(process.env.TEST_ORIGIN || 'http://localhost:3000', { waitUntil: 'networkidle' })
     const row = page.locator('#popular-track')
@@ -32,6 +36,8 @@ async function run() {
         .toBeLessThan(1)
     }
     await at(0, 4)
+    await expect(cards.locator('.like-count, .lucide-heart')).toHaveCount(0)
+    assert.deepEqual(likes, [])
     await next.dblclick()
     await at(2, 4)
     await previous.click()

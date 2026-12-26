@@ -202,7 +202,7 @@ export function ScoreView({ piece }: { piece: Piece }) {
               : 'Select a measure to hear it on piano.'}
           </p>
           <div className={styles.actions}>
-            {favorite(piece, true)}
+            {favorite(piece)}
             <button className="btn secondary" onClick={copyLink}>
               <Link2 size={18} /> Share
             </button>

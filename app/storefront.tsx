@@ -86,6 +86,7 @@ export function Storefront({
 }) {
   const pathname = usePathname()
   const router = useRouter()
+  const scorePage = pathname.startsWith('/scores/')
   const libraryScore = pathname.startsWith('/library/')
   const theme = useTheme()
   const editorPage = pathname === '/editor'
@@ -176,6 +177,31 @@ export function Storefront({
   const pending = useRef(new Set<string>())
   const issues = useRef(new Set<string>())
   useEffect(() => {
+    if (!scorePage) return
+    let request: AbortController | undefined
+    function loadCounts() {
+      if (pending.current.size) return
+      request?.abort()
+      request = new AbortController()
+      const { signal } = request
+      const revision = revisions.current
+      void fetch('/api/likes', { cache: 'no-store', signal })
+        .then(async (response) => {
+          if (!response.ok) return
+          const counts = await response.json()
+          if (!signal.aborted && revision === revisions.current) setLikes(counts)
+        })
+        .catch(() => {})
+    }
+    loadCounts()
+    window.addEventListener('focus', loadCounts)
+    return () => {
+      request?.abort()
+      window.removeEventListener('focus', loadCounts)
+    }
+  }, [scorePage])
+
+  useEffect(() => {
     if (upgradeBookmark()) return
     void expireDrafts().catch(() => {})
     let live = true
@@ -244,18 +270,9 @@ export function Storefront({
           '',
           location.pathname + (params.size ? '?' + params.toString() : '') + location.hash,
         )
-      if (!id) {
-        void fetch('/api/likes', { cache: 'no-store' })
-          .then(async (response) => {
-            if (!response.ok) return
-            const counts = await response.json()
-            if (live && seq === request) setLikes(counts)
-          })
-          .catch(() => {})
-        if (!first) return
-      }
+      if (!id && !first) return
       if (pending.current.size || issues.current.size) return
-      const results = id ? await accountLibrary(id) : { items: [], favorites: [], likes: undefined }
+      const results = id ? await accountLibrary(id) : { items: [], favorites: [] }
       if (
         !live ||
         seq !== request ||
@@ -267,7 +284,6 @@ export function Storefront({
       initialized = true
       setLibraryUnavailable(false)
       setFavorites(results.favorites)
-      if (results.likes) setLikes(results.likes)
       setUploads(results.items)
     }
     const load = () => {
@@ -442,7 +458,7 @@ export function Storefront({
       notify('Could not delete the transcription.')
     }
   }
-  function favorite(piece: Piece, label = false) {
+  function favorite(piece: Piece) {
     const active = favorites.includes(piece.id)
     const count = likes[piece.id]
     const description =
@@ -452,7 +468,7 @@ export function Storefront({
     }
     return (
       <button
-        className={label ? 'btn secondary' : 'icon heart ' + (active ? 'saved' : '')}
+        className="btn secondary"
         aria-label={(active ? 'Remove from favorites: ' : 'Save to favorites: ') + piece.title}
         aria-pressed={active}
         aria-description={description}
@@ -480,7 +496,7 @@ export function Storefront({
         }}
       >
         <Heart size={19} fill={active ? 'currentColor' : 'none'} />
-        {label && (active ? 'Saved' : 'Save score')}
+        {active ? 'Saved' : 'Save score'}
         {count !== undefined && <span className="like-count">{compactCount.format(count)}</span>}
       </button>
     )
@@ -493,7 +509,6 @@ export function Storefront({
           <div className="cover-controls">
             {player.button(piece)}
             <span className="duration">{piece.duration}</span>
-            {favorite(piece)}
           </div>
         </div>
         <div className="card-title">
@@ -512,7 +527,6 @@ export function Storefront({
     )
   }
   const home = pathname === '/'
-  const scorePage = pathname.startsWith('/scores/')
   const libraryTab = pathname === '/library' || pathname === '/favorites'
   const library = libraryScore || libraryTab
   const toast = msg ? (
