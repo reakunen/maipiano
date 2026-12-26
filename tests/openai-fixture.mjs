@@ -22,7 +22,20 @@ globalThis.fetch = async (input, init) => {
   assert.equal(payload.text.format.strict, true)
   assert.equal(payload.text.format.schema.additionalProperties, false)
   if (++calls > 1) return Response.json({ error: { code: 'credit_balance_exhausted' } }, { status: 429 })
-  const text = JSON.stringify({ meter: '3/8', pulse: 'half', fifths: 0 })
+  assert.ok(!JSON.stringify(payload).includes('Test pianist'))
+  assert.match(payload.input[0].content[1].text, /Hints .*: \[\[/)
+  const text = JSON.stringify({
+    meter: '3/8',
+    bpm: 96,
+    fifths: 0,
+    pickup: false,
+    notes: [
+      [0, 8, 48, 64, 2],
+      [0, 4, 64, 82, 1],
+      [12, 4, 67, 78, 1],
+      [32, 4, 60, 80, 1],
+    ],
+  })
   return Response.json({
     status: 'completed',
     output: [{ type: 'reasoning' }, { type: 'message', content: [{ type: 'output_text', text }] }],

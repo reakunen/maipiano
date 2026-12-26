@@ -14,6 +14,7 @@ type Shop = {
   ready: boolean
   libraryUnavailable: boolean
   transcription: ReactNode
+  generate: (item: Upload, file?: File, pcm?: ArrayBuffer) => Promise<void>
   open: (dialog: Dialog) => void
   card: (piece: Piece) => ReactNode
   store: Store
@@ -23,7 +24,6 @@ type Shop = {
   saveCopy: (item: Upload) => void
   recordingControls: (item: Upload) => {
     edit: (item: Upload) => void
-    onUpdate: (item: Upload) => void
     onDelete: (item: Upload) => void
     syncing: boolean
     retry?: () => void

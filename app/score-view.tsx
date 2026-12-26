@@ -7,6 +7,7 @@ import { measureMap, type Measure } from '@/lib/measures'
 import type { PlaybackSource } from './player'
 import {
   BookOpen,
+  Music2,
   ChevronLeft,
   Link2,
   Maximize,
@@ -19,10 +20,11 @@ import {
   SkipBack,
 } from 'lucide-react'
 import type { Piece } from '@/lib/catalog'
-import { sheetPreview, time, type Item } from '@/lib/library'
+import { readScore, sheetPreview, time, type Item } from '@/lib/library'
 import { useShop } from './shop-context'
 import { ScoreActions } from './dialogs'
 import { Skeleton, SheetSkeleton } from './skeletons'
+import PianoRoll, { type RollNote } from './piano-roll'
 import { Difficulty } from './difficulty'
 import styles from './score-view.module.css'
 
@@ -168,7 +170,7 @@ export function ScoreView({ piece }: { piece: Piece }) {
         <Pages key={pdf} piece={piece} pdf={pdf} onReady={setPrintable} playback={playback} />
       )}
     >
-      {(midi) => (
+      {(midi, roll) => (
         <aside className={styles.details} aria-label="Score details">
           <Link href="/browse">
             <ChevronLeft size={16} /> Sheet Music
@@ -192,7 +194,13 @@ export function ScoreView({ piece }: { piece: Piece }) {
               <dd>{piece.pages}</dd>
             </div>
           </dl>
-          <p className={styles.tip}>Select a measure to hear it on piano.</p>
+          <p className={styles.tip}>
+            {roll
+              ? access
+                ? 'Follow the falling notes as they reach the keys.'
+                : 'Piano roll preview · First 30 seconds. Buy the score for the full piano roll.'
+              : 'Select a measure to hear it on piano.'}
+          </p>
           <div className={styles.actions}>
             {favorite(piece, true)}
             <button className="btn secondary" onClick={copyLink}>
@@ -229,6 +237,69 @@ export function ScoreView({ piece }: { piece: Piece }) {
   )
 }
 
+function RollView({ piece, preview }: { piece: Item; preview: boolean }) {
+  const { player } = useShop()
+  const [notes, setNotes] = useState<RollNote[]>()
+  const [error, setError] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const selected = player.current?.id === piece.id
+  useEffect(() => {
+    let live = true
+    async function load() {
+      const score = await readScore(piece, preview)
+      const playing = 'score' in piece ? (await import('@/lib/engraving')).edition(score) : score
+      const seconds = 60 / playing.bpm
+      const events = playing.notes
+        .filter((n) => n.pitch >= 21 && n.pitch <= 108)
+        .map(({ start, duration, pitch, velocity, staff }): RollNote => ({
+          pitch,
+          velocity,
+          start: start * seconds,
+          end: (start + duration) * seconds,
+          staff: staff ?? (pitch < 60 ? 2 : 1),
+        }))
+        .sort((a, b) => a.start - b.start)
+      if (!events.length) throw new Error('Empty score')
+      if (live) setNotes(events)
+    }
+    load().catch(() => {
+      if (live) setError(true)
+    })
+    return () => {
+      live = false
+    }
+  }, [piece, preview, attempt])
+  return (
+    <div className={styles.rollStage}>
+      {error ? (
+        <div role="alert">
+          Couldn’t load the piano roll.{' '}
+          <button
+            className="inline-link"
+            onClick={() => {
+              setError(false)
+              setAttempt(attempt + 1)
+            }}
+          >
+            Try again
+          </button>
+        </div>
+      ) : notes ? (
+        <PianoRoll
+          notes={notes}
+          position={selected ? player.position : 0}
+          playing={selected && player.playing}
+          currentTime={player.currentTime}
+        />
+      ) : (
+        <div role="status" aria-label="Loading piano roll">
+          <Skeleton width="176px" height={14} />
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function ScoreReader({
   piece,
   source,
@@ -246,7 +317,7 @@ export function ScoreReader({
   timeline: { bar: number; start: number }[]
   ratio?: number
   renderPages: (playback: Playback) => ReactNode
-  children: (midi: boolean) => ReactNode
+  children: (midi: boolean, roll: boolean) => ReactNode
 }) {
   const { player } = useShop()
   const singleZoom = useState(100)
@@ -256,6 +327,7 @@ export function ScoreReader({
   const selected = player.current?.id === piece.id
   const stage = useRef<HTMLDivElement>(null)
   const [midi, setMidi] = useState(true)
+  const [roll, setRoll] = useState(false)
   const canPair = source !== 'excerpt' && pages.length > 1
   const spread = canPair && paired
   const expanded = singleExpanded || spread
@@ -296,8 +368,30 @@ export function ScoreReader({
       behavior: 'instant',
     })
   }, [spread, zoom])
-  const playbackSource = midi ? source : 'preview'
-  const length = selected && player.length !== undefined ? player.length : midi ? duration : 30
+  // Letter editions have full listening tracks, but only the public 30-second
+  // excerpt has note data until purchase. Never fetch the paid score for them.
+  const playbackSource = !midi ? 'preview' : roll && source === 'letter' ? 'excerpt' : source
+  const length =
+    selected && player.length !== undefined
+      ? player.length
+      : playbackSource === 'excerpt' || !midi
+        ? 30
+        : duration
+  function toggleRoll() {
+    if (!midi) {
+      player.stop()
+      setMidi(true)
+    } else if (selected && source === 'letter') {
+      const at = player.currentTime()
+      void player.toggle(
+        piece,
+        roll ? 'letter' : 'excerpt',
+        !roll && at >= 30 ? 0 : at,
+        player.playing || player.loading,
+      )
+    }
+    setRoll(!roll)
+  }
   function playFrom(seconds: number) {
     void player.toggle(piece, playbackSource, seconds)
   }
@@ -311,7 +405,7 @@ export function ScoreReader({
   useEffect(() => {
     const container = stage.current
     const current = container?.querySelector('[aria-current]')
-    if (!active || !container || !current) return
+    if (roll || !active || !container || !current) return
     const view = container.getBoundingClientRect()
     // When a full spread fits, follow the entire row instead of cropping its first system.
     const bar = (spread && zoom === 100 ? current.parentElement! : current).getBoundingClientRect()
@@ -323,7 +417,7 @@ export function ScoreReader({
         left: horizontal ? bar.left - view.left - (view.width - bar.width) / 2 : 0,
         behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
       })
-  }, [active, zoom, expanded, ratio, spread])
+  }, [active, zoom, expanded, ratio, spread, roll])
   const playback: Playback = {
     measures: pages,
     active,
@@ -346,14 +440,15 @@ export function ScoreReader({
     if (!selected) return
     updateLoop(loop)
     return () => updateLoop(false)
-  }, [selected, loop, updateLoop, midi])
+  }, [selected, loop, updateLoop, playbackSource])
 
   return (
     <div className={styles.layout}>
       <section
         className={styles.reader}
         data-expanded={expanded}
-        data-excerpt={source === 'excerpt'}
+        data-excerpt={source === 'excerpt' && !roll}
+        data-roll={roll}
         aria-label="Score viewer"
       >
         <div className={styles.toolbar}>
@@ -380,6 +475,7 @@ export function ScoreReader({
                   onClick={() => {
                     if (midi !== (label === 'MIDI')) {
                       player.stop()
+                      setRoll(false)
                       setMidi(label === 'MIDI')
                     }
                   }}
@@ -389,18 +485,29 @@ export function ScoreReader({
               ))}
             </div>
           )}
-          <div className={styles.zoom}>
-            <button aria-label="Zoom out" disabled={zoom <= 50} onClick={() => setZoom(zoom - 25)}>
-              <Minus size={18} />
-            </button>
-            <button aria-label="Reset zoom" onClick={() => setZoom(100)}>
-              {zoom}%
-            </button>
-            <button aria-label="Zoom in" disabled={zoom >= 300} onClick={() => setZoom(zoom + 25)}>
-              <Plus size={18} />
-            </button>
-          </div>
-          {canPair && (
+          <button
+            className={styles.rollToggle}
+            onClick={toggleRoll}
+            aria-label={roll ? 'Show sheet music' : 'Piano roll'}
+            title={roll ? 'Show sheet music' : 'Show falling notes on the piano'}
+          >
+            {roll ? <Music2 size={18} /> : <Piano size={18} />}
+            <span>{roll ? 'Sheet music' : 'Piano roll'}</span>
+          </button>
+          {!roll && (
+            <div className={styles.zoom}>
+              <button aria-label="Zoom out" disabled={zoom <= 50} onClick={() => setZoom(zoom - 25)}>
+                <Minus size={18} />
+              </button>
+              <button aria-label="Reset zoom" onClick={() => setZoom(100)}>
+                {zoom}%
+              </button>
+              <button aria-label="Zoom in" disabled={zoom >= 300} onClick={() => setZoom(zoom + 25)}>
+                <Plus size={18} />
+              </button>
+            </div>
+          )}
+          {!roll && canPair && (
             <button
               className={styles.pair}
               aria-label="Two pages"
@@ -439,6 +546,7 @@ export function ScoreReader({
             }}
           />
         </div>
+        {roll && <RollView key={source} piece={piece} preview={source !== 'full'} />}
         <div ref={stage} className={styles.stage} tabIndex={0} aria-label="Sheet music">
           <div
             className={styles.paper}
@@ -452,7 +560,7 @@ export function ScoreReader({
           </div>
         </div>
       </section>
-      {children(midi)}
+      {children(midi, roll)}
     </div>
   )
 }

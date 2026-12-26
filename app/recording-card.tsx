@@ -8,10 +8,11 @@ import { Difficulty } from './difficulty'
 import { useShop } from './shop-context'
 
 const reviewLabels = {
-  queued: 'Review queued',
-  processing: 'Reviewing',
+  queued: 'GPT queued',
+  processing: 'Transcribing',
   applied: 'Reviewed',
-  unavailable: 'Review unavailable',
+  hybrid: 'GPT transcription',
+  unavailable: 'Local score',
 }
 
 type Preview = {

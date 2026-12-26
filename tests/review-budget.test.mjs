@@ -6,8 +6,8 @@ import { reserveReview, reviewBudgetCents, reviewCents } from '../lib/review-bud
 import { readJson, writeJson } from '../lib/storage.ts'
 
 test('account for bounded audio, prompt overhead and the full output allowance', () => {
-  assert.equal(reviewCents(sampleRate * 2), 6)
-  assert.equal(reviewCents(maxAudioBytes), 11)
+  assert.equal(reviewCents(sampleRate * 2), 11)
+  assert.equal(reviewCents(maxAudioBytes), 242)
 })
 
 test('share monthly review reservations across concurrent requests and fail closed', async (t) => {
@@ -27,7 +27,7 @@ test('share monthly review reservations across concurrent requests and fail clos
   process.env.OPENAI_MONTHLY_BUDGET_USD = '0'
   assert.equal(await reserveReview(maxAudioBytes), null)
   assert.equal(mock.objects.size, 0)
-  process.env.OPENAI_MONTHLY_BUDGET_USD = '0.22'
+  process.env.OPENAI_MONTHLY_BUDGET_USD = '4.84'
   const dec = new Date('2026-12-31T23:59:59Z')
   const jan = new Date('2027-01-01T00:00:00Z')
   const results = await Promise.all(Array.from({ length: 5 }, () => reserveReview(maxAudioBytes, dec)))
@@ -37,7 +37,7 @@ test('share monthly review reservations across concurrent requests and fail clos
   assert.ok(await reserveReview(maxAudioBytes, jan))
   await accepted[0]()
   await accepted[0]()
-  assert.equal((await readJson('usage/openai/2026-12.json')).value.reservedCents, 11)
+  assert.equal((await readJson('usage/openai/2026-12.json')).value.reservedCents, 242)
   assert.ok(await reserveReview(maxAudioBytes, dec))
   assert.equal(await reserveReview(maxAudioBytes, dec), null)
   await writeJson('usage/openai/2027-02.json', { reservedCents: -1 })

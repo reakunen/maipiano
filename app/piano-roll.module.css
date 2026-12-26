@@ -1,0 +1,49 @@
+.roll {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: linear-gradient(#11101c, #1a172a 68%, #2c2542);
+  overflow: hidden;
+}
+.roll canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.legend {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  padding: 16px 0 36px;
+  background: linear-gradient(#11101c, #11101cca 44%, transparent);
+  pointer-events: none;
+  color: #e3dfef;
+  font-size: 13px;
+  font-weight: 500;
+}
+.legend span {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.legend span::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: #52dec9;
+}
+.legend span + span::before {
+  background: #b293ff;
+}
+@media (max-height: 480px) {
+  .legend {
+    padding: 8px 0 16px;
+    font-size: 12px;
+  }
+}

@@ -31,7 +31,16 @@ const localFetch = globalThis.fetch
 let s3, provider
 
 function success() {
-  const text = JSON.stringify({ meter: '3/8', pulse: 'half', fifths: -2 })
+  const text = JSON.stringify({
+    meter: '3/8',
+    bpm: 96,
+    fifths: -2,
+    pickup: false,
+    notes: [
+      [0, 8, 53, 75, 2],
+      [0, 4, 65, 99, 1],
+    ],
+  })
   return Response.json({
     status: 'completed',
     output: [{ type: 'message', content: [{ type: 'output_text', text }] }],
@@ -46,7 +55,7 @@ before(async () => {
 after(() => s3.close())
 beforeEach((t) => {
   s3.objects.clear()
-  process.env.OPENAI_MONTHLY_BUDGET_USD = '1'
+  process.env.OPENAI_MONTHLY_BUDGET_USD = '3'
   provider = t.mock.method(globalThis, 'fetch', async () => success())
 })
 
@@ -116,7 +125,9 @@ test('a two-minute direct upload survives concurrent delivery and an eight-minut
   assert.equal(Buffer.from(audio.audio_url.split(',')[1], 'base64').length, bytes)
 
   const saved = await library.get(id)
-  assert.equal(saved.review, 'applied')
+  assert.equal(saved.review, 'hybrid')
+  assert.equal(saved.detectedTempo, 96)
+  assert.match(request.input[0].content[1].text, /\[8,16,60\]/)
   const archived = [...s3.objects.entries()].filter(([path]) => path.includes('/exports/'))
   assert.equal(archived.length, 3)
   assert.ok(archived.every(([, value]) => value.revision === saved.revision && value.generatedBy === owner))
@@ -125,15 +136,19 @@ test('a two-minute direct upload survives concurrent delivery and an eight-minut
   )
   assert.deepEqual(saved.score, {
     ...item.score,
-    bpm: 45,
+    bpm: 96,
+    pickup: false,
     beats: 3,
     denominator: 8,
     fifths: -2,
-    notes: [{ ...item.score.notes[0], start: 0.5, duration: 1 }],
+    notes: [
+      { pitch: 53, staff: 2, start: 0, duration: 1, velocity: 75 / 127 },
+      { pitch: 65, staff: 1, start: 0, duration: 0.5, velocity: 99 / 127 },
+    ],
   })
   const [summary] = (await library.list(0)).items
-  assert.equal(summary.review, 'applied')
-  assert.equal(summary.bpm, 45)
+  assert.equal(summary.review, 'hybrid')
+  assert.equal(summary.bpm, 96)
 })
 
 test('a storage read failure can retry before any claim or charge', async () => {
@@ -148,7 +163,7 @@ test('a storage read failure can retry before any claim or charge', async () => 
   s3.objects.set(path, original)
   await deliver(job)
   assert.equal(provider.mock.callCount(), 1)
-  assert.equal((await library.get(id)).review, 'applied')
+  assert.equal((await library.get(id)).review, 'hybrid')
   assert.equal(await existingAudio(key, 'pcm'), 0)
 })
 
@@ -200,7 +215,7 @@ test('job IDs cannot cross accounts even when both accounts have the same score 
   assert.equal(await existingAudio(first.key, 'pcm'), bytesPerSecond)
   await deliver(first.job)
   assert.equal(provider.mock.callCount(), 1)
-  assert.equal((await library.get(id)).review, 'applied')
+  assert.equal((await library.get(id)).review, 'hybrid')
   assert.equal((await collection(other).get(id)).review, 'queued')
   assert.equal(await existingAudio(second.key, 'pcm'), bytesPerSecond)
 })

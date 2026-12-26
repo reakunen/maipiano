@@ -120,10 +120,9 @@ try {
       headers: {
         origin: from,
         'x-piano-user': user.id,
-        'x-piano-tempo': '90',
-        'content-type': queued ? 'application/json' : 'audio/pcm',
+        'content-type': 'application/json',
       },
-      data: queued ? { action: 'prepare', id: crypto.randomUUID(), size: 2 } : Buffer.alloc(2),
+      data: { action: 'prepare', mode: 'hybrid', id: crypto.randomUUID(), size: 2 },
     })
   assert.equal((await review(origin)).status(), 401)
   assert.equal((await review('https://other.invalid')).status(), 403)
@@ -336,39 +335,38 @@ try {
     }
     await pay.click()
     await page.getByText('Complete test payment').click()
-    await expect(button('Create sheet music')).toBeEnabled({ timeout: 15000 })
-    await expect(page.locator('main')).toContainText('Payment confirmed')
-    if (cancelFirst) {
-      assert.equal(checkout.sessions.size, 1)
-      await checkClip()
-      await expect(sendAudio).toBeChecked()
-      await expect(page.getByLabel('Piano style')).toHaveValue('Jazz piano')
-      await expect(page.getByLabel('PDF spacing')).toHaveValue('Spacious')
-      await expect(page.getByLabel(/Save original audio/)).toBeChecked()
-      await expect(page.getByRole('radio', { name: 'Intermediate' })).toBeChecked()
-    }
-    await button('Create sheet music').click()
+    await page.waitForURL('**/transcribe/generating*', { timeout: 15000 })
+    await expect(page.locator('main')).toContainText('Payment confirmed', { timeout: 15000 })
+    await expect(button('Create sheet music')).toHaveCount(0)
+    if (cancelFirst) assert.equal(checkout.sessions.size, 1)
   }
   await payIfNeeded(true)
   await expect.poll(async () => (await items())[0]?.audioExt, { timeout: 40000 }).toBe('mp3')
   if (queue) {
-    await expect(page.locator('.info')).toContainText('Review queued')
+    await expect(page.locator('main')).toContainText('You can close this tab')
+    await expect(page.locator('main')).toContainText('about 1 minute')
+    await page.screenshot({ path: 'test-results/workbench/generating.png' })
     await page.reload({ waitUntil: 'networkidle' })
+    await expect(page.locator('main')).toContainText('Waiting for GPT')
     await queue.deliver(user.id)
-    await page.goto(origin + '/library')
-    await page.reload({ waitUntil: 'networkidle' })
-    await page.locator('.record').click()
   }
-  await expect(page.locator(queue ? 'aside[aria-label="Score details"]' : '.summary')).toContainText(
-    'Intermediate',
-  )
-  await expect(page.locator('.info')).toContainText('3/8')
-  await expect(page.locator('.info')).toContainText('OpenAI reviewed')
+  const openScore = page.getByRole('link', { name: 'Open score', exact: true })
+  await expect(openScore).toBeVisible({ timeout: 25000 })
+  await openScore.click()
+  await expect(page.locator('aside[aria-label="Score details"]')).toContainText('Intermediate')
+  await expect(page.locator('aside[aria-label="Score details"]')).toContainText('3/8')
+  await expect(page.locator('.info')).toContainText('GPT transcription')
+  const details = page.locator('aside[aria-label="Score details"]')
+  for (const value of ['Jazz piano', 'Spacious', 'No sharps or flats', '96 BPM'])
+    await expect(details).toContainText(value)
+  await expect(details.locator('select')).toHaveCount(0)
+  await expect(button('Adjust score')).toHaveCount(0)
+  await page.screenshot({ path: 'test-results/workbench/score-details.png' })
   const reservedCents = () => {
     const entry = [...mock.objects.entries()].find(([path]) => path.includes('/app/usage/openai/'))
     return JSON.parse(entry[1].body.toString()).reservedCents
   }
-  assert.equal(reservedCents(), 6)
+  assert.equal(reservedCents(), 13)
   const [pdf] = await Promise.all([page.waitForEvent('download'), button('PDF').click()])
   assert.equal((await readFile(await pdf.path())).subarray(0, 4).toString(), '%PDF')
   assert.deepEqual(bytes, audio())
@@ -379,15 +377,15 @@ try {
   await expect(card.locator('.record-preview img')).toBeVisible({ timeout: 15000 })
   await expect(card).toContainText('Intermediate')
   await expect(card).toContainText('Original audio')
-  await expect(card).toContainText('Reviewed')
+  await expect(card).toContainText('GPT transcription')
   await page.locator('.record').click()
   await expect(page).toHaveURL(origin + '/library/' + (await items())[0].id)
   await page.reload()
   await expect(page.getByRole('region', { name: 'Score viewer' }).locator('img').first()).toBeVisible({
     timeout: 15000,
   })
-  await expect(page.locator('.info')).toContainText('3/8')
-  await expect(page.locator('.info')).toContainText('OpenAI reviewed')
+  await expect(page.locator('aside[aria-label="Score details"]')).toContainText('3/8')
+  await expect(page.locator('.info')).toContainText('GPT transcription')
   await expect(page.locator('.original')).toHaveText(/Original recording/)
   const signed = await api.post(origin + '/api/library', {
     headers: { origin, 'x-piano-user': user.id },
@@ -400,6 +398,9 @@ try {
   assert.equal(originalId, checkout.sessions.get('cs_test_0').metadata.order)
   const originalScore = (await library.get(originalId)).score
   assert.equal(originalScore.style, 'Jazz piano')
+  assert.equal(originalScore.bpm, 96)
+  assert.equal(originalScore.notes[0].staff, 2)
+  assert.equal(originalScore.notes.length, 4)
   assert.equal(originalScore.layout, 'Spacious')
   assert.equal(originalScore.composer, 'Test pianist')
   const exportsFor = (id) => [...mock.objects.keys()].filter((path) => path.includes('/exports/' + id + '/'))
@@ -417,6 +418,17 @@ try {
     ).status(),
     402,
   )
+  for (const action of ['save', 'import']) {
+    const response = await api.post(origin + '/api/library', {
+      headers: { origin, 'x-piano-user': user.id },
+      data: {
+        action,
+        item: { id: originalId, created: Date.now(), score: { ...originalScore, level: 'Beginner' } },
+      },
+    })
+    assert.equal(response.status(), 409)
+  }
+  assert.deepEqual((await library.get(originalId)).score, originalScore)
   console.log('Transcription purchase, cancel, resume, ownership and all three exports verified')
   await button('Edit MusicXML').click()
   await expect(page).toHaveURL(origin + '/editor?score=' + originalId)
@@ -433,7 +445,7 @@ try {
   assert.equal(copy.score.title, 'Edited version')
   assert(copy.score.notes.length < originalScore.notes.length)
   assert.equal(copy.audioExt, undefined)
-  assert.equal(reservedCents(), 6)
+  assert.equal(reservedCents(), 13)
   await button('Delete transcription').click()
   await button('Delete').click()
   await expect.poll(async () => (await items()).length).toBe(1)
@@ -456,17 +468,14 @@ try {
   await page.getByRole('radio', { name: 'Intermediate' }).check()
   await button('Create sheet music').click()
   if (queue) {
-    await expect(page.locator('.info')).toContainText('Review queued', {
-      timeout: 40000,
-    })
+    await expect(page.locator('main')).toContainText('Waiting for GPT', { timeout: 40000 })
     await queue.deliver(user.id)
-    await expect(page.locator('.info')).toContainText('Review unavailable', {
-      timeout: 22000,
-    })
-  } else await expect(page.locator('.toast')).toContainText('local score is ready', { timeout: 40000 })
-  await expect(page.locator('.info')).toContainText('4/4')
-  await expect(page.locator('.info')).toContainText('Review unavailable')
-  assert.equal(reservedCents(), 6)
+  }
+  await expect(page.locator('main')).toContainText('GPT was unavailable', { timeout: 45000 })
+  await openScore.click()
+  await expect(page.locator('aside[aria-label="Score details"]')).toContainText('4/4')
+  await expect(page.locator('.info')).toContainText('GPT unavailable')
+  assert.equal(reservedCents(), 13)
   const [localPdf] = await Promise.all([page.waitForEvent('download'), button('PDF').click()])
   assert.equal((await readFile(await localPdf.path())).subarray(0, 4).toString(), '%PDF')
   await button('Delete transcription').click()

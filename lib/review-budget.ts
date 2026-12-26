@@ -1,17 +1,18 @@
-import { sampleRate } from './notation'
+import { transcriptionLimits } from './hybrid-score'
 import { updateJson } from './storage'
 
 // Standard short-context Astra prices, in millionths of a dollar per token.
 // https://developers.openai.com/api/docs/pricing#audio-understanding
-export const maxReviewOutput = 1200
-const promptAllowance = 1000
+const promptAllowance = 2048
 const inputRate = 8
 const outputRate = 40
 
 // Round audio up to a whole second and the reservation up to a whole cent.
 export function reviewCents(bytes: number) {
-  const seconds = Math.ceil(bytes / (2 * sampleRate))
-  return Math.ceil(((promptAllowance + seconds * 20) * inputRate + maxReviewOutput * outputRate) / 10000)
+  const { seconds, hints, maxOutput } = transcriptionLimits(bytes)
+  return Math.ceil(
+    ((promptAllowance + seconds * 20 + hints * 12) * inputRate + maxOutput * outputRate) / 10000,
+  )
 }
 
 export function reviewBudgetCents() {

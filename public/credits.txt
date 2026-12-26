@@ -42,10 +42,8 @@ https://commons.wikimedia.org/wiki/File%3AGymnopedie_No._1..ogg
 Prelude in C Major, BWV 846 · Kimiko Ishizaka
 https://commons.wikimedia.org/wiki/File%3AKimiko_Ishizaka_-_Bach_-_Well-Tempered_Clavier%2C_Book_1_-_01_Prelude_No._1_in_C_major%2C_BWV_846.ogg
 
-Clair de Lune · Sampled Steinway B · 30-second preview
-Opening six measures, Fromont 1905 via Mutopia 1778. MaiPiano phrasing and dynamics.
-Stereo pedal-down Steinway B keys, VCSL, CC0 1.0, velocity layer 2.
-https://github.com/sgossner/VCSL/tree/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus
+Clair de Lune · Claude Debussy · 30-second excerpt
+Recording supplied to MaiPiano. Performer uncredited. Trimmed, loudness adjusted and faded.
 
 Other catalog previews and the downloadable piano MP3s use Mutopia MIDI data.
 

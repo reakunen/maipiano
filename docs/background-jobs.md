@@ -2,9 +2,9 @@
 
 **Decision** — Use direct S3 uploads, a standard SQS queue and one Lambda worker in `us-west-2`. The [SAM template](../infra/background.yaml) describes the deployment. Adding these files to the repository creates no cloud resources.
 
-The browser still detects notes with [Basic Pitch](../lib/transcribe.ts) and generates [MusicXML](../lib/musicxml.ts) and [PDF](../lib/exports.ts). The optional [GPT-6.3 Astra review](../lib/openai-notation.ts) estimates meter, key signature and pulse. The local score remains playable if review fails. Both the initial save and a successful review archive the complete PDF, MusicXML and MP3 revision in private S3. The server verifies paid access before queueing. Full server-side note detection remains future work.
+The browser saves a [Basic Pitch draft](../lib/transcribe.ts). With explicit consent, [GPT-6.3 Astra](../lib/openai-notation.ts) transcribes the selected audio with the draft as a guide. The worker validates the full note sequence, staff assignments, tempo, pickup, meter and key. Both the initial save and a successful transcription archive a complete PDF, MusicXML and MP3 revision in private S3. A failed job leaves the local score playable. The server verifies paid access before queueing.
 
-[Configuration](../lib/queue.ts) selects the review path. Set `REVIEW_QUEUE_URL` to enable queued review. Without it, only loopback development sites with `OPENAI_API_KEY` can run synchronous reviews. A zero monthly budget disables review. The deployed web server needs no OpenAI key in queue mode.
+[Configuration](../lib/queue.ts) selects the transcription path. Set `REVIEW_QUEUE_URL` to enable queued transcription. Without it, only loopback development sites with `OPENAI_API_KEY` can run the worker through Next.js `after()`. A zero monthly budget disables GPT. The deployed web server needs no OpenAI key in queue mode.
 
 ## Why the audio takes a separate path
 
@@ -19,7 +19,7 @@ An eight-minute **processing time** is a design example. It fits the [worker's](
 1. Save the local score first. Require the verified Firebase session and explicit consent to send authorized audio. Check the origin on mutations. Derive the library owner server-side and verify ownership of the score on each request.
 2. Use [`POST /api/notation`](../app/api/notation/route.ts) with `prepare` to attach a unique job ID to the saved revision. Upload directly to `app/reviews/<owner>/<job-id>/audio.pcm` using a five-minute PUT URL signed for the exact length, PCM type and no overwrite. The `submit` action checks the object and returns HTTP 202 after enqueueing. SQS carries only the opaque owner hash and job ID.
 3. [SQS can deliver duplicates](https://docs.aws.amazon.com/lambda/latest/dg/with-sqs.html). Use an [S3 conditional write](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html) on the library index to claim the saved revision before reserving budget and calling OpenAI. Retry safe storage operations. If a worker dies after submission, keep the reservation and avoid automatically resubmitting an uncertain paid call. An interrupted review may therefore need manual follow-up.
-4. Validate the reply and update only the claimed revision. Discard late results after edits or deletion. [Library status](../lib/collection.ts) moves from queued to processing to applied or unavailable. Queued jobs become unavailable after six hours and processing jobs after 15 minutes. Delete temporary PCM on completion or failure. Original recording storage is a separate opt-in.
+4. Validate the reply and update only the claimed revision. Discard late results after edits or deletion. [Library status](../lib/collection.ts) moves from queued to processing to hybrid or unavailable. Queued jobs become unavailable after six hours and processing jobs after 15 minutes. Delete temporary PCM on completion or failure. Original recording storage is a separate opt-in.
 
 ## Deployment checklist
 

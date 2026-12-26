@@ -113,7 +113,7 @@ exports.verifyTranscription = async function verifyTranscription(page, mp3, payI
     await page.getByRole('radio', { name: 'Advanced' }).check()
     await expect(page.locator('main [role=alert]')).toContainText('could not be decoded')
     await expect(button('Create sheet music')).toBeDisabled()
-    // A longer clip exercises paging before and after a notation edit.
+    // A longer clip exercises paging in a saved score.
     await upload.setInputFiles({
       name: 'Bach excerpt 前奏曲.mp3',
       mimeType: 'audio/mpeg',
@@ -129,11 +129,7 @@ exports.verifyTranscription = async function verifyTranscription(page, mp3, payI
     await expect(page.locator('.preview img')).toHaveAttribute('alt', /page 2$/)
     await button('Previous page').click()
     await expect(page.locator('.preview img')).toHaveAttribute('alt', /page 1$/)
-    await button('Adjust score').click()
-    await page.getByLabel('Quarter notes per minute').selectOption({ index: 0 })
-    await page.getByLabel('Time signature').selectOption('3/4')
-    await button('Save changes').click()
-    await expect(page.locator('.info')).toContainText('3/4')
+    await expect(button('Adjust score')).toHaveCount(0)
     await preview()
     await shot('result')
     assert((await file('MusicXML')).includes('Bach excerpt 前奏曲'))
@@ -176,16 +172,7 @@ exports.verifyTranscription = async function verifyTranscription(page, mp3, payI
       sample.toString('latin1').match(/\/Type\s*\/Page\b/g)?.length,
       Number((await page.locator('.reader-tools small').textContent()).split(' of ')[1]),
     )
-    const counts = []
-    for (const level of ['Intermediate', 'Advanced', 'Beginner']) {
-      await button('Adjust score').click()
-      await page.getByLabel('Playing level').selectOption(level)
-      await button('Save changes').click()
-      await preview()
-      await expect(page.locator('.summary')).toContainText(level)
-      counts.push(Number((await page.locator('.summary p').textContent()).match(/(\d+) notes/)[1]))
-    }
-    assert(counts[1] >= counts[0] && counts[0] > counts[2])
+    await expect(button('Adjust score')).toHaveCount(0)
     await button('Delete transcription').click()
     await button('Delete').click()
     await expect(page.locator('dialog')).toHaveCount(0)
@@ -321,7 +308,7 @@ async function run() {
     const pianoPreview = page.waitForResponse(url + '/previews/clair-de-lune.mp3')
     await button('Play Clair de Lune').click()
     assert((await pianoPreview).ok())
-    await expect(page.locator('.player')).toContainText('Sampled Steinway B')
+    await expect(page.locator('.player')).toContainText('Recording · 30-second excerpt')
     await expect(page.locator('.player')).toContainText('Clair de Lune')
     await page.locator('.player [aria-label="Pause Clair de Lune"]').waitFor()
     await button('Close player').click()

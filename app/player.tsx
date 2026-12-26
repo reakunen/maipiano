@@ -41,7 +41,14 @@ export function usePlayer(notify: (text: string) => void) {
         notify('Press play again to listen.')
     }
   }
-  async function toggle(item: Item | Remote, mode: PlaybackSource = 'preview', start?: number) {
+  // The piano roll reads the media clock between React's slower timeupdate events.
+  const currentTime = useCallback(() => ref.current?.currentTime ?? 0, [])
+  async function toggle(
+    item: Item | Remote,
+    mode: PlaybackSource = 'preview',
+    start?: number,
+    autoplay = true,
+  ) {
     let audio = ref.current
     if (current?.id === item.id && audio && source.current === mode) {
       if (start !== undefined) {
@@ -101,7 +108,7 @@ export function usePlayer(notify: (text: string) => void) {
       }
       if (pendingStart.current) audio.currentTime = pendingStart.current
       setLoading(false)
-      await play(audio)
+      if (autoplay) await play(audio)
     } catch {
       if (ref.current === audio) {
         stop()
@@ -202,5 +209,6 @@ export function usePlayer(notify: (text: string) => void) {
     toggle,
     playing,
     syncAt,
+    currentTime,
   }
 }

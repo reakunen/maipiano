@@ -2,11 +2,11 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { ChevronLeft, PencilLine, Piano, Printer, SlidersHorizontal } from 'lucide-react'
+import { ChevronLeft, PencilLine, Piano, Printer } from 'lucide-react'
 import { time, type Upload } from '@/lib/library'
 import type { renderTranscription } from '@/lib/transcription-pages'
 import { useShop } from './shop-context'
-import { Adjust, Modal, RecordingFiles, ReviewInfo } from './dialogs'
+import { RecordingFiles, ReviewInfo } from './dialogs'
 import { Bars, ScoreReader } from './score-view'
 import { LibraryAccess, LibraryItem } from './library-access'
 import { SheetSkeleton } from './skeletons'
@@ -24,10 +24,10 @@ export function LibraryScore({ id }: { id: string }) {
 }
 
 function Transcription({ item }: { item: Upload }) {
-  const { recordingControls, player } = useShop()
-  const { syncing, edit, onUpdate, onDelete, retry } = recordingControls(item)
+  const { recordingControls } = useShop()
+  const { syncing, edit, onDelete, retry } = recordingControls(item)
   const { score } = item
-  const [adjust, setAdjust] = useState(false)
+  const fifths = score.fifths ?? 0
   const [sheets, setSheets] = useState<Sheets>()
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -81,7 +81,7 @@ function Transcription({ item }: { item: Upload }) {
         )
       }
     >
-      {() => (
+      {(_, roll) => (
         <aside className={styles.details} aria-label="Score details">
           <Link href="/library">
             <ChevronLeft size={16} /> My Library
@@ -105,43 +105,41 @@ function Transcription({ item }: { item: Upload }) {
               <dd>{sheets?.urls.length ?? '—'}</dd>
             </div>
           </dl>
-          {sheets?.timeline.length ? (
+          <dl className={styles.settings} aria-label="Score settings">
+            <div>
+              <dt>Piano style</dt>
+              <dd>{score.style ?? 'Original'}</dd>
+            </div>
+            <div>
+              <dt>PDF spacing</dt>
+              <dd>{score.layout ?? 'Standard'}</dd>
+            </div>
+            <div>
+              <dt>Time signature</dt>
+              <dd>
+                {score.beats}/{score.denominator ?? 4}
+              </dd>
+            </div>
+            <div>
+              <dt>Key signature</dt>
+              <dd>{fifths === 0 ? 'No sharps or flats' : Math.abs(fifths) + (fifths < 0 ? ' ♭' : ' ♯')}</dd>
+            </div>
+          </dl>
+          {!roll && sheets?.timeline.length ? (
             <p className={styles.tip}>Select a measure to hear it on piano.</p>
           ) : null}
           <div className={styles.actions}>
-            <button
-              className="btn secondary"
-              disabled={syncing}
-              onClick={() => {
-                player.stop()
-                setAdjust(true)
-              }}
-            >
-              <SlidersHorizontal size={16} /> Adjust score
-            </button>
             <button className="btn secondary" onClick={() => edit(item)}>
               <PencilLine size={16} /> Edit MusicXML
             </button>
+            <button className="btn secondary" disabled={!sheets} onClick={() => window.print()}>
+              <Printer size={17} /> Print score
+            </button>
           </div>
-          <button className="btn secondary full" disabled={!sheets} onClick={() => window.print()}>
-            <Printer size={17} /> Print score
-          </button>
           <div className={styles.files}>
             <RecordingFiles item={item} onDelete={onDelete} syncing={syncing} retry={retry} />
           </div>
           <ReviewInfo item={item} />
-          {adjust && (
-            <Modal close={() => setAdjust(false)}>
-              <Adjust
-                item={item}
-                cancel={() => setAdjust(false)}
-                finish={(next) => {
-                  setAdjust(false)
-                  onUpdate(next)
-                }}
-              />
-            </Modal>
-          )}
         </aside>
       )}
     </ScoreReader>

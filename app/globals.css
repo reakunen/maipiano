@@ -635,7 +635,7 @@ h2 {
 .grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 40px clamp(16px, 1.8vw, 24px);
+  gap: 28px clamp(16px, 1.8vw, 24px);
   margin-top: 24px;
 }
 .card {
@@ -658,13 +658,33 @@ h2 {
 }
 .score-thumbnail {
   display: grid;
+  aspect-ratio: 1.85;
+  overflow: hidden;
 }
-.score-thumbnail > * {
+.cover .score-thumbnail > * {
   grid-area: 1 / 1;
+  aspect-ratio: 1.85;
 }
 .score-thumbnail[aria-busy='true'] img {
   position: relative;
   background: transparent;
+}
+.card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+.card-meta .level {
+  gap: 5px;
+  margin-top: 0;
+  font-size: 12px;
+}
+.card .card-meta p {
+  font-size: 14px;
+  margin: 0;
 }
 .record-preview[aria-busy='true'] {
   background: var(--panel);
@@ -674,9 +694,9 @@ h2 {
 }
 .cover-controls {
   display: flex;
-  gap: 12px;
+  gap: 10px;
   align-items: center;
-  padding: 8px 12px;
+  padding: 4px 10px;
   border-top: 1px solid var(--line);
 }
 .cover button {
@@ -788,7 +808,7 @@ h2 {
   }
 }
 .card-title {
-  margin-top: 16px;
+  margin-top: 10px;
   gap: 8px;
   align-items: baseline;
 }
@@ -1471,11 +1491,11 @@ dialog h3 {
   }
   .grid {
     column-gap: 12px;
-    row-gap: 28px;
+    row-gap: 22px;
     margin-top: 16px;
   }
   .card-title {
-    margin-top: 12px;
+    margin-top: 8px;
     display: block;
   }
   .card-title a {
@@ -1491,7 +1511,8 @@ dialog h3 {
   .card {
     padding-bottom: 24px;
   }
-  .card p {
+  .card p,
+  .card .card-meta p {
     font-size: 13px;
   }
   .level {
@@ -1636,53 +1657,6 @@ dialog h3 {
     transition: none !important;
     animation: none !important;
   }
-}
-.adjust label {
-  position: relative;
-  display: block;
-  margin: 20px 0 8px;
-  font-size: 14px;
-  font-weight: 600;
-}
-.adjust input,
-.adjust select {
-  display: block;
-  border: 1px solid var(--control);
-  border-radius: 10px;
-  width: 100%;
-  height: 46px;
-  padding: 0 12px;
-  font-size: 16px;
-  font-weight: 450;
-  margin-top: 8px;
-}
-.adjust select {
-  appearance: none;
-  padding-right: 40px;
-}
-.adjust label:has(select)::after {
-  content: '';
-  position: absolute;
-  right: 16px;
-  bottom: 23px;
-  width: 6px;
-  height: 6px;
-  border: solid var(--muted);
-  border-width: 0 1.5px 1.5px 0;
-  transform: translateY(30%) rotate(45deg);
-  pointer-events: none;
-}
-.adjust :is(input, select):focus {
-  border-color: var(--violet);
-  outline: 2px solid color-mix(in srgb, var(--violet) 24%, transparent);
-  outline-offset: 1px;
-}
-.adjust h2 {
-  margin-top: 0;
-}
-.adjust .btn {
-  height: 46px;
-  font-size: 14px;
 }
 .account-link {
   border-radius: var(--radius);

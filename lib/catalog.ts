@@ -14,7 +14,7 @@ export type Piece = {
 export const catalog: Piece[] = [
   {
     id: 'clair-de-lune',
-    preview: { kind: 'Preview', credit: 'Sampled Steinway B' },
+    preview: { kind: 'Recording', credit: '30-second excerpt' },
     title: 'Clair de Lune',
     composer: 'Claude Debussy',
     level: 'Advanced',

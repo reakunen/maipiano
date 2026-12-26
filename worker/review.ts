@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { collection } from '../lib/collection'
-import { maxAudioBytes, reviewedScore } from '../lib/notation'
+import { maxAudioBytes } from '../lib/notation'
 import { analyzeAudio, ReviewRejected } from '../lib/openai-notation'
 import { reserveReview } from '../lib/review-budget'
 import { readPCM, removeObject, reviewAudioKey } from '../lib/storage'
@@ -10,8 +10,7 @@ const message = z.strictObject({
   job: z.uuid(),
 })
 
-async function consume(body: string) {
-  const { owner, job } = message.parse(JSON.parse(body))
+export async function runTranscription(owner: string, job: string) {
   const library = collection(owner)
   const key = reviewAudioKey(owner, job)
   const entry = await library.jobEntry(job)
@@ -30,28 +29,20 @@ async function consume(body: string) {
     return
   }
   try {
-    // Only an unadjusted detector tempo can safely be halved or doubled
-    // within the persisted score bounds of 25–350 quarter notes per minute.
+    // Jobs start with the original, unadjusted detector score.
     if (item.score.bpm < 50 || item.score.bpm > 175) return
     const release = await reserveReview(pcm.byteLength)
     if (!release) return
     let result
     try {
-      result = await analyzeAudio(
-        pcm,
-        item.score.bpm,
-        item.score.fifths ?? 0,
-        new AbortController().signal,
-        600000,
-      )
+      result = await analyzeAudio(pcm, item.score, new AbortController().signal)
     } catch (error) {
       // Ambiguous responses retain their reservation. Never retry a paid
       // request automatically when it could have succeeded at the provider.
       if (error instanceof ReviewRejected) await release()
       return
     }
-    const score = reviewedScore(item.score, result)
-    await library.completeReview(job, { ...item, score })
+    await library.completeReview(job, { ...item, score: result, detectedTempo: result.bpm })
   } finally {
     await library.transition(job, 'processing', 'unavailable')
     await removeObject(key)
@@ -59,5 +50,8 @@ async function consume(body: string) {
 }
 
 export async function handler(event: { Records: { body: string }[] }) {
-  for (const record of event.Records) await consume(record.body)
+  for (const record of event.Records) {
+    const { owner, job } = message.parse(JSON.parse(record.body))
+    await runTranscription(owner, job)
+  }
 }

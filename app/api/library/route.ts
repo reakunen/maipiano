@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { paidScore } from '@/lib/transcription'
 import { z } from 'zod'
 import { account, failure, json, sameSite } from '@/lib/account'
@@ -33,10 +34,10 @@ const score = z
   .refine((s) => s.notes.every((n) => ((n.start + n.duration) * 60) / s.bpm <= 310))
 const document = z.object({
   id,
-  review: z.enum(['applied', 'unavailable']).optional(),
+  review: z.literal('unavailable').optional(),
   created: z.number().int().nonnegative(),
   reference: z.string().max(2048).optional(),
-  detectedTempo: z.number().min(50).max(175).optional(),
+  detectedTempo: z.number().min(25).max(350).optional(),
   score,
 })
 const action = z.discriminatedUnion('action', [
@@ -119,10 +120,15 @@ export async function POST(request: Request) {
         // Imported notation and editor copies don't initiate audio detection or AI review.
         if (input.action === 'save' && !(await paidScore(session.user.id, input.item.id)))
           return failure('Payment required.', 402)
-        if (input.action === 'import' && !(await library.get(input.item.id))) input.item.review = undefined
+        if (input.action === 'import') input.item.review = undefined
         if (input.item.reference && !referenceURL(input.item.reference))
           return failure('Invalid reference.', 400)
-        await library.save(input.item)
+        // Only the worker may replace a draft. The editor always creates a new copy.
+        if (!(await library.create(input.item))) {
+          const saved = await library.get(input.item.id)
+          if (!saved || !isDeepStrictEqual(saved.score, input.item.score))
+            return failure('This score is read-only. Save a copy instead.', 409)
+        }
         break
       case 'delete':
         await library.remove(input.id)

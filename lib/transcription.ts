@@ -13,7 +13,7 @@ export function transcriptionProduct(owner: string, digest: string) {
         .update(owner + ':' + digest)
         .digest('hex'),
     title: 'MaiPiano transcription',
-    composer: 'One recording · All playing levels',
+    composer: 'One recording · One playing level',
     price: transcriptionCents / 100,
   }
 }

@@ -6,13 +6,12 @@ export type Draft = {
   file?: File
   trim?: Trim
   digest?: string
-  confirmed?: boolean
   level?: PlayingLevel
   style?: PianoStyle
   layout?: ScoreLayout
   title?: string
   composer?: string
-  review: boolean
+  hybrid: boolean
   backup: boolean
   reference: string
   sample?: SampleSettings
@@ -46,11 +45,11 @@ export async function expireDrafts() {
   await Promise.all(expired.map((key) => del(key, db)))
 }
 
-export async function restoreDraft(owner: string) {
+export async function restoreDraft(owner: string, keep = false) {
   const key = sessionStorage.getItem(tabKey)
   if (!key) return
   const stored = await get<{ owner: string; draft: Draft }>(key, drafts())
-  await clearDraft()
+  if (!keep) await clearDraft()
   if (stored?.owner === owner && parseInt(key, 10) >= Date.now() - lifetime) return stored.draft
 }
 

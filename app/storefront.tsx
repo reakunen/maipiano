@@ -18,14 +18,7 @@ import {
   price,
   sheetPreview,
 } from '@/lib/library'
-import {
-  checkTranscription,
-  clearDraft,
-  expireDrafts,
-  restoreDraft,
-  storeDraft,
-  type Draft,
-} from '@/lib/transcription-checkout'
+import { clearDraft, expireDrafts, restoreDraft, storeDraft, type Draft } from '@/lib/transcription-checkout'
 import { queueRecording } from '@/lib/notation'
 import { Modal, UploadForm, Details } from './dialogs'
 import { AccountDialog } from './account-dialog'
@@ -65,10 +58,14 @@ function upgradeBookmark() {
 
 function ScoreThumbnail({ src }: { src: string }) {
   const [pending, setPending] = useState(true)
+  // A cached thumbnail can finish before React attaches the load listener.
+  const loaded = useCallback((node: HTMLImageElement | null) => {
+    if (node?.complete) setPending(false)
+  }, [])
   return (
     <div className="score-thumbnail" aria-busy={pending}>
       {pending && <SheetSkeleton />}
-      <img src={src} alt="" onLoad={() => setPending(false)} onError={() => setPending(false)} />
+      <img ref={loaded} src={src} alt="" onLoad={() => setPending(false)} onError={() => setPending(false)} />
     </div>
   )
 }
@@ -158,7 +155,7 @@ export function Storefront({
   const identity = useRef<string | null | undefined>(undefined)
   const [syncing, setSyncing] = useState<string[]>([])
   const [failed, setFailed] = useState<
-    Record<string, { item: Upload; file?: File; generated: boolean; pcm?: ArrayBuffer }>
+    Record<string, { item: Upload; file?: File; generated: boolean; pcm?: ArrayBuffer; saved: boolean }>
   >({})
   const [ready, setReady] = useState(false)
   const [libraryUnavailable, setLibraryUnavailable] = useState(false)
@@ -206,14 +203,7 @@ export function Storefront({
           const restored = await restoreDraft(returning === '1' ? 'converter' : id).catch(() => undefined)
           if (!live || seq !== request) return
           setDraft(restored)
-          if (returning === 'paid') {
-            if (restored?.digest) {
-              const status = await checkTranscription(id, restored.digest, false).catch(() => undefined)
-              if (!live || seq !== request) return
-              if (status && 'id' in status) setDraft({ ...restored, confirmed: true })
-              else notify('Choose Create sheet music to check your payment status.')
-            } else notify('Select the same file to check your purchase and continue.')
-          } else if (returning === 'canceled') notify('Checkout canceled.')
+          if (returning === 'canceled') notify('Checkout canceled.')
           destination = '/transcribe'
         } else setModal('account')
       } else if (params.has('payment_pending'))
@@ -345,10 +335,11 @@ export function Storefront({
         if (pending.current.size || issues.current.size) router.push(path)
         else location.assign(path)
       },
-      onUpdate: save,
       onDelete: remove,
       syncing: syncing.includes(item.id),
-      retry: problem ? () => save(problem.item, problem.file, problem.pcm, problem.generated) : undefined,
+      retry: problem
+        ? () => save(problem.item, problem.file, problem.pcm, problem.generated, problem.saved)
+        : undefined,
     }
   }
   function open(value: typeof modal) {
@@ -371,12 +362,12 @@ export function Storefront({
       notify('Select your file again after signing in.')
     }
   }
-  async function save(item: Upload, file?: File, reviewPCM?: ArrayBuffer, generated = false) {
+  async function save(item: Upload, file?: File, reviewPCM?: ArrayBuffer, generated = false, saved = false) {
     if (!owner) return open('account')
     player.stop()
     revisions.current++
     let record: Upload = { ...item, owner }
-    if (pendingReview(record.review)) record = { ...record, review: undefined }
+    if (!saved && pendingReview(record.review)) record = { ...record, review: undefined }
     const put = (value: Upload) =>
       setUploads((prev) =>
         [value, ...prev.filter((i) => i.id !== value.id)].sort((a, b) => b.created - a.created),
@@ -389,7 +380,7 @@ export function Storefront({
       const path = '/library/' + encodeURIComponent(item.id)
       if (editorPage) router.replace(path)
       else if (pathname !== path) router.push(path)
-    } else setModal(record)
+    } else if (!reviewPCM) setModal(record)
     pending.current.add(item.id)
     issues.current.delete(item.id)
     setSyncing((prev) => [...prev, item.id])
@@ -398,20 +389,22 @@ export function Storefront({
       delete next[item.id]
       return next
     })
-    let saved = false
     try {
-      await changeLibrary(owner, {
-        action: generated ? 'save' : 'import',
-        item: record,
-      })
-      saved = true
+      // Retrying the original audio upload must never overwrite a completed GPT score.
+      if (!saved) {
+        await changeLibrary(owner, {
+          action: generated ? 'save' : 'import',
+          item: record,
+        })
+        saved = true
+      }
       if (reviewPCM) {
         try {
           await queueRecording(item.id, owner, reviewPCM)
           record = { ...record, review: 'queued' }
         } catch {
           record = { ...record, review: 'unavailable' }
-          notify('Could not confirm audio review. Your local score is ready.')
+          notify('Could not confirm GPT transcription. Your local score is ready.')
         }
         put(record)
         const updated = record
@@ -431,6 +424,7 @@ export function Storefront({
           item: record,
           file,
           generated,
+          saved,
           pcm: saved ? undefined : reviewPCM,
         },
       }))
@@ -528,8 +522,10 @@ export function Storefront({
             {store.owned.includes(piece.id) ? <Check size={18} aria-label="Purchased" /> : price(piece)}
           </strong>
         </div>
-        <p>{piece.composer}</p>
-        <Difficulty level={piece.level} />
+        <div className="card-meta">
+          <p>{piece.composer}</p>
+          <Difficulty level={piece.level} />
+        </div>
       </article>
     )
   }
@@ -563,7 +559,7 @@ export function Storefront({
             Sheet Music
           </Link>
           <Link
-            className={pathname === '/transcribe' ? 'active' : ''}
+            className={pathname.startsWith('/transcribe') ? 'active' : ''}
             aria-current={pathname === '/transcribe' ? 'page' : undefined}
             href="/transcribe"
           >
@@ -629,6 +625,7 @@ export function Storefront({
           value={{
             open,
             card,
+            generate: (item, file, pcm) => save(item, file, pcm, true),
             transcription: ready ? (
               <UploadForm
                 key={formKey}
@@ -638,15 +635,8 @@ export function Storefront({
                   open(item)
                   resetForm((key) => key + 1)
                 }}
-                complete={(item, file, pcm) => {
-                  if (owner) {
-                    void save(item, file, pcm, true)
-                    resetForm((key) => key + 1)
-                  }
-                }}
                 owner={owner}
                 audioReview={store.audioReview}
-                queuedReview={store.queuedReview}
                 notify={notify}
               />
             ) : (
@@ -714,7 +704,7 @@ export function Storefront({
                   file,
                   reference: reference ?? '',
                   backup: false,
-                  review: false,
+                  hybrid: false,
                 }
                 if (!owner) return void signInToTranscribe(next)
                 open(undefined)

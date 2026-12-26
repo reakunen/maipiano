@@ -1,0 +1,131 @@
+.page {
+  margin: auto;
+  width: min(100%, 790px);
+  padding: clamp(48px, 10vh, 128px) 0;
+  text-align: center;
+}
+.caption,
+.actions {
+  color: var(--violet);
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+  font-size: 15px;
+  font-weight: 600;
+}
+.page h1 {
+  font: 400 clamp(42px, 6vw, 76px)/1.08 var(--display);
+  letter-spacing: -0.035em;
+  margin: 16px 0;
+  text-wrap: balance;
+}
+.track,
+.message {
+  color: var(--muted);
+  line-height: 1.55;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.track {
+  min-height: 1.55em;
+}
+.piano {
+  width: min(100%, 540px);
+  aspect-ratio: 5.4;
+  display: flex;
+  margin: clamp(36px, 6vh, 68px) auto;
+  gap: 2px;
+  padding: 5px;
+  border-radius: 9px;
+  background: var(--hero-ink);
+  box-shadow: 0 12px 25px var(--shadow);
+}
+.piano span {
+  position: relative;
+  flex: 1;
+  border-radius: 2px 2px 4px 4px;
+  background: var(--book-stock);
+  box-shadow: inset 0 -5px 0 var(--book-edge);
+  transform-origin: top;
+}
+.piano i {
+  position: absolute;
+  top: 0;
+  right: -34%;
+  width: 62%;
+  height: 62%;
+  z-index: 2;
+  background: #21192f;
+  border-radius: 0 0 3px 3px;
+  box-shadow:
+    inset 0 -5px 0 #443955,
+    0 2px 3px #11092450;
+}
+.progress {
+  margin: 0 auto 20px;
+  width: min(100%, 440px);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.progress progress {
+  width: 100%;
+  height: 6px;
+  border: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--soft);
+  accent-color: var(--action);
+}
+.progress progress::-webkit-progress-bar {
+  background: var(--soft);
+}
+.progress progress::-webkit-progress-value {
+  background: var(--action);
+  transition: width 0.2s;
+}
+.progress progress:indeterminate {
+  background: linear-gradient(100deg, var(--soft) 30%, var(--violet), var(--soft) 70%) 0 0 / 300% 100%;
+}
+.progress progress:indeterminate::-webkit-progress-bar {
+  background: transparent;
+}
+.message {
+  max-width: 480px;
+  margin: auto;
+}
+.actions {
+  margin-top: 26px;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .page[data-active='true'] .piano span {
+    animation: play 3.2s var(--delay) infinite ease-in-out;
+  }
+  .progress progress:indeterminate {
+    animation: flow 2.4s linear infinite;
+  }
+}
+@keyframes play {
+  0%,
+  28%,
+  100% {
+    background: var(--book-stock);
+  }
+  8% {
+    background: #ae8cff;
+    box-shadow:
+      inset 0 -1px 0 #744bd9,
+      0 4px 24px #8356e655;
+  }
+}
+@keyframes flow {
+  to {
+    background-position: 150% 0;
+  }
+}

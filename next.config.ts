@@ -9,6 +9,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ['verovio', 'pdfkit', '@eshaz/web-worker'],
   outputFileTracingIncludes: {
     '/api/scores/*': ['./private/scores/*.pdf', './private/scores/*.json'],
+    '/api/notation': ['./node_modules/unicode-properties/data.trie'],
     '/api/library': ['./node_modules/unicode-properties/data.trie'],
     '/api/transcribe/*/*': ['./private/model/*.json', './private/model/*.bin'],
   },

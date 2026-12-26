@@ -3,7 +3,7 @@ import type { AvatarId } from './avatars'
 import type { Score } from './score'
 import type { Piece } from './catalog'
 
-export type ReviewState = 'queued' | 'processing' | 'applied' | 'unavailable'
+export type ReviewState = 'queued' | 'processing' | 'hybrid' | 'applied' | 'unavailable'
 export function pendingReview(state?: ReviewState) {
   return state === 'queued' || state === 'processing'
 }

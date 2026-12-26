@@ -1,0 +1,232 @@
+'use client'
+
+import Link from 'next/link'
+import { useEffect, useEffectEvent, useState, type CSSProperties } from 'react'
+import { ArrowRight, Check, CircleAlert } from 'lucide-react'
+import { useShop } from './shop-context'
+import { checkTranscription, clearDraft, restoreDraft } from '@/lib/transcription-checkout'
+import { prepareAudio, selectedSamples, transcribe } from '@/lib/transcribe'
+import { encodePCM, sampleRate } from '@/lib/notation'
+import { pendingReview, time, title } from '@/lib/library'
+import { referenceURL } from '@/lib/reference'
+import styles from './generation.module.css'
+
+type Task = {
+  id: string
+  seconds: number
+  hybrid: boolean
+  title: string
+  resumed?: boolean
+}
+
+function Piano() {
+  return (
+    <div className={styles.piano} aria-hidden="true">
+      {Array.from({ length: 21 }, (_, i) => (
+        <span key={i} style={{ '--delay': i * 0.11 + 's' } as CSSProperties}>
+          {![2, 6].includes(i % 7) && <i />}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+export function GenerationView() {
+  const { store, ready, generate, uploads, syncing, failed } = useShop()
+  const owner = store.user?.id
+  const [task, setTask] = useState<Task>()
+  const [progress, setProgress] = useState(0)
+  const [submitted, setSubmitted] = useState(false)
+  const [error, setError] = useState('')
+  const [elapsed, setElapsed] = useState(0)
+  const save = useEffectEvent(generate)
+  const row = uploads.find((item) => item.id === task?.id)
+  const pending = pendingReview(row?.review)
+  const busy = !submitted || (!!task && syncing.includes(task.id))
+  const done = !busy && !pending && !!row
+  const fallback = done && (row.review === 'unavailable' || (task?.hybrid && !row.review))
+
+  useEffect(() => {
+    if (!owner || !ready) return
+    const controller = new AbortController()
+    const { signal } = controller
+    async function start(user: string) {
+      const resume = new URLSearchParams(location.search).get('score')
+      if (resume) {
+        // This ID only selects a status from the authenticated user's library.
+        const saved = history.state?.generation
+        const seconds = saved?.id === resume && Number.isFinite(saved.seconds) ? saved.seconds : 0
+        setTask({ id: resume, seconds, title: '', hybrid: false, resumed: true })
+        setSubmitted(true)
+        return
+      }
+      const draft = await restoreDraft(user, true)
+      signal.throwIfAborted()
+      if (!draft?.file || !draft.level || !draft.digest)
+        throw new Error('Select the same file again to continue with your purchase.')
+      const audio = await prepareAudio(draft.file, signal)
+      if (audio.digest !== draft.digest) throw new Error('Select the original recording to continue.')
+      const grant = await checkTranscription(user, audio.digest, false, signal)
+      signal.throwIfAborted()
+      if (!('id' in grant)) throw new Error('We couldn’t verify payment yet. Try again in a moment.')
+      const samples = selectedSamples(audio.mono, draft.trim)
+      const hybrid = !!draft.hybrid && !!store.audioReview
+      const seconds = samples.length / sampleRate
+      setTask({
+        id: grant.id,
+        seconds,
+        title: draft.title || draft.file.name,
+        hybrid: !!draft.hybrid,
+      })
+      if (!grant.existing) {
+        const local = await transcribe(draft.file.name, samples, grant.id, setProgress, signal, {
+          sample: draft.sample && draft.trim?.start ? { ...draft.sample, pickupOffset: 0 } : draft.sample,
+          level: draft.level,
+        })
+        signal.throwIfAborted()
+        const score = {
+          ...local,
+          title: draft.title?.trim() || local.title,
+          composer: draft.composer?.trim() || '',
+          style: draft.style,
+          layout: draft.layout,
+        }
+        await save(
+          {
+            id: grant.id,
+            created: Date.now(),
+            score,
+            detectedTempo: local.bpm,
+            review: draft.hybrid && !hybrid ? 'unavailable' : undefined,
+            reference: referenceURL(draft.reference),
+          },
+          draft.backup ? draft.file : undefined,
+          hybrid ? encodePCM(samples) : undefined,
+        )
+        signal.throwIfAborted()
+      }
+      history.replaceState(
+        { generation: { id: grant.id, seconds, started: Date.now() } },
+        '',
+        '?score=' + encodeURIComponent(grant.id),
+      )
+      setSubmitted(true)
+    }
+    start(owner).catch((reason) => {
+      if (!signal.aborted)
+        setError(reason instanceof Error ? reason.message : 'Please try again with the same file.')
+    })
+    return () => controller.abort()
+  }, [owner, ready, store.audioReview])
+
+  useEffect(() => {
+    if (!submitted || !task || task.resumed || !row || failed[row.id]) return
+    void clearDraft().catch(() => {})
+  }, [submitted, task, row, failed])
+
+  useEffect(() => {
+    if (!owner || !busy || error) return
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = true
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [busy, error, owner])
+
+  useEffect(() => {
+    if (!pending || busy) return
+    const start = history.state?.generation?.started ?? Date.now()
+    const update = () => setElapsed(Math.max(0, Math.floor((Date.now() - start) / 60000)))
+    update()
+    const timer = setInterval(update, 15000)
+    return () => clearInterval(timer)
+  }, [pending, busy])
+
+  const problem =
+    error ||
+    (ready && !owner
+      ? 'Sign in with the account used for checkout to continue.'
+      : submitted && !row
+        ? 'We couldn’t find this score. Check My Library or select your file again.'
+        : task && failed[task.id]
+          ? 'Your files didn’t finish syncing. Check My Library to retry.'
+          : '')
+  const minutes = Math.max(1, Math.ceil((task?.seconds ?? 0) / 45))
+  const stage = !task
+    ? 'Checking your recording'
+    : done
+      ? 'Your score is ready'
+      : !busy
+        ? row?.review === 'queued'
+          ? 'Waiting for GPT'
+          : 'GPT is writing your score'
+        : progress < 1
+          ? 'Finding the notes'
+          : task.hybrid
+            ? 'Sending your selection'
+            : 'Preparing your files'
+  const message =
+    problem ||
+    (done
+      ? fallback
+        ? 'GPT was unavailable. Your local transcription is ready to play and edit.'
+        : 'Your PDF, MusicXML and piano MP3 are saved in My Library.'
+      : busy
+        ? 'Keep this tab open while we prepare your recording.'
+        : !task?.seconds
+          ? 'You can close this tab and check My Library later.'
+          : elapsed >= minutes
+            ? 'This is taking longer than expected. You can close this tab and check My Library later.'
+            : 'You can close this tab. Check My Library in about ' +
+              (minutes - elapsed) +
+              (minutes - elapsed === 1 ? ' minute.' : ' minutes.'))
+
+  return (
+    <section className={styles.page} data-active={!problem && !done}>
+      <div className={styles.caption}>
+        {problem ? <CircleAlert size={17} /> : task ? <Check size={17} /> : null}
+        {problem
+          ? 'Transcription paused'
+          : task?.resumed
+            ? 'My Library'
+            : task
+              ? 'Payment confirmed'
+              : 'Piano transcription'}
+      </div>
+      <h1>{problem ? 'Let’s get you back on track' : done ? stage : 'Creating your sheet music'}</h1>
+      <p className={styles.track}>
+        {task?.title || (row && title(row))}
+        {task?.seconds ? ' · ' + time(task.seconds) : ''}
+      </p>
+      <Piano />
+      {!problem && !done && (
+        <div className={styles.progress}>
+          <strong role="status">{stage}</strong>
+          {progress > 0 && progress < 1 && <span>{Math.floor(progress * 100)}%</span>}
+          <progress aria-label={stage} max={1} value={progress > 0 && progress < 1 ? progress : undefined} />
+        </div>
+      )}
+      <p className={styles.message} role={problem ? 'alert' : undefined}>
+        {message}
+      </p>
+      <div className={styles.actions}>
+        {done && !problem && (
+          <Link className="btn primary" href={'/library/' + encodeURIComponent(row.id)}>
+            Open score <ArrowRight size={17} />
+          </Link>
+        )}
+        {problem && (
+          <Link className="btn primary" href="/transcribe">
+            Back to Transcribe
+          </Link>
+        )}
+        {!busy || problem ? (
+          <Link className="inline-link" href="/library">
+            My Library <ArrowRight size={16} />
+          </Link>
+        ) : null}
+      </div>
+    </section>
+  )
+}

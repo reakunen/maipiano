@@ -104,21 +104,21 @@ export function collection(user: string) {
       if (!data.cleanup?.length) delete data.cleanup
     })
   }
-  async function publish(item: Upload, job?: string) {
+  async function publish(item: Upload, job?: string, createOnly = false) {
     const { id, score, created, reference, detectedTempo } = item
-    const review = job ? 'applied' : item.review
+    const review = job ? 'hybrid' : item.review
     const revision = crypto.randomUUID()
     const file = base + '/scores/' + id + '-' + revision + '.json'
     const after = Date.now() + 3600000
     const active = (row?: Entry) => !job || (row?.job?.id === job && reviewState(row) === 'processing')
     const initial = await update((data) => {
       const row = data.items.find((row) => row.id === id)
-      if (!active(row)) return
+      if (!active(row) || (createOnly && row)) return
       data.cleanup ??= []
       data.cleanup.push({ id, file, revision, after })
       return row?.file ?? null
     })
-    if (initial === undefined) return
+    if (initial === undefined) return false
     try {
       const { renderRevision } = await import('./server-exports')
       const files = await renderRevision(score)
@@ -159,6 +159,7 @@ export function collection(user: string) {
       // Re-read after ambiguous failures. Never delete a published version.
       await clean(file)
     }
+    return true
   }
   async function save(item: Upload) {
     await publish(item)
@@ -206,6 +207,7 @@ export function collection(user: string) {
       if (
         !row ||
         row.review === 'applied' ||
+        row.review === 'hybrid' ||
         (row.job &&
           reviewState(row) !== 'unavailable' &&
           (row.job.state !== 'uploading' || Date.now() - row.job.at < 300000))
@@ -242,6 +244,7 @@ export function collection(user: string) {
     list,
     get,
     save,
+    create: (item: Upload) => publish(item, undefined, true),
     remove,
     favorite,
     recording,

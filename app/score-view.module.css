@@ -97,10 +97,41 @@
   background: var(--ink);
   color: var(--on-ink);
 }
+.toolbar .rollToggle {
+  margin-left: auto;
+  display: flex;
+  gap: 7px;
+  padding: 0 10px;
+  width: auto;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.toolbar .rollToggle + .zoom {
+  margin-left: 0;
+}
+.rollStage {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+.rollStage > :is([role='status'], [role='alert']) {
+  display: grid;
+  height: 100%;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+}
+@media screen {
+  .reader[data-roll='true'] .stage {
+    display: none;
+  }
+}
 .pair span {
   display: none;
 }
-@media (min-width: 1160px) {
+@media (min-width: 1280px) {
   .toolbar .pair {
     display: flex;
     gap: 8px;
@@ -291,9 +322,20 @@
   font-size: 16px;
   font-weight: 600;
 }
-.details dl div + div {
+.details dl:not(.settings) div + div {
   padding-left: 16px;
   border-left: 1px solid var(--line);
+}
+.details .settings {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  border-top: 0;
+  padding-top: 0;
+}
+.settings dd {
+  font-size: 14px;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
 }
 .tip {
   font-size: 14px;
@@ -401,6 +443,16 @@
     font-size: 12px;
   }
 }
+@media (max-width: 670px), (min-width: 821px) and (max-width: 1160px) {
+  .toolbar .rollToggle {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+  .rollToggle span {
+    display: none;
+  }
+}
 @media (max-width: 560px), (min-width: 821px) and (max-width: 970px) {
   .toolbar:has(.source) {
     height: 96px;
@@ -409,8 +461,23 @@
   .source {
     position: absolute;
     bottom: 12px;
-    left: 50%;
+    left: calc(50% - 60px);
     transform: translateX(-50%);
+  }
+  .toolbar:has(.source) .rollToggle {
+    position: absolute;
+    bottom: 12px;
+    right: calc(50% - 134px);
+    width: 116px;
+    height: 30px;
+    padding: 0;
+    font-size: 12px;
+  }
+  .toolbar:has(.source) .rollToggle span {
+    display: inline;
+  }
+  .toolbar:has(.source) .rollToggle + * {
+    margin-left: auto;
   }
   .source button {
     height: 24px;
@@ -454,6 +521,7 @@
     padding: 0;
     background: var(--paper);
   }
+  .rollStage,
   .details,
   .measure,
   .toolbar,
