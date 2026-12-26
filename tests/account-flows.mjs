@@ -376,6 +376,7 @@ try {
     await page.screenshot({ path: 'test-results/workbench/generating.png' })
     await page.reload({ waitUntil: 'networkidle' })
     await expect(page.locator('main')).toContainText('Waiting for GPT')
+    await expect(page.locator('main progress')).toHaveCount(0)
     await queue.deliver(user.id)
   }
   const openScore = page.getByRole('link', { name: 'Open score', exact: true })

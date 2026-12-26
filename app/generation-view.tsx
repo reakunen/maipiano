@@ -206,7 +206,6 @@ export function GenerationView() {
         <div className={styles.progress}>
           <strong role="status">{stage}</strong>
           {progress > 0 && progress < 1 && <span>{Math.floor(progress * 100)}%</span>}
-          <progress aria-label={stage} max={1} value={progress > 0 && progress < 1 ? progress : undefined} />
         </div>
       )}
       <p className={styles.message} role={problem ? 'alert' : undefined}>
