@@ -12,7 +12,7 @@ const reviewLabels = {
   processing: 'Transcribing',
   applied: 'Reviewed',
   hybrid: 'GPT transcription',
-  unavailable: 'Local score',
+  unavailable: 'Browser transcription',
 }
 
 type Preview = {

@@ -102,7 +102,8 @@ try {
     await new Promise((resolve) => setTimeout(resolve, 150))
   }
   await passwordFlows(browser, origin, password)
-  const page = await browser.newPage()
+  const context = await browser.newContext()
+  const page = await context.newPage()
   page.setDefaultTimeout(10000)
   const button = (name) => page.getByRole('button', { name, exact: true })
   const errors = []
@@ -313,7 +314,7 @@ try {
   await page.getByLabel('Piano style').selectOption('Jazz piano')
   await page.getByLabel('PDF spacing').selectOption('Spacious')
   await page.getByLabel('Composer', { exact: true }).fill('Test pianist')
-  await page.getByLabel(/Save original audio/).check()
+  await expect(page.getByLabel(/Save original audio/)).toHaveCount(0)
   await page.getByRole('radio', { name: 'Intermediate' }).check()
   await button('Create sheet music').click()
   const payIfNeeded = async (cancelFirst = false) => {
@@ -321,7 +322,33 @@ try {
     await expect(pay).toBeVisible()
     if (cancelFirst) {
       await page.screenshot({ path: 'test-results/paywall.png' })
+      await expect(page.getByText('0:01.0 to 0:04.1')).toBeVisible()
+      await button('Play selection').click()
+      await button('Pause selection').click()
+      await page.setViewportSize({ width: 375, height: 812 })
+      await expect(pay).toBeInViewport({ ratio: 1 })
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+      await page.screenshot({ path: 'test-results/paywall-mobile.png', fullPage: true })
+      await page.setViewportSize({ width: 1280, height: 800 })
       await button('Back to upload').click()
+      await checkClip()
+      await page.reload()
+      await checkClip()
+      await expect(page.getByLabel('Composer', { exact: true })).toHaveValue('Test pianist')
+      await expect(sendAudio).toBeChecked()
+      const otherTab = await page.context().newPage()
+      await otherTab.goto(origin + '/transcribe')
+      await expect(otherTab.getByRole('slider', { name: 'Trim end' })).toHaveAttribute(
+        'aria-valuetext',
+        '0:04.1',
+      )
+      await otherTab.getByLabel('Composer', { exact: true }).fill('Edited in another tab')
+      await otherTab.getByRole('button', { name: 'Create sheet music' }).click()
+      await expect(otherTab.getByRole('heading', { name: 'Review your order' })).toBeVisible()
+      await otherTab.close()
+      await page.reload()
+      await expect(page.getByLabel('Composer', { exact: true })).toHaveValue('Edited in another tab')
+      await page.getByLabel('Composer', { exact: true }).fill('Test pianist')
       await button('Create sheet music').click()
       await pay.click()
       await page.getByText('Cancel', { exact: true }).click()
@@ -341,7 +368,8 @@ try {
     if (cancelFirst) assert.equal(checkout.sessions.size, 1)
   }
   await payIfNeeded(true)
-  await expect.poll(async () => (await items())[0]?.audioExt, { timeout: 40000 }).toBe('mp3')
+  await expect.poll(async () => (await items()).length, { timeout: 40000 }).toBe(1)
+  assert.equal(audio(), undefined)
   if (queue) {
     await expect(page.locator('main')).toContainText('You can close this tab')
     await expect(page.locator('main')).toContainText('about 1 minute')
@@ -369,7 +397,26 @@ try {
   assert.equal(reservedCents(), 13)
   const [pdf] = await Promise.all([page.waitForEvent('download'), button('PDF').click()])
   assert.equal((await readFile(await pdf.path())).subarray(0, 4).toString(), '%PDF')
-  assert.deepEqual(bytes, audio())
+  assert.equal(audio(), undefined)
+  await page.goto(origin + '/transcribe')
+  await expect(button('Choose a file')).toBeVisible()
+  await page
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'Discard.mp3', mimeType: 'audio/mpeg', buffer: bytes })
+  await button('Discard draft').click()
+  await expect(button('Choose a file')).toBeVisible()
+  await page.reload()
+  await expect(button('Choose a file')).toBeVisible()
+  // Simulate a recording archived before the upload option was retired.
+  const legacyId = (await items())[0].id
+  const legacy = await library.recording(legacyId, 'mp3', bytes.length)
+  const uploaded = await fetch(legacy.url, {
+    method: 'PUT',
+    headers: { 'content-type': 'audio/mpeg', 'if-none-match': '*' },
+    body: bytes,
+  })
+  assert.equal(uploaded.status, 200)
+  await library.recording(legacyId, 'mp3')
   await page.goto(origin + '/library')
   await page.reload({ waitUntil: 'networkidle' })
   await expect(page.locator('.record')).toContainText('My test')

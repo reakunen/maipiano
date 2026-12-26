@@ -63,7 +63,7 @@ export type PreparedAudio = Awaited<ReturnType<typeof prepareAudio>>
 export type Trim = { start: number; end: number }
 
 // Use the same time base as Web Audio. Keep the purchase tied to the original file.
-export function selectedSamples(mono: Float32Array, trim?: Trim) {
+export function selectedSamples<T extends ArrayBufferLike>(mono: Float32Array<T>, trim?: Trim) {
   if (!trim) return mono
   const start = Math.round(trim.start * sampleRate)
   const end = Math.round(trim.end * sampleRate)

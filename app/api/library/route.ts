@@ -4,7 +4,6 @@ import { z } from 'zod'
 import { account, failure, json, sameSite } from '@/lib/account'
 import { collection } from '@/lib/collection'
 import { syncLikes } from '@/lib/likes'
-import { audioLimit } from '@/lib/storage'
 import { catalog } from '@/lib/catalog'
 
 import { playingLevels, pianoStyles, scoreLayouts } from '@/lib/score'
@@ -49,17 +48,6 @@ const action = z.discriminatedUnion('action', [
   z.object({ action: z.literal('save'), item: document }),
   z.object({ action: z.literal('import'), item: document }),
   z.object({ action: z.literal('delete'), id }),
-  z.object({
-    action: z.literal('sign'),
-    id,
-    size: z.number().int().positive().max(audioLimit),
-    ext: z.enum(['mp3', 'wav', 'm4a']),
-  }),
-  z.object({
-    action: z.literal('attach'),
-    id,
-    ext: z.enum(['mp3', 'wav', 'm4a']),
-  }),
   z.object({ action: z.literal('download'), id }),
 ])
 
@@ -133,10 +121,6 @@ export async function POST(request: Request) {
       case 'delete':
         await library.remove(input.id)
         break
-      case 'sign':
-        return json(await library.recording(input.id, input.ext, input.size))
-      case 'attach':
-        return json(await library.recording(input.id, input.ext))
       case 'download': {
         const url = await library.download(input.id)
         return url ? json({ url }) : failure('No recording saved.', 404)

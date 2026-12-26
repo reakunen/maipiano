@@ -43,7 +43,7 @@ export function AudioTrimmer({
 }: {
   audio: PreparedAudio
   trim?: Trim
-  onTrim: (range?: Trim) => void
+  onTrim?: (range?: Trim) => void
 }) {
   const { mono, duration } = audio
   const { start, end } = trim ?? { start: 0, end: duration }
@@ -142,9 +142,12 @@ export function AudioTrimmer({
     const next =
       edge === 'start'
         ? { start: clamp(rounded, 0, end - minimum), end }
-        : { start, end: seconds >= duration ? duration : clamp(rounded, start + minimum, duration) }
+        : {
+            start,
+            end: seconds >= duration ? duration : clamp(rounded, start + minimum, duration),
+          }
     setPosition(next.start)
-    onTrim(next.start === 0 && next.end === duration ? undefined : next)
+    onTrim?.(next.start === 0 && next.end === duration ? undefined : next)
   }
 
   function handle(edge: keyof Trim) {
@@ -208,18 +211,73 @@ export function AudioTrimmer({
       <path d={path} stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
     </svg>
   )
+  const playButton = (
+    <button
+      type="button"
+      className={styles.play}
+      aria-label={playing ? 'Pause selection' : 'Play selection'}
+      onClick={togglePlayback}
+    >
+      {playing ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}
+    </button>
+  )
+  const waveform = (
+    <div className={styles.track} ref={track}>
+      {graph}
+      <div
+        className={styles.active}
+        style={{
+          clipPath: onTrim
+            ? 'inset(0 ' + right + ' 0 ' + left + ')'
+            : 'inset(0 ' + (100 - (position / duration) * 100) + '% 0 0)',
+        }}
+      >
+        {graph}
+      </div>
+      <div className={styles.cursor} style={{ left: (position / duration) * 100 + '%' }} />
+      <input
+        type="range"
+        min={0}
+        max={duration}
+        step="any"
+        value={position}
+        aria-label="Seek recording"
+        aria-valuetext={timestamp(position)}
+        onChange={(e) => seek(e.currentTarget.valueAsNumber)}
+        onKeyDown={(e) => {
+          if (e.key === ' ') {
+            e.preventDefault()
+            if (!e.repeat) togglePlayback()
+          } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+            e.preventDefault()
+            seek(position + (e.key === 'ArrowLeft' ? -1 : 1))
+          }
+        }}
+      />
+      {onTrim && handle('start')}
+      {onTrim && handle('end')}
+    </div>
+  )
+  if (!onTrim)
+    return (
+      <div className={styles.preview} role="group" aria-label="Preview selection">
+        {playButton}
+        {waveform}
+        <span>
+          {timestamp(position)} / {timestamp(duration)}
+        </span>
+        {error && (
+          <p role="alert" className="error">
+            Playback failed. Try playing the selection again.
+          </p>
+        )}
+      </div>
+    )
   return (
     <div className={styles.editor} role="group" aria-label="Audio selection">
       <div className={styles.transport}>
         <div className={styles.playback}>
-          <button
-            type="button"
-            className={styles.play}
-            aria-label={playing ? 'Pause selection' : 'Play selection'}
-            onClick={togglePlayback}
-          >
-            {playing ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}
-          </button>
+          {playButton}
           <span>
             <b>{timestamp(position)}</b> / {timestamp(duration)}
           </span>
@@ -237,34 +295,7 @@ export function AudioTrimmer({
           </span>
         ))}
       </div>
-      <div className={styles.track} ref={track}>
-        {graph}
-        <div className={styles.active} style={{ clipPath: 'inset(0 ' + right + ' 0 ' + left + ')' }}>
-          {graph}
-        </div>
-        <div className={styles.cursor} style={{ left: (position / duration) * 100 + '%' }} />
-        <input
-          type="range"
-          min={0}
-          max={duration}
-          step="any"
-          value={position}
-          aria-label="Seek recording"
-          aria-valuetext={timestamp(position)}
-          onChange={(e) => seek(e.currentTarget.valueAsNumber)}
-          onKeyDown={(e) => {
-            if (e.key === ' ') {
-              e.preventDefault()
-              if (!e.repeat) togglePlayback()
-            } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-              e.preventDefault()
-              seek(position + (e.key === 'ArrowLeft' ? -1 : 1))
-            }
-          }}
-        />
-        {handle('start')}
-        {handle('end')}
-      </div>
+      {waveform}
       <div className={styles.times}>
         <span>
           Start <b>{timestamp(start)}</b>

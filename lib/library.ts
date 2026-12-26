@@ -115,29 +115,3 @@ export async function accountLibrary(owner: string) {
     if (!page.more) return { items, favorites, likes }
   }
 }
-export async function archive(owner: string, id: string, file: File) {
-  const ext = file.name.toLowerCase().split('.').pop() as 'mp3' | 'wav' | 'm4a'
-  const { url, existing } = await libraryRequest<{
-    url: string
-    existing?: boolean
-  }>(owner, '', {
-    action: 'sign',
-    size: file.size,
-    id,
-    ext,
-  })
-  if (existing) {
-    await changeLibrary(owner, { action: 'attach', id, ext })
-    return ext
-  }
-  const type = { mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4' }[ext]
-  const uploaded = await fetch(url, {
-    method: 'PUT',
-    headers: { 'content-type': type, 'if-none-match': '*' },
-    body: file,
-    referrerPolicy: 'no-referrer',
-  })
-  if (!uploaded.ok) throw new Error('Upload failed')
-  await changeLibrary(owner, { action: 'attach', id, ext })
-  return ext
-}

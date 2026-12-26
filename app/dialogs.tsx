@@ -46,10 +46,19 @@ import {
   download,
   readScore,
 } from '@/lib/library'
-import { checkTranscription, clearDraft, storeDraft, type Draft } from '@/lib/transcription-checkout'
+import {
+  checkTranscription,
+  clearDraft,
+  storeDraft,
+  saveProgress,
+  resumeProgress,
+  discardProgress,
+  type Draft,
+} from '@/lib/transcription-checkout'
 import { transcriptionPrice } from '@/lib/transcription-price'
 import offer from './transcription-offer.module.css'
-import { AudioTrimmer, timestamp } from './audio-trimmer'
+import { Checkout } from './transcription-review'
+import { AudioTrimmer } from './audio-trimmer'
 import {
   prepareAudio,
   selectedSamples,
@@ -87,22 +96,37 @@ export function Modal({ children, close }: { children: ReactNode; close: () => v
   )
 }
 
-export function UploadForm({
-  draft,
-  signIn,
-  existing,
-  owner,
-  audioReview,
-  notify,
-}: {
+type UploadProps = {
   draft?: Draft
+  reset: () => void
   signIn: (settings: Draft) => void
   existing: (item: Recording) => void
   owner?: string
   audioReview?: boolean
   notify: (message: string) => void
-}) {
-  const [quote, setQuote] = useState<string>()
+}
+
+export function UploadForm(props: UploadProps) {
+  const { owner } = props
+  const [initial, setInitial] = useState<Draft | null | undefined>(props.draft ?? (owner ? null : undefined))
+  useEffect(() => {
+    if (!owner || initial !== null) return
+    let active = true
+    resumeProgress(owner)
+      .catch(() => undefined)
+      .then((restored) => {
+        if (active) setInitial(restored)
+      })
+    return () => {
+      active = false
+    }
+  }, [owner, initial])
+  if (initial === null) return <WaveformSkeleton />
+  return <RecordingForm {...props} draft={initial} />
+}
+
+function RecordingForm({ draft, signIn, existing, owner, audioReview, notify, reset }: UploadProps) {
+  const [quote, setQuote] = useState(false)
   const [checking, setChecking] = useState(false)
   const [converting, setConverting] = useState(false)
   const [name, setName] = useState(draft?.title ?? '')
@@ -114,7 +138,7 @@ export function UploadForm({
   const [decodeError, setDecodeError] = useState('')
   const [level, setLevel] = useState<PlayingLevel | undefined>(draft?.level)
   const [review, setReview] = useState(!!draft?.hybrid && !!audioReview)
-  const [backup, setBackup] = useState(!!draft?.backup)
+  const [storageError, setStorageError] = useState(false)
   const [file, setFile] = useState<File | undefined>(draft?.file)
   const [loadingSample, setLoadingSample] = useState(false)
   const [sample, setSample] = useState<SampleSettings | undefined>(draft?.sample)
@@ -184,7 +208,6 @@ export function UploadForm({
     if (file) {
       setLevel(undefined)
       setReview(false)
-      setBackup(false)
     }
     setFile(undefined)
     setAudio(undefined)
@@ -203,21 +226,51 @@ export function UploadForm({
     setComposer('')
     setError('')
   }
-  async function run() {
-    const reference = showLink ? link.trim() : ''
-    const settings = {
+  const reference = showLink ? link.trim() : ''
+  const settings = useMemo(
+    () => ({
       file,
       trim,
       level,
-      hybrid: review,
-      backup,
+      hybrid: review && !!audioReview,
       reference,
       sample,
-      title: name.trim(),
-      composer: composer.trim(),
+      title: name,
+      composer,
       style,
       layout,
+      digest: audio?.digest,
+    }),
+    [file, trim, level, review, audioReview, reference, sample, name, composer, style, layout, audio?.digest],
+  )
+
+  useEffect(() => {
+    if (!owner || !settings.file || !settings.digest) return
+    let active = true
+    saveProgress(owner, settings).then(
+      () => {
+        if (active) setStorageError(false)
+      },
+      () => {
+        if (active) setStorageError(true)
+      },
+    )
+    return () => {
+      active = false
     }
+  }, [owner, settings])
+
+  async function discard() {
+    try {
+      if (owner && audio) await discardProgress(owner, audio.digest)
+      await clearDraft()
+      reset()
+    } catch {
+      setError('Could not remove the draft from this browser. Please try again.')
+    }
+  }
+
+  async function run() {
     if (!owner) return signIn(settings)
     if (!file || !audio || !level || checking) return
     if (reference && !referenceURL(reference))
@@ -230,9 +283,14 @@ export function UploadForm({
       selectedSamples(audio.mono, trim)
       const digest = audio.digest
       controller.signal.throwIfAborted()
-      const grant = await checkTranscription(owner, digest, !!quote, controller.signal)
+      const grant = await checkTranscription(owner, digest, quote, controller.signal)
       if ('paymentRequired' in grant) {
-        setQuote(digest)
+        await saveProgress(owner, settings).catch(() => {
+          throw new Error('Allow browser storage to keep your clip and settings during checkout.')
+        })
+        controller.signal.throwIfAborted()
+        setStorageError(false)
+        setQuote(true)
         return
       }
       if ('existing' in grant && grant.existing) {
@@ -241,7 +299,9 @@ export function UploadForm({
           signal: controller.signal,
         })
         if (!result.ok) throw new Error('Could not open the existing score. Refresh your library.')
-        existing(await result.json())
+        const item = await result.json()
+        await discardProgress(owner, digest).catch(() => {})
+        existing(item)
         notify(
           trim
             ? 'Opened the saved score for this file. No new clip was generated.'
@@ -250,14 +310,11 @@ export function UploadForm({
         return
       }
       try {
-        await storeDraft(owner, { ...settings, digest })
+        await storeDraft(owner, settings)
       } catch {
         throw new Error('Allow browser storage to keep your recording during checkout.')
       }
-      if (controller.signal.aborted) {
-        await clearDraft()
-        return
-      }
+      if (controller.signal.aborted) return
       location.assign('url' in grant ? grant.url : '/transcribe/generating')
     } catch (e) {
       if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Unable to read this file.')
@@ -277,63 +334,25 @@ export function UploadForm({
         }}
       />
     )
-  if (quote && file && level)
+  if (quote && file && level && audio)
     return (
-      <>
-        <div className="eyebrow">
-          <LockKeyhole size={16} /> Secure checkout
-        </div>
-        <h2 id="dialog-heading">Your piano score</h2>
-        <p className={offer.file}>
-          {name || file.name} · {level} · {style} · {layout}
-          {trim && (
-            <>
-              <br />
-              Selected audio · {timestamp(trim.start)} – {timestamp(trim.end)}
-            </>
-          )}
-        </p>
-        <div className={offer.summary}>
-          <div>
-            <strong>One transcription</strong>
-            <strong>{transcriptionPrice}</strong>
-          </div>
-          <ul>
-            <li>
-              <Check size={16} /> Printable PDF and editable MusicXML
-            </li>
-            <li>
-              <Check size={16} /> Piano MP3 saved with your score
-            </li>
-            <li>
-              <Check size={16} /> One score at your selected playing level
-            </li>
-          </ul>
-        </div>
-        <p className="note">
-          One payment in USD. Your file stays in this browser during Stripe checkout. Transcription starts
-          automatically after payment.
-        </p>
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-        <button className="btn primary full" disabled={checking} onClick={run}>
-          {checking ? <LoaderCircle className="spin" size={18} /> : <LockKeyhole size={18} />}
-          Pay {transcriptionPrice} with Stripe
-        </button>
-        <button
-          className={offer.back}
-          disabled={checking}
-          onClick={() => {
-            setQuote(undefined)
-            setError('')
-          }}
-        >
-          Back to upload
-        </button>
-      </>
+      <Checkout
+        audio={audio}
+        trim={trim}
+        title={name.trim() || file.name}
+        composer={composer.trim()}
+        level={level}
+        style={style}
+        layout={layout}
+        hybrid={settings.hybrid}
+        checking={checking}
+        error={error}
+        pay={run}
+        back={() => {
+          setQuote(false)
+          setError('')
+        }}
+      />
     )
   if (checking)
     return (
@@ -559,20 +578,12 @@ export function UploadForm({
                 : 'Fit more music on each page for fewer page turns.'}
           </small>
         </div>
-        {(audioReview || owner) && (
+        {audioReview && (
           <div className={offer.preferences}>
-            {audioReview && (
-              <label className="archive">
-                <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} />
-                Send audio to OpenAI for GPT piano transcription
-              </label>
-            )}
-            {owner && (
-              <label className="archive">
-                <input type="checkbox" checked={backup} onChange={(e) => setBackup(e.target.checked)} />
-                Save original audio in my private library{trim ? ' (full file)' : ''}
-              </label>
-            )}
+            <label className="archive">
+              <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} />
+              Send audio to OpenAI for GPT piano transcription
+            </label>
           </div>
         )}
       </div>
@@ -583,15 +594,21 @@ export function UploadForm({
             <span>
               {!owner
                 ? 'Sign in to generate and save your score.'
-                : review && audioReview
-                  ? backup
-                    ? 'Your original will be saved and your selection sent to GPT.'
-                    : 'Your selection is stored temporarily for GPT. The local score is kept if GPT is unavailable.'
-                  : backup
-                    ? 'Your original recording will be saved privately.'
-                    : 'Your original recording won’t be archived.'}
+                : settings.hybrid
+                  ? 'OpenAI receives only your selection. If GPT is unavailable, we’ll keep the score created in your browser.'
+                  : 'Audio stays in this browser. Your score and piano MP3 go to My Library.'}
             </span>
           </p>
+          {owner && file && audio && (
+            <div className={offer.draft}>
+              {storageError
+                ? 'Browser storage unavailable. Your draft isn’t saved.'
+                : 'Draft saved in this browser for 24 hours.'}
+              <button type="button" onClick={discard}>
+                Discard draft
+              </button>
+            </div>
+          )}
           {error && (
             <p className="error" role="alert">
               {error}
@@ -741,8 +758,8 @@ export function ReviewInfo({ item, play }: { item: Recording; play?: ReactNode }
                 : item.review === 'applied'
                   ? 'OpenAI reviewed'
                   : item.review === 'unavailable'
-                    ? 'Local score · GPT unavailable'
-                    : 'Local estimate'}{' '}
+                    ? 'Browser transcription · GPT unavailable'
+                    : 'Transcribed in your browser'}{' '}
           {play && (
             <>
               · {item.score.beats}/{item.score.denominator ?? 4} time

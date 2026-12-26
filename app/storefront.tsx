@@ -14,7 +14,6 @@ import {
   setFavorite,
   changeLibrary,
   resolveRecording,
-  archive,
   price,
   sheetPreview,
 } from '@/lib/library'
@@ -155,9 +154,14 @@ export function Storefront({
   const identity = useRef<string | null | undefined>(undefined)
   const [syncing, setSyncing] = useState<string[]>([])
   const [failed, setFailed] = useState<
-    Record<string, { item: Upload; file?: File; generated: boolean; pcm?: ArrayBuffer; saved: boolean }>
+    Record<string, { item: Upload; generated: boolean; pcm?: ArrayBuffer }>
   >({})
   const [ready, setReady] = useState(false)
+  // Sign-in, converter and Stripe handoffs seed the form once. After that
+  // the editable draft is authoritative, including on client navigation.
+  useEffect(() => {
+    if (ready && pathname === '/transcribe' && draft) setDraft(undefined)
+  }, [ready, pathname, draft])
   const [libraryUnavailable, setLibraryUnavailable] = useState(false)
   const [preview, setPreview] = useState(initialAvatar)
   const accountStatus = preview === null ? null : ready ? 'unavailable' : 'loading'
@@ -337,9 +341,7 @@ export function Storefront({
       },
       onDelete: remove,
       syncing: syncing.includes(item.id),
-      retry: problem
-        ? () => save(problem.item, problem.file, problem.pcm, problem.generated, problem.saved)
-        : undefined,
+      retry: problem ? () => save(problem.item, problem.pcm, problem.generated) : undefined,
     }
   }
   function open(value: typeof modal) {
@@ -362,12 +364,12 @@ export function Storefront({
       notify('Select your file again after signing in.')
     }
   }
-  async function save(item: Upload, file?: File, reviewPCM?: ArrayBuffer, generated = false, saved = false) {
+  async function save(item: Upload, reviewPCM?: ArrayBuffer, generated = false) {
     if (!owner) return open('account')
     player.stop()
     revisions.current++
     let record: Upload = { ...item, owner }
-    if (!saved && pendingReview(record.review)) record = { ...record, review: undefined }
+    if (pendingReview(record.review)) record = { ...record, review: undefined }
     const put = (value: Upload) =>
       setUploads((prev) =>
         [value, ...prev.filter((i) => i.id !== value.id)].sort((a, b) => b.created - a.created),
@@ -390,49 +392,29 @@ export function Storefront({
       return next
     })
     try {
-      // Retrying the original audio upload must never overwrite a completed GPT score.
-      if (!saved) {
-        await changeLibrary(owner, {
-          action: generated ? 'save' : 'import',
-          item: record,
-        })
-        saved = true
-      }
+      await changeLibrary(owner, {
+        action: generated ? 'save' : 'import',
+        item: record,
+      })
       if (reviewPCM) {
         try {
           await queueRecording(item.id, owner, reviewPCM)
           record = { ...record, review: 'queued' }
         } catch {
           record = { ...record, review: 'unavailable' }
-          notify('Could not confirm GPT transcription. Your local score is ready.')
+          notify('Could not confirm GPT transcription. The score created in your browser is ready.')
         }
         put(record)
         const updated = record
         setModal((prev) => (typeof prev === 'object' && prev.id === item.id ? updated : prev))
       }
-      if (file) {
-        const ext = await archive(owner, item.id, file)
-        const complete = { ...record, audioExt: ext }
-        put(complete)
-        setModal((prev) => (typeof prev === 'object' && prev.id === record.id ? complete : prev))
-      }
     } catch {
       issues.current.add(item.id)
       setFailed((prev) => ({
         ...prev,
-        [item.id]: {
-          item: record,
-          file,
-          generated,
-          saved,
-          pcm: saved ? undefined : reviewPCM,
-        },
+        [item.id]: { item: record, generated, pcm: reviewPCM },
       }))
-      notify(
-        saved
-          ? 'Score saved, but the recording did not sync.'
-          : 'Score not synced. Retry or download a copy before leaving.',
-      )
+      notify('Score not synced. Retry or download a copy before leaving.')
     } finally {
       revisions.current++
       pending.current.delete(item.id)
@@ -625,11 +607,15 @@ export function Storefront({
           value={{
             open,
             card,
-            generate: (item, file, pcm) => save(item, file, pcm, true),
+            generate: (item, pcm) => save(item, pcm, true),
             transcription: ready ? (
               <UploadForm
                 key={formKey}
                 draft={draft}
+                reset={() => {
+                  setDraft(undefined)
+                  resetForm((key) => key + 1)
+                }}
                 signIn={signInToTranscribe}
                 existing={(item) => {
                   open(item)
@@ -703,7 +689,6 @@ export function Storefront({
                 const next = {
                   file,
                   reference: reference ?? '',
-                  backup: false,
                   hybrid: false,
                 }
                 if (!owner) return void signInToTranscribe(next)

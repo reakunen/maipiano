@@ -14,7 +14,7 @@ type Shop = {
   ready: boolean
   libraryUnavailable: boolean
   transcription: ReactNode
-  generate: (item: Upload, file?: File, pcm?: ArrayBuffer) => Promise<void>
+  generate: (item: Upload, pcm?: ArrayBuffer) => Promise<void>
   open: (dialog: Dialog) => void
   card: (piece: Piece) => ReactNode
   store: Store

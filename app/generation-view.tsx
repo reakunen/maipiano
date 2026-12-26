@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useEffect, useEffectEvent, useState, type CSSProperties } from 'react'
 import { ArrowRight, Check, CircleAlert } from 'lucide-react'
 import { useShop } from './shop-context'
-import { checkTranscription, clearDraft, restoreDraft } from '@/lib/transcription-checkout'
+import { checkTranscription, clearDraft, discardProgress, restoreDraft } from '@/lib/transcription-checkout'
 import { prepareAudio, selectedSamples, transcribe } from '@/lib/transcribe'
 import { encodePCM, sampleRate } from '@/lib/notation'
 import { pendingReview, time, title } from '@/lib/library'
@@ -17,6 +17,7 @@ type Task = {
   hybrid: boolean
   title: string
   resumed?: boolean
+  digest?: string
 }
 
 function Piano() {
@@ -75,6 +76,7 @@ export function GenerationView() {
       setTask({
         id: grant.id,
         seconds,
+        digest: audio.digest,
         title: draft.title || draft.file.name,
         hybrid: !!draft.hybrid,
       })
@@ -100,7 +102,6 @@ export function GenerationView() {
             review: draft.hybrid && !hybrid ? 'unavailable' : undefined,
             reference: referenceURL(draft.reference),
           },
-          draft.backup ? draft.file : undefined,
           hybrid ? encodePCM(samples) : undefined,
         )
         signal.throwIfAborted()
@@ -120,9 +121,10 @@ export function GenerationView() {
   }, [owner, ready, store.audioReview])
 
   useEffect(() => {
-    if (!submitted || !task || task.resumed || !row || failed[row.id]) return
+    if (!submitted || !owner || !task?.digest || !row || failed[row.id]) return
+    void discardProgress(owner, task.digest).catch(() => {})
     void clearDraft().catch(() => {})
-  }, [submitted, task, row, failed])
+  }, [submitted, owner, task, row, failed])
 
   useEffect(() => {
     if (!owner || !busy || error) return
@@ -170,7 +172,7 @@ export function GenerationView() {
     problem ||
     (done
       ? fallback
-        ? 'GPT was unavailable. Your local transcription is ready to play and edit.'
+        ? 'GPT was unavailable. The score created in your browser is ready to play and edit.'
         : 'Your PDF, MusicXML and piano MP3 are saved in My Library.'
       : busy
         ? 'Keep this tab open while we prepare your recording.'
