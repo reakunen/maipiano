@@ -3,6 +3,7 @@ import '@fontsource-variable/dm-sans'
 import '@fontsource/instrument-serif/latin-400.css'
 import { siteOrigin } from '@/lib/site'
 import './globals.css'
+import { Analytics } from '@vercel/analytics/next'
 
 const banner = {
   url: '/art/maipiano-share.jpg?v=2',
@@ -40,7 +41,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           }}
         />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <Analytics />
+      </body>
     </html>
   )
 }
