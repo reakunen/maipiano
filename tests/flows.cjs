@@ -362,7 +362,7 @@ async function run() {
     await expect(page.locator('dialog')).toBeVisible()
     await expect(button('Continue as guest')).toHaveCount(0)
     await close()
-    await expect(page.locator('.tools .account-link')).toBeVisible()
+    await expect(page.locator('.tools .account-link')).toBeHidden()
     await button('Toggle menu').click()
     await page.locator('nav').getByRole('button', { name: 'Sign in' }).click()
     await expect(page.locator('dialog')).toBeVisible()

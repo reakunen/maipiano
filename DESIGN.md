@@ -16,7 +16,8 @@ The homepage pairs the upload action with an open copy of *Clair de Lune* and a 
 ## Layout
 
 - The navigation, catalog, transcription form and footer share the same centered wrapper with a 1344px maximum width and responsive gutters.
-- Keep the navigation on the page background. Use text links, a violet underline for the current section and an outlined sign-in button.
+- Keep the navigation on the page background. Use text links, a violet underline for the current section and an outlined desktop sign-in button. On mobile, put Sign in inside the menu and keep the signed-in avatar in the header.
+- Center the open score below the upload button on phones. Keep both outer page edges visible and crop the spread at the bottom of the banner.
 - Give the waveform the full form width. Group playing level, piano style and spacing below it. On smaller screens, let playing level fill its own row.
 - Let the reader fill the viewport. Keep transport controls above the score and score details beside it on large screens.
 - Use a 4px spacing rhythm. Give the artwork room for a visible page edge and binding. Keep card borders thin and reserve strong shadows for physical pages and overlays.

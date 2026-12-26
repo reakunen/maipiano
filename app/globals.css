@@ -436,7 +436,7 @@ kbd {
 }
 @media (max-width: 650px) {
   .hero {
-    display: block;
+    display: flow-root;
     margin-top: 20px;
   }
   .copy {
@@ -456,13 +456,12 @@ kbd {
   }
   .folio {
     position: relative;
-    left: 6%;
-    margin-top: 16%;
-    width: 138%;
-    height: 42vw;
-    max-height: 220px;
-    padding: 2% 1.6%;
-    transform: rotate(-9deg);
+    inset: auto;
+    width: min(88%, 444px);
+    /* Let the pages size the book. Only the hero clips the bottom of the spread. */
+    margin: clamp(24px, 7vw, 36px) auto max(-15%, -76px);
+    padding: 2.4% 2%;
+    transform: none;
   }
 }
 
@@ -1399,6 +1398,7 @@ dialog h3 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .library,
+  .tools .account-link:not(.avatar),
   nav {
     display: none;
   }
@@ -1773,32 +1773,12 @@ dialog h3 {
   }
 }
 @media (max-width: 650px) {
-  .account-link {
-    height: 36px;
-    font-size: 13px;
-    padding: 0 12px;
-  }
   .tools {
     gap: 8px;
   }
-}
-@media (min-width: 386px) and (max-width: 411px) {
-  .tools {
-    gap: 4px;
-  }
-  .account-link {
-    padding-inline: 8px;
-  }
-  .top {
-    gap: 4px;
-  }
-}
-@media (max-width: 385px) {
-  .top {
-    gap: 4px;
-  }
-  .account-link {
-    padding-inline: 8px;
+  .tools .icon {
+    width: 44px;
+    height: 44px;
   }
 }
 

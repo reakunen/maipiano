@@ -80,6 +80,10 @@ async function run() {
     const link = page.locator('.popular > a')
     assert((await link.boundingBox()).height < 25, 'View all must fit on one line')
     const center = ({ x, width }) => x + width / 2
+    const hero = await page.locator('.hero').boundingBox()
+    const book = await page.locator('.folio').boundingBox()
+    assert(book.width < hero.width && Math.abs(center(book) - center(hero)) < 1, 'Center both pages on mobile')
+    assert(book.y + book.height > hero.y + hero.height, 'The binding must extend below the visible notes')
     const offset = center(await row.boundingBox()) - center(await page.locator('.popular-dots').boundingBox())
     assert(Math.abs(offset) < 1, 'Dots centered between arrows')
     await next.tap()
