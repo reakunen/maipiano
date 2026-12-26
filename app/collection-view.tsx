@@ -134,8 +134,8 @@ export function CollectionView(props: CollectionProps) {
     if (liked && !favorites.includes(p.id)) return false
     return level === levels[0] || p.level === level
   })
-  if (sort === 'Price: low to high') pieces.sort((a, b) => a.price - b.price)
-  if (sort === 'Price: high to low') pieces.sort((a, b) => b.price - a.price)
+  if (sort === 'Bundle: low to high') pieces.sort((a, b) => a.price - b.price)
+  if (sort === 'Bundle: high to low') pieces.sort((a, b) => b.price - a.price)
   if (sort === 'Title A–Z') pieces.sort((a, b) => a.title.localeCompare(b.title))
 
   return (
@@ -199,7 +199,7 @@ export function CollectionView(props: CollectionProps) {
           </div>
           <label>
             <select value={sort} aria-label="Sort music" onChange={(e) => setSort(e.target.value)}>
-              {['Popular', 'Price: low to high', 'Price: high to low', 'Title A–Z'].map((option) => (
+              {['Popular', 'Bundle: low to high', 'Bundle: high to low', 'Title A–Z'].map((option) => (
                 <option key={option}>{option}</option>
               ))}
             </select>

@@ -23,7 +23,7 @@ type Screen =
   'login' | 'signup' | 'verify' | 'reset' | 'sent' | 'profile' | 'name' | 'password' | 'email' | 'avatar'
 type ProfileChange = { name: string } | { avatar: AvatarId }
 const titles: Record<Screen, string> = {
-  login: 'Welcome back',
+  login: 'Sign in',
   signup: 'Create your account',
   verify: 'Verify your email',
   reset: 'Reset your password',
@@ -315,7 +315,13 @@ export function AccountDialog({
         </div>
       )}
       <h2 id="dialog-heading">{transcribe && login ? 'Sign in to transcribe' : titles[screen]}</h2>
-      {piece && !user && <p className="auth-intro">Continue to {piece.title} after signing in.</p>}
+      {piece && signIn && (
+        <p className="auth-intro">
+          {piece.freePdf
+            ? `Buy the MusicXML and MP3 files for ${piece.title}. The PDF is free.`
+            : `Buy ${piece.title}.`}
+        </p>
+      )}
       {!store.authEnabled || !config ? (
         <p className="auth-intro">Sign-in is temporarily unavailable. Please try again later.</p>
       ) : wrongOrigin ? (

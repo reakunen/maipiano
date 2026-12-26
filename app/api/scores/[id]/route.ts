@@ -16,11 +16,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const preview = query.get('preview') === '1'
   const pdf = query.get('format') === 'pdf'
   if (pdf && preview) return storeError('PDF previews are unavailable.', 400)
-  if (!preview && piece.price > 0) {
+  if (!preview && piece.price > 0 && !(pdf && piece.freePdf)) {
     const store = await openStore().catch(() => null)
     if (!store) return storeError('Unable to verify the purchase. Please try again.', 503)
     if (!store.owned.includes(piece.id))
-      return storeError('Purchase this piece to download the full score.', 403)
+      return storeError('Purchase this piece to access these files.', 403)
   }
 
   const dir = join(process.cwd(), 'private', 'scores')

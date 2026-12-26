@@ -7,6 +7,7 @@ import { measureMap, type Measure } from '@/lib/measures'
 import type { PlaybackSource } from './player'
 import {
   BookOpen,
+  Download,
   Music2,
   ChevronLeft,
   Link2,
@@ -141,11 +142,14 @@ export function ScoreView({ piece }: { piece: Piece }) {
   const [printable, setPrintable] = useState<{ url: string; ratio: number }>()
   const [share, setShare] = useState('')
   const access = piece.price === 0 || store.owned.includes(piece.id)
-  const pdf = access ? '/api/scores/' + piece.id + '?format=pdf' : piece.freeLetterPdf
-  const source: PlaybackSource = access ? 'full' : pdf ? 'letter' : 'excerpt'
+  const a4 = '/api/scores/' + piece.id + '?format=pdf'
+  const pdf = access ? a4 : (piece.freeLetterPdf ?? (piece.freePdf ? a4 : undefined))
+  // A public engraving can still have a limited audio preview.
+  const source: PlaybackSource = access ? 'full' : piece.freeLetterPdf ? 'letter' : 'excerpt'
+  const edition = source === 'letter' ? 'letter' : pdf ? 'pages' : 'excerpt'
   const { pages, timeline } = useMemo(
-    () => measureMap(piece.id, source === 'full' ? 'pages' : source),
-    [piece.id, source],
+    () => measureMap(piece.id, edition, source === 'excerpt'),
+    [piece.id, edition, source],
   )
   const [minutes, seconds] = piece.duration.split(':').map(Number)
   async function copyLink() {
@@ -162,7 +166,8 @@ export function ScoreView({ piece }: { piece: Piece }) {
     <ScoreReader
       piece={piece}
       source={source}
-      duration={pdf ? minutes * 60 + seconds : 30}
+      excerptOnly={!pdf}
+      duration={source === 'excerpt' ? 30 : minutes * 60 + seconds}
       pages={pages}
       timeline={timeline}
       ratio={printable?.url === pdf ? printable?.ratio : undefined}
@@ -198,8 +203,10 @@ export function ScoreView({ piece }: { piece: Piece }) {
             {roll
               ? access
                 ? 'Follow the falling notes as they reach the keys.'
-                : 'Piano roll preview · First 30 seconds. Buy the score for the full piano roll.'
-              : 'Select a measure to hear it on piano.'}
+                : 'Piano roll preview · First 30 seconds. Full playback is included with the digital files.'
+              : source === 'excerpt'
+                ? 'Select a measure in the first 30 seconds to hear it on piano.'
+                : 'Select a measure to hear it on piano.'}
           </p>
           <div className={styles.actions}>
             {favorite(piece)}
@@ -216,6 +223,11 @@ export function ScoreView({ piece }: { piece: Piece }) {
             >
               <Printer size={17} /> Print score
             </button>
+          )}
+          {!access && piece.freePdf && (
+            <a className="btn primary full" href={a4} download>
+              <Download size={17} /> Download free {piece.freeLetterPdf ? 'A4 ' : ''}PDF
+            </a>
           )}
           <div className={styles.files}>
             {ready || access ? (
@@ -303,6 +315,7 @@ function RollView({ piece, preview }: { piece: Item; preview: boolean }) {
 export function ScoreReader({
   piece,
   source,
+  excerptOnly = false,
   duration,
   pages,
   timeline,
@@ -312,6 +325,7 @@ export function ScoreReader({
 }: {
   piece: Item
   source: PlaybackSource
+  excerptOnly?: boolean
   duration: number
   pages: Measure[][]
   timeline: { bar: number; start: number }[]
@@ -328,7 +342,7 @@ export function ScoreReader({
   const stage = useRef<HTMLDivElement>(null)
   const [midi, setMidi] = useState(true)
   const [roll, setRoll] = useState(false)
-  const canPair = source !== 'excerpt' && pages.length > 1
+  const canPair = pages.length > 1
   const spread = canPair && paired
   const expanded = singleExpanded || spread
   const [zoom, setZoom] = spread ? pairZoom : singleZoom
@@ -447,7 +461,7 @@ export function ScoreReader({
       <section
         className={styles.reader}
         data-expanded={expanded}
-        data-excerpt={source === 'excerpt' && !roll}
+        data-excerpt={excerptOnly && !roll}
         data-roll={roll}
         aria-label="Score viewer"
       >

@@ -48,7 +48,11 @@ const repeats: Record<string, number[]> = {
   ],
 }
 
-export function measureMap(id: string, edition: 'letter' | 'pages' | 'excerpt') {
+export function measureMap(
+  id: string,
+  edition: 'letter' | 'pages' | 'excerpt',
+  preview = edition === 'excerpt',
+) {
   const map: Engraving | undefined = (maps as Record<string, Engraving>)[id]
   if (!map) return { pages: [], timeline: [] }
   const rows = edition === 'excerpt' ? [map.excerpt ?? []] : (map[edition] ?? [])
@@ -84,10 +88,10 @@ export function measureMap(id: string, edition: 'letter' | 'pages' | 'excerpt') 
             right: boundaries[i + 1],
           }
         })
-        .filter((m) => edition !== 'excerpt' || m.start < 30),
+        .filter((m) => !preview || m.start < 30),
     ),
   )
-  return { pages, timeline }
+  return { pages, timeline: preview ? timeline.filter((event) => event.start < 30) : timeline }
 }
 
 export type Measure = ReturnType<typeof measureMap>['pages'][number][number]

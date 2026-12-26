@@ -213,7 +213,7 @@ async function run() {
       await link.click()
       await expect(page).toHaveURL(url + '/scores/' + slug)
       await expect(page.locator('main canvas').first()).toBeVisible({ timeout: 15000 })
-      await expect(page.locator('main a[download]')).toHaveCount(0)
+      await expect(page.getByRole('link', { name: 'Download free A4 PDF' })).toBeVisible()
       const timeline = page.getByRole('slider', { name: 'Preview position' })
       if (slug === 'clair-de-lune') {
         await expect(timeline).toBeEnabled()
@@ -299,7 +299,7 @@ async function run() {
       }
       await page.goBack()
       await expect(page.locator('.player')).toHaveCount(0)
-      assert.equal((await page.request.get(url + '/api/scores/' + slug + '?format=pdf')).status(), 403)
+      assert.equal((await page.request.get(url + '/api/scores/' + slug + '?format=pdf')).status(), 200)
     }
     await expect(page.locator('.card .like-count, .card .lucide-heart')).toHaveCount(0)
     const pianoPreview = page.waitForResponse(url + '/previews/clair-de-lune.mp3')
@@ -375,9 +375,15 @@ async function run() {
     await expect(page.locator('.cover-controls a[download]')).toHaveCount(0)
     await shot('mobile')
     await page.getByRole('link', { name: 'Gymnopédie No. 1', exact: true }).click()
-    await expect(page.getByText(/Score preview ·/)).toBeVisible()
-    await expect(button('Two pages')).toHaveCount(0)
-    await expect(page.locator('main canvas')).toHaveCount(0)
+    await expect(page.locator('main canvas')).toHaveCount(2)
+    await expect(button('Print score')).toBeEnabled()
+    await expect(button('Two pages')).toBeEnabled()
+    const [pdf] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('link', { name: 'Download free PDF' }).click(),
+    ])
+    assert.deepEqual(await fs.readFile(await pdf.path()), await fs.readFile('private/scores/gymnopedie.pdf'))
+    assert.equal((await page.request.get(url + '/api/scores/gymnopedie')).status(), 403)
     await button('Play measure 3').click()
     await expect(button('Pause Gymnopédie No. 1')).toBeVisible()
     await expect(button('Play measure 3')).toHaveAttribute('aria-current', 'true')

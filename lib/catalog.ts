@@ -3,7 +3,8 @@ export type Piece = {
   title: string
   composer: string
   level: 'Beginner' | 'Intermediate' | 'Advanced'
-  price: number // USD
+  price: number // USD for the digital bundle
+  freePdf?: boolean
   key: string
   duration: string
   pages: number
@@ -18,6 +19,7 @@ export const catalog: Piece[] = [
     title: 'Clair de Lune',
     composer: 'Claude Debussy',
     level: 'Advanced',
+    freePdf: true,
     price: 4.99,
     key: 'D♭ major',
     duration: '5:23',
@@ -30,6 +32,7 @@ export const catalog: Piece[] = [
     title: 'Für Elise',
     composer: 'Ludwig van Beethoven',
     level: 'Intermediate',
+    freePdf: true,
     price: 3.99,
     key: 'A minor',
     duration: '2:11',
@@ -42,6 +45,7 @@ export const catalog: Piece[] = [
     title: 'Gymnopédie No. 1',
     composer: 'Erik Satie',
     level: 'Beginner',
+    freePdf: true,
     price: 2.99,
     key: 'D major',
     duration: '2:21',
@@ -52,6 +56,7 @@ export const catalog: Piece[] = [
     title: 'Prelude in E Minor',
     composer: 'Frédéric Chopin',
     level: 'Intermediate',
+    freePdf: true,
     price: 2.99,
     key: 'E minor',
     duration: '1:51',
@@ -62,6 +67,7 @@ export const catalog: Piece[] = [
     title: 'The Entertainer',
     composer: 'Scott Joplin',
     level: 'Advanced',
+    freePdf: true,
     price: 4.99,
     key: 'C major',
     duration: '4:13',
@@ -73,6 +79,7 @@ export const catalog: Piece[] = [
     title: 'Prelude in C Major',
     composer: 'Johann Sebastian Bach',
     level: 'Beginner',
+    freePdf: true,
     price: 0,
     key: 'C major',
     duration: '2:20',
@@ -83,6 +90,7 @@ export const catalog: Piece[] = [
     title: 'Waltz in B Minor',
     composer: 'Frédéric Chopin',
     level: 'Intermediate',
+    freePdf: true,
     price: 3.99,
     key: 'B minor',
     duration: '2:52',
@@ -93,6 +101,7 @@ export const catalog: Piece[] = [
     title: 'Maple Leaf Rag',
     composer: 'Scott Joplin',
     level: 'Advanced',
+    freePdf: true,
     price: 4.99,
     key: 'A♭ major',
     duration: '2:24',

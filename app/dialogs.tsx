@@ -968,17 +968,20 @@ export function ScoreActions(
           <>
             <p className="bundle">
               <FileText size={16} />
-              A4 PDF &amp; MusicXML <Headphones size={16} />
+              {!item.freePdf && 'A4 PDF & '}MusicXML <Headphones size={16} />
               Piano MP3
             </p>
             {props.store.mode === 'stripe' && !props.store.user ? (
-              <button className="btn primary full" onClick={props.signIn}>
+              <button
+                className={item.freePdf ? 'btn secondary full' : 'btn primary full'}
+                onClick={props.signIn}
+              >
                 Sign in to buy · {price(item)}
               </button>
             ) : (
               <button
                 disabled={!!working || props.store.mode === 'disabled'}
-                className="btn primary full"
+                className={item.freePdf ? 'btn secondary full' : 'btn primary full'}
                 onClick={() => action('buy')}
               >
                 {working ? (
@@ -986,7 +989,13 @@ export function ScoreActions(
                 ) : props.store.mode === 'disabled' ? (
                   'Checkout unavailable'
                 ) : (
-                  (props.store.mode === 'demo' ? 'Demo checkout' : 'Buy sheet music') + ' · ' + price(item)
+                  (props.store.mode === 'demo'
+                    ? 'Demo checkout'
+                    : item.freePdf
+                      ? 'Buy digital files'
+                      : 'Buy sheet music') +
+                  ' · ' +
+                  price(item)
                 )}
               </button>
             )}

@@ -516,7 +516,13 @@ export function Storefront({
             {piece.title}
           </Link>
           <strong>
-            {store.owned.includes(piece.id) ? <Check size={18} aria-label="Purchased" /> : price(piece)}
+            {store.owned.includes(piece.id) ? (
+              <Check size={18} aria-label="Purchased" />
+            ) : piece.freePdf && piece.price ? (
+              'Free PDF'
+            ) : (
+              price(piece)
+            )}
           </strong>
         </div>
         <div className="card-meta">

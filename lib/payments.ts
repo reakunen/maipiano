@@ -45,7 +45,7 @@ export function payments(origin: string, stripe = new Stripe(process.env.STRIPE_
   }
   async function checkout(
     userId: string,
-    piece: Pick<Piece, 'id' | 'title' | 'price' | 'composer'>,
+    piece: Pick<Piece, 'id' | 'title' | 'price' | 'composer' | 'freePdf'>,
   ): Promise<string> {
     const recording = piece.id.startsWith('transcription-')
     const success = recording ? '/library?upload=paid' : '/?purchased=' + piece.id
@@ -66,7 +66,8 @@ export function payments(origin: string, stripe = new Stripe(process.env.STRIPE_
           intent_id: null,
           created_at: new Date().toISOString(),
           name: piece.title,
-          description: piece.composer + ' · Piano sheet music',
+          description:
+            piece.composer + (piece.freePdf ? ' · MusicXML and piano MP3' : ' · Piano sheet music'),
           origin,
           events: [],
         }

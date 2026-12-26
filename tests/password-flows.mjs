@@ -53,6 +53,8 @@ export async function passwordFlows(browser, origin, secret) {
     await page.goto(origin, { waitUntil: 'networkidle' })
     await page.getByRole('link', { name: 'Clair de Lune', exact: true }).click()
     await page.getByRole('button', { name: 'Sign in to buy · $4.99' }).click()
+    await expect(modal.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible()
+    await expect(modal).toContainText('MusicXML and MP3 files for Clair de Lune')
     const confirmation = modal.getByLabel('Confirm password', { exact: true })
     await expect(confirmation).toHaveCount(0)
     await action('Create account').click()
@@ -86,7 +88,7 @@ export async function passwordFlows(browser, origin, secret) {
     await redeem('update', { oobCode: verification.oobCode })
     await action('I’ve verified my email').click()
     await expect(page).toHaveURL(origin + '/scores/clair-de-lune')
-    await expect(page.getByRole('button', { name: 'Buy sheet music · $4.99' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Buy digital files · $4.99' })).toBeVisible()
     const member = (await store()).user
     assert.equal(member.email, email)
     assert.equal(member.password, true)
