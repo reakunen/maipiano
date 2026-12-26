@@ -449,7 +449,7 @@ function RecordingForm({ draft, signIn, existing, owner, audioReview, notify, re
                 />
               </label>
               <label>
-                Composer
+                Composer / Artist
                 <input
                   maxLength={72}
                   value={composer}
