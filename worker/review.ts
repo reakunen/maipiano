@@ -37,6 +37,10 @@ export async function runTranscription(owner: string, job: string) {
     try {
       result = await analyzeAudio(pcm, item.score, new AbortController().signal)
     } catch (error) {
+      // CloudWatch matches this fixed marker. Never log provider bodies or job details.
+      if (error instanceof ReviewRejected && error.reason === 'credits') {
+        console.warn('MAIPIANO_OPENAI_CREDITS_EXHAUSTED')
+      }
       // Ambiguous responses retain their reservation. Never retry a paid
       // request automatically when it could have succeeded at the provider.
       if (error instanceof ReviewRejected) await release()

@@ -220,19 +220,32 @@ test('job IDs cannot cross accounts even when both accounts have the same score 
   assert.equal(await existingAudio(second.key, 'pcm'), bytesPerSecond)
 })
 
-for (const failure of ['rejected', 'timeout', 'malformed', 'budget']) {
-  test('preserve local score and clean up temporary PCM — ' + failure, async () => {
+for (const failure of [
+  'credit_balance_exhausted',
+  'insufficient_quota',
+  'rate_limit_exceeded',
+  'timeout',
+  'malformed',
+  'budget',
+]) {
+  test('preserve local score and clean up temporary PCM — ' + failure, async (t) => {
+    const warn = t.mock.method(console, 'warn', () => {})
     const { job, key } = await queue()
     if (failure === 'budget') process.env.OPENAI_MONTHLY_BUDGET_USD = '0'
     provider.mock.mockImplementation(async () => {
       if (failure === 'timeout') throw new DOMException('Timed out', 'TimeoutError')
       if (failure === 'malformed') return Response.json({ status: 'completed', output: [] })
-      return Response.json({ error: { code: 'insufficient_quota' } }, { status: 429 })
+      return Response.json({ error: { code: failure, message: 'private diagnostic' } }, { status: 429 })
     })
     await deliver(job)
     assert.equal(await existingAudio(key, 'pcm'), 0)
     await deliver(job)
     assert.equal(provider.mock.callCount(), failure === 'budget' ? 0 : 1)
+    const credits = failure === 'credit_balance_exhausted' || failure === 'insufficient_quota'
+    assert.deepEqual(
+      warn.mock.calls.map((call) => call.arguments),
+      credits ? [['MAIPIANO_OPENAI_CREDITS_EXHAUSTED']] : [],
+    )
     assert.equal(reserved(), ['timeout', 'malformed'].includes(failure) ? reviewCents(bytesPerSecond) : 0)
     const saved = await library.get(id)
     assert.equal(saved.review, 'unavailable')

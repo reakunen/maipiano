@@ -52,6 +52,8 @@ Sign in and save a favorite. Open your account, select the pencil on your avatar
 5. Each call reserves about $0.11–$2.42 based on the [standard short-context rates](https://developers.openai.com/api/docs/pricing#audio-understanding). Budget for 2,048 input tokens plus audio and detector hints, and up to 2,048 output tokens plus 160 per second of selected audio. This is an estimate. Recheck the rates and actual usage before rollout. Other clients and past requests are outside this counter.
 6. On `credit_balance_exhausted`, check [credit grants](https://platform.openai.com/settings/organization/billing/credit-grants) for the organization that owns the key. A spending limit does not supply credits. The worker avoids retrying uncertain paid calls. Timeouts, rejections and invalid results preserve the Basic Pitch score.
 
+For deployed workers, [configure and confirm SNS email delivery](background-jobs.md#credit-alerts) to receive CloudWatch notifications for OpenAI credit and quota rejections. Test the worker and filter separately from the email subscription.
+
 ## 4. Connect Stripe in test mode
 
 1. The local maipiano sandbox uses a dedicated restricted `rk_test_` key with Checkout Sessions write permission. Set it as `STRIPE_SECRET_KEY`. Hosted Checkout requires no client-side key. Keep the Stripe CLI login separate from the app key.

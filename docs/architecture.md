@@ -133,6 +133,8 @@ The [validator](../lib/hybrid-score.ts) checks meter, key signature, pickup, tem
 
 A [server-side budget](../lib/review-budget.ts) tracks a conservative estimate across all users and instances sharing an S3 bucket. The monthly counter in `app/usage/openai/YYYY-MM.json` stores only reserved cents. A conditional write must succeed before each call. Explicit provider rejections release reservations. Timeouts and ambiguous failures retain them. The budget covers local and queued MaiPiano transcription requests. The provider’s spend controls and API credit balance remain separate.
 
+The AWS worker logs a fixed marker for OpenAI credit and quota rejections. A CloudWatch Logs filter counts the marker and a standard alarm publishes to SNS on entering the alarm state. This detects failed requests without polling balances or logging audio, account data or provider responses. A quiet alarm does not establish that funding has been restored. See [alert setup](background-jobs.md#credit-alerts).
+
 ## Future work
 
 1. Evaluate review accuracy, latency and cost on authorized recordings before rollout. Keep Spotify and YouTube URLs as references only.

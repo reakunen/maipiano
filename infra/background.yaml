@@ -38,6 +38,52 @@ Resources:
     Type: AWS::Logs::LogGroup
     Properties:
       RetentionInDays: 14
+  CreditAlerts:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: MaiPiano
+  CreditAlertPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics: [!Ref CreditAlerts]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: cloudwatch.amazonaws.com
+            Action: sns:Publish
+            Resource: !Ref CreditAlerts
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !Sub 'arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${AWS::StackName}-OpenAI-credits-exhausted'
+  CreditFailureMetric:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref WorkerLogs
+      FilterPattern: '"MAIPIANO_OPENAI_CREDITS_EXHAUSTED"'
+      MetricTransformations:
+        - MetricNamespace: !Sub 'MaiPiano/${AWS::StackName}'
+          MetricName: OpenAICreditFailures
+          MetricValue: '1'
+  CreditAlarm:
+    Type: AWS::CloudWatch::Alarm
+    DependsOn: CreditAlertPolicy
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-OpenAI-credits-exhausted'
+      AlarmDescription: >-
+        OpenAI rejected a MaiPiano transcription for insufficient credits or quota.
+        Check the API project's funding at https://platform.openai.com/settings/organization/billing/overview
+        and verify a new transcription after restoring access. Browser scores remain available.
+      Namespace: !Sub 'MaiPiano/${AWS::StackName}'
+      MetricName: OpenAICreditFailures
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref CreditAlerts]
   WorkerRole:
     Type: AWS::IAM::Role
     Properties:
@@ -103,6 +149,9 @@ Resources:
               MaximumConcurrency: 2
 
 Outputs:
+  CreditAlertsArn:
+    Description: Subscribe an operator email and confirm the SNS invitation.
+    Value: !Ref CreditAlerts
   ReviewQueueUrl:
     Description: Set REVIEW_QUEUE_URL on the Next.js server.
     Value: !Ref ReviewQueue

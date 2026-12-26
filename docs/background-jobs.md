@@ -21,6 +21,16 @@ An eight-minute **processing time** is a design example. It fits the [worker's](
 3. [SQS can deliver duplicates](https://docs.aws.amazon.com/lambda/latest/dg/with-sqs.html). Use an [S3 conditional write](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html) on the library index to claim the saved revision before reserving budget and calling OpenAI. Retry safe storage operations. If a worker dies after submission, keep the reservation and avoid automatically resubmitting an uncertain paid call. An interrupted review may therefore need manual follow-up.
 4. Validate the reply and update only the claimed revision. Discard late results after edits or deletion. [Library status](../lib/collection.ts) moves from queued to processing to hybrid or unavailable. Queued jobs become unavailable after six hours and processing jobs after 15 minutes. Delete temporary PCM on completion or failure. The original file stays in the browser. Previously archived recordings remain available.
 
+## Credit alerts
+
+When the API returns HTTP 429 with code `credit_balance_exhausted` or `insufficient_quota`, the worker emits `MAIPIANO_OPENAI_CREDITS_EXHAUSTED` before releasing its budget reservation. Ordinary rate limits, app budget limits and timeouts do not emit the marker. The worker still saves the browser result and cleans up the temporary audio.
+
+The stack counts this marker in `OpenAICreditFailures` under `MaiPiano/<stack-name>`. A single occurrence in a one-minute period triggers the alarm. SNS sends one notification per transition into ALARM, grouping consecutive failures. Missing data is treated as non-breaching. After a quiet interval the alarm can fire again. It does not check account balances or alert retroactively.
+
+Subscribe the operator's email to the topic in the stack's `CreditAlertsArn` output in us-west-2. Keep the address out of the repository. Confirm the email from AWS Notifications and verify the SNS subscription is confirmed. Check CloudWatch alarm history for delivery to SNS and the API project's billing page for available funds. Verify recovery with one authorized recording.
+
+Run `npm run test:worker` for positive and negative cases. To verify the filter without sending any notifications or calling OpenAI, use `aws --profile maipiano --region us-west-2 logs test-metric-filter --filter-pattern '"MAIPIANO_OPENAI_CREDITS_EXHAUSTED"' --log-event-messages 'WARN MAIPIANO_OPENAI_CREDITS_EXHAUSTED' 'rate_limit_exceeded'`. Only the first line should match.
+
 ## Deployment checklist
 
 1. Keep the existing S3 bucket private. Check [CORS](../infra/cors.json) for the exact browser origin. Add a [lifecycle rule](https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-expire-general-considerations.html) scoped to `app/reviews/` that expires objects after one day, including noncurrent versions if versioning is enabled. Expiry is asynchronous. Preserve existing rules and all permanent library objects.
