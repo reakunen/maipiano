@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import '@fontsource-variable/dm-sans'
 import '@fontsource/instrument-serif/latin-400.css'
 import { siteOrigin } from '@/lib/site'
+import { WebAnalytics } from './web-analytics'
 import './globals.css'
 
 const banner = {
@@ -40,7 +41,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           }}
         />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        {process.env.VERCEL_ENV === 'production' && <WebAnalytics />}
+      </body>
     </html>
   )
 }

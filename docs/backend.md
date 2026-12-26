@@ -12,6 +12,8 @@ Both `npm run dev` and `npm start` read `MAIPIANO_AWS_PROFILE=maipiano` when the
 
 ### Vercel production
 
+Enable Web Analytics on the Vercel project serving www.maipiano.com before deploying the analytics integration. The root layout mounts it only when `VERCEL_ENV=production`. Check page views in the project's Analytics tab after deployment.
+
 Keep Google’s Search Console verification HTML file in `public/` so Google can recheck the URL-prefix property for `https://www.maipiano.com/`. After deployment, check that `/robots.txt` points to `/sitemap.xml` and that the sitemap contains only public pages. Run `npm run test:routes` against the local demo to validate canonical links and indexing rules.
 
 Configure [Vercel OIDC for AWS](https://vercel.com/docs/oidc/aws) with the team issuer. Limit the IAM trust policy to the exact team audience and the production subject for the project serving the canonical domain. Set `MAIPIANO_AWS_ROLE_ARN` on that project in Production only and redeploy. The web process exchanges its deployment identity for temporary credentials in `us-west-2`. The storage policy covers S3. Grant queue access separately when deploying [background review](background-jobs.md).

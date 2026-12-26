@@ -73,9 +73,9 @@ function ScoreThumbnail({ src }: { src: string }) {
   )
 }
 
-function Logo({ home }: { home: boolean }) {
+function Logo() {
   return (
-    <Link href="/" className="logo" aria-label="MaiPiano.com home" aria-current={home ? 'page' : undefined}>
+    <Link href="/" className="logo" aria-label="MaiPiano.com home">
       <img src="/icon.svg" width="36" height="36" alt="" />
       maipiano
     </Link>
@@ -550,8 +550,11 @@ export function Storefront({
           if ((e.target as HTMLElement).closest('a')) clear()
         }}
       >
-        <Logo home={home} />
+        <Logo />
         <nav aria-label="Main" className={mobile === 'menu' ? 'expanded' : ''}>
+          <Link className={home ? 'active' : ''} aria-current={home ? 'page' : undefined} href="/">
+            Home
+          </Link>
           <Link
             className={pathname === '/browse' || scorePage ? 'active' : ''}
             aria-current={pathname === '/browse' ? 'page' : undefined}

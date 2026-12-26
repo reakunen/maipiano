@@ -40,7 +40,7 @@ Accept a local recording or video the user has permission to process. Convert it
 
 ## P1 · Discovery and pricing
 
-- Use Next.js App Router paths for Home (`/`), Sheet Music (`/browse`), Favorites (`/favorites`) and My Library (`/library`). Link the logo to Home and omit the separate Home tab. Keep old fragment bookmarks working. Give the home page one prominent Upload audio button and omit the AI badge and How it works links. Show the visitor’s local year in the copyright line automatically.
+- Use Next.js App Router paths for Home (`/`), Sheet Music (`/browse`), Favorites (`/favorites`) and My Library (`/library`). Link the logo to Home and show Home first in the navigation. Keep old fragment bookmarks working. Give the home page one prominent Upload audio button and omit the AI badge and How it works links. Show the visitor’s local year in the copyright line automatically.
 
 - Keep sign-in in the mobile top bar and menu. Show only recent submitted queries in the search dropdown. Keep typing on the current page and submit to a shareable `/browse?text=...` URL. Support direct links, Back, Forward and clearing search history.
 - Display notation in every catalog thumbnail. Show personal transcriptions in the same responsive card grid with their own notation previews, playback and sync status. Open transcriptions at private `/library/[id]` pages with the full score reader, piano playback, adjustments, editing and downloads. Link catalog cards to shareable `/scores/[id]` pages with playback, zoom, print, download, save and share. Respect edition access and credit audio sources. Prefer authorized recordings and distinguish MIDI playback.
