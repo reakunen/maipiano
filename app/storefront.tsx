@@ -1,6 +1,5 @@
 'use client'
 
-import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState, useRef, useCallback, type ReactNode } from 'react'
@@ -41,8 +40,10 @@ import { Converter } from './converter'
 import { useTheme } from './theme'
 import { Copyright } from './copyright'
 
-const ScoreEditor = dynamic(() => import('./score-editor'))
-const compactCount = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
+const compactCount = new Intl.NumberFormat('en', {
+  notation: 'compact',
+  maximumFractionDigits: 1,
+})
 
 // Fragments don't reach the server. Translate old bookmarks once in the browser.
 const oldBookmarks = new Map([
@@ -72,9 +73,9 @@ function ScoreThumbnail({ src }: { src: string }) {
   )
 }
 
-function Logo() {
+function Logo({ home }: { home: boolean }) {
   return (
-    <Link href="/" className="logo" aria-label="MaiPiano.com home">
+    <Link href="/" className="logo" aria-label="MaiPiano.com home" aria-current={home ? 'page' : undefined}>
       <img src="/icon.svg" width="36" height="36" alt="" />
       maipiano
     </Link>
@@ -91,7 +92,7 @@ export function Storefront({
   const router = useRouter()
   const libraryScore = pathname.startsWith('/library/')
   const theme = useTheme()
-  const [editorSource, setEditorSource] = useState<Upload>()
+  const editorPage = pathname === '/editor'
   const [modal, setModal] = useState<Dialog>()
   const [favorites, setFavorites] = useState<string[]>([])
   const [likes, setLikes] = useState<Record<string, number>>({})
@@ -136,7 +137,7 @@ export function Storefront({
 
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
-      if (document.querySelector('dialog[open]')) return
+      if (!search.current || document.querySelector('dialog[open]')) return
       if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault()
         setMobile('search')
@@ -338,8 +339,11 @@ export function Storefront({
     const problem = failed[item.id]
     return {
       edit: (record: Upload) => {
-        open('editor')
-        setEditorSource(record)
+        const path = '/editor?score=' + encodeURIComponent(record.id)
+        // A document boundary protects drafts on browser Back via beforeunload.
+        // Stay in the current tab's React tree while local changes are still syncing.
+        if (pending.current.size || issues.current.size) router.push(path)
+        else location.assign(path)
       },
       onUpdate: save,
       onDelete: remove,
@@ -350,15 +354,13 @@ export function Storefront({
   function open(value: typeof modal) {
     if (resumeUpload && modal === 'account') void clearDraft().catch(() => {})
     setMsg('')
-    setEditorSource(undefined)
     if (value && (typeof value === 'string' || value.id !== player.current?.id)) player.stop()
     setMobile(undefined)
     setFresh(false)
     setReturnPiece(undefined)
     setDraft(undefined)
-    const loginRequired = value === 'editor' && !owner
     setResumeUpload(false)
-    setModal(loginRequired ? 'account' : value)
+    setModal(value)
   }
   async function signInToTranscribe(settings: Draft) {
     open('account')
@@ -382,11 +384,11 @@ export function Storefront({
     put(record)
     setFresh(true)
     setDraft(undefined)
-    setEditorSource(undefined)
-    if (libraryScore) {
+    if (libraryScore || editorPage) {
       setModal(undefined)
       const path = '/library/' + encodeURIComponent(item.id)
-      if (pathname !== path) router.push(path)
+      if (editorPage) router.replace(path)
+      else if (pathname !== path) router.push(path)
     } else setModal(record)
     pending.current.add(item.id)
     issues.current.delete(item.id)
@@ -398,7 +400,10 @@ export function Storefront({
     })
     let saved = false
     try {
-      await changeLibrary(owner, { action: generated ? 'save' : 'import', item: record })
+      await changeLibrary(owner, {
+        action: generated ? 'save' : 'import',
+        item: record,
+      })
       saved = true
       if (reviewPCM) {
         try {
@@ -422,7 +427,12 @@ export function Storefront({
       issues.current.add(item.id)
       setFailed((prev) => ({
         ...prev,
-        [item.id]: { item: record, file, generated, pcm: saved ? undefined : reviewPCM },
+        [item.id]: {
+          item: record,
+          file,
+          generated,
+          pcm: saved ? undefined : reviewPCM,
+        },
       }))
       notify(
         saved
@@ -532,84 +542,84 @@ export function Storefront({
       {msg}
     </div>
   ) : null
+  const header = !editorPage && (
+    <header className={scorePage || libraryScore ? 'reader-header' : undefined}>
+      <div
+        className="wrap top"
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest('a')) clear()
+        }}
+      >
+        <Logo home={home} />
+        <nav aria-label="Main" className={mobile === 'menu' ? 'expanded' : ''}>
+          <Link
+            className={pathname === '/browse' || scorePage ? 'active' : ''}
+            aria-current={pathname === '/browse' ? 'page' : undefined}
+            href="/browse"
+          >
+            Sheet Music
+          </Link>
+          <Link
+            className={pathname === '/transcribe' ? 'active' : ''}
+            aria-current={pathname === '/transcribe' ? 'page' : undefined}
+            href="/transcribe"
+          >
+            Transcribe
+          </Link>
+          <Link className={library ? 'compact active' : 'compact'} href="/library">
+            My Library
+          </Link>
+          <button className="compact mobile-account" disabled={!ready} onClick={() => open('account')}>
+            {avatar ? <Avatar id={avatar} /> : <UserRound size={17} />}
+            {accountLabel}
+          </button>
+        </nav>
+        <div className="tools">
+          <CatalogSearch
+            input={search}
+            expanded={mobile === 'search'}
+            owner={ready && !accountStatus ? (owner ?? null) : undefined}
+            onNavigate={clear}
+          />
+          <button
+            className="compact icon"
+            aria-label="Toggle search"
+            aria-expanded={mobile === 'search'}
+            onClick={() => {
+              setMobile(mobile === 'search' ? undefined : 'search')
+              if (mobile !== 'search') requestAnimationFrame(() => search.current?.focus())
+            }}
+          >
+            {mobile === 'search' ? <X /> : <Search size={22} />}
+          </button>
+          <Link href="/library" className={'library ' + (library ? 'selected' : '')}>
+            My Library
+          </Link>
+          <button
+            className={avatar || accountStatus ? 'account-link avatar' : 'account-link'}
+            disabled={!ready}
+            onClick={() => open('account')}
+            aria-label={accountLabel}
+          >
+            {avatar ? <Avatar id={avatar} eager /> : accountStatus ? <UserRound size={19} /> : 'Sign in'}
+          </button>
+          <button
+            className="icon compact"
+            aria-label="Toggle menu"
+            aria-expanded={mobile === 'menu'}
+            onClick={() => setMobile(mobile === 'menu' ? undefined : 'menu')}
+          >
+            {mobile === 'menu' ? <X /> : <Menu />}
+          </button>
+        </div>
+      </div>
+    </header>
+  )
   return (
     <>
-      <header className={scorePage || libraryScore ? 'reader-header' : undefined}>
-        <div
-          className="wrap top"
-          onClick={(e) => {
-            if ((e.target as HTMLElement).closest('a')) clear()
-          }}
-        >
-          <Logo />
-          <nav aria-label="Main" className={mobile === 'menu' ? 'expanded' : ''}>
-            <Link className={home ? 'active' : ''} aria-current={home ? 'page' : undefined} href="/">
-              Home
-            </Link>
-            <Link
-              className={pathname === '/browse' || scorePage ? 'active' : ''}
-              aria-current={pathname === '/browse' ? 'page' : undefined}
-              href="/browse"
-            >
-              Sheet Music
-            </Link>
-            <Link
-              className={pathname === '/transcribe' ? 'active' : ''}
-              aria-current={pathname === '/transcribe' ? 'page' : undefined}
-              href="/transcribe"
-            >
-              Transcribe
-            </Link>
-            <Link className={library ? 'compact active' : 'compact'} href="/library">
-              My Library
-            </Link>
-            <button className="compact mobile-account" disabled={!ready} onClick={() => open('account')}>
-              {avatar ? <Avatar id={avatar} /> : <UserRound size={17} />}
-              {accountLabel}
-            </button>
-          </nav>
-          <div className="tools">
-            <CatalogSearch
-              input={search}
-              expanded={mobile === 'search'}
-              owner={ready && !accountStatus ? (owner ?? null) : undefined}
-              onNavigate={clear}
-            />
-            <button
-              className="compact icon"
-              aria-label="Toggle search"
-              aria-expanded={mobile === 'search'}
-              onClick={() => {
-                setMobile(mobile === 'search' ? undefined : 'search')
-                if (mobile !== 'search') requestAnimationFrame(() => search.current?.focus())
-              }}
-            >
-              {mobile === 'search' ? <X /> : <Search size={22} />}
-            </button>
-            <Link href="/library" className={'library ' + (library ? 'selected' : '')}>
-              My Library
-            </Link>
-            <button
-              className={avatar || accountStatus ? 'account-link avatar' : 'account-link'}
-              disabled={!ready}
-              onClick={() => open('account')}
-              aria-label={accountLabel}
-            >
-              {avatar ? <Avatar id={avatar} eager /> : accountStatus ? <UserRound size={19} /> : 'Sign in'}
-            </button>
-            <button
-              className="icon compact"
-              aria-label="Toggle menu"
-              aria-expanded={mobile === 'menu'}
-              onClick={() => setMobile(mobile === 'menu' ? undefined : 'menu')}
-            >
-              {mobile === 'menu' ? <X /> : <Menu />}
-            </button>
-          </div>
-        </div>
-      </header>
+      {header}
       <main
-        className={scorePage || libraryScore ? 'score-main' : 'wrap'}
+        className={editorPage ? 'editor-shell' : scorePage || libraryScore ? 'score-main' : 'wrap'}
         onClick={() => setMobile(undefined)}
       >
         <ShopContext.Provider
@@ -652,6 +662,7 @@ export function Storefront({
             uploads,
             favorites,
             recordingControls,
+            saveCopy: save,
             syncing,
             failed,
             level,
@@ -664,27 +675,23 @@ export function Storefront({
           {children}
         </ShopContext.Provider>
       </main>
-      <footer>
-        <div className="wrap">
-          <Copyright />
-          <Link href="/browse" onClick={clear}>
-            Sheet Music
-          </Link>
-          <Link href="/library" onClick={clear}>
-            My Library
-          </Link>
-          <button onClick={() => open('converter')}>MP3 converter</button>
-          {theme.selector}
-        </div>
-      </footer>
+      {!editorPage && (
+        <footer>
+          <div className="wrap">
+            <Copyright />
+            <Link href="/browse" onClick={clear}>
+              Sheet Music
+            </Link>
+            <Link href="/library" onClick={clear}>
+              My Library
+            </Link>
+            <button onClick={() => open('converter')}>MP3 converter</button>
+            {theme.selector}
+          </div>
+        </footer>
+      )}
       {(home || pathname === '/browse' || libraryTab) && player.player}
-      {modal === 'editor' ? (
-        <ScoreEditor
-          source={editorSource}
-          close={() => open(libraryScore ? undefined : editorSource)}
-          save={save}
-        />
-      ) : modal ? (
+      {modal ? (
         <Modal close={() => open(undefined)}>
           {modal === 'account' ? (
             <AccountDialog
@@ -700,7 +707,12 @@ export function Storefront({
             <Converter
               initialLink=""
               onUse={(file, reference) => {
-                const next = { file, reference: reference ?? '', backup: false, review: false }
+                const next = {
+                  file,
+                  reference: reference ?? '',
+                  backup: false,
+                  review: false,
+                }
                 if (!owner) return void signInToTranscribe(next)
                 open(undefined)
                 setDraft(next)

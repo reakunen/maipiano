@@ -101,7 +101,9 @@ export function CollectionView(props: CollectionProps) {
       <section className="collection">
         <h1>{library ? 'My Library' : 'Favorites'}</h1>
         <div className="empty">
-          <p role="alert">{accountStatus ? 'We couldn’t load your account.' : 'We couldn’t load your library.'}</p>
+          <p role="alert">
+            {accountStatus ? 'We couldn’t load your account.' : 'We couldn’t load your library.'}
+          </p>
           <button className="btn primary" onClick={() => location.reload()}>
             Try again
           </button>
@@ -162,10 +164,10 @@ export function CollectionView(props: CollectionProps) {
             <p className="identity">
               Signed in as {store.user?.email} <button onClick={() => open('account')}>Manage account</button>
             </p>
-            <button className="inline-link" onClick={() => open('editor')}>
+            <a className="inline-link" href="/editor">
               <FileMusic size={17} />
               Open MusicXML editor
-            </button>
+            </a>
           </div>
           <h2>Transcriptions</h2>
           {uploads.length ? (

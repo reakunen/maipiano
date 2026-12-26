@@ -242,7 +242,7 @@ try {
     403,
   )
   console.log('Firebase Google popup, token checks, session and account boundaries passed')
-  await page.locator('nav [href="/"]').click()
+  await page.getByRole('link', { name: 'MaiPiano.com home' }).click()
   const save = button('Save to favorites: Clair de Lune')
   const remove = button('Remove from favorites: Clair de Lune')
   const publicCount = async () => {
@@ -419,6 +419,7 @@ try {
   )
   console.log('Transcription purchase, cancel, resume, ownership and all three exports verified')
   await button('Edit MusicXML').click()
+  await expect(page).toHaveURL(origin + '/editor?score=' + originalId)
   await expect(page.locator('.chosen .notehead').first()).toBeAttached({ timeout: 15000 })
   await page.getByLabel('Score title').fill('Edited version')
   await button('Remove note').click()
@@ -426,8 +427,9 @@ try {
   assert.equal((await items()).length, 1)
   await button('Save a copy').click()
   await expect.poll(async () => (await items()).length).toBe(2)
-  await expect(page.getByRole('heading', { name: 'Edited version' })).toBeVisible()
   const copy = await library.get((await items()).find((item) => item.id !== originalId).id)
+  await expect(page).toHaveURL(origin + '/library/' + copy.id)
+  await expect(page.getByRole('heading', { name: 'Edited version' })).toBeVisible()
   assert.equal(copy.score.title, 'Edited version')
   assert(copy.score.notes.length < originalScore.notes.length)
   assert.equal(copy.audioExt, undefined)

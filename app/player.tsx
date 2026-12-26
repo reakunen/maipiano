@@ -80,7 +80,7 @@ export function usePlayer(notify: (text: string) => void) {
     try {
       if (mode === 'letter') {
         audio.src = '/practice/' + item.id + '.mp3'
-      } else if (mode === 'preview' && 'recordingCredit' in item && item.recordingCredit) {
+      } else if (mode === 'preview' && 'preview' in item && item.preview) {
         audio.src = '/previews/' + item.id + '.mp3'
       } else {
         const [{ practiceAudio }, score] = await Promise.all([
@@ -163,8 +163,8 @@ export function usePlayer(notify: (text: string) => void) {
       <div className="track">
         <strong>{title(current)}</strong>
         <small>
-          {'recordingCredit' in current && current.recordingCredit
-            ? 'Recording · ' + current.recordingCredit
+          {'preview' in current && current.preview
+            ? current.preview.kind + ' · ' + current.preview.credit
             : 'Score playback'}
         </small>
       </div>

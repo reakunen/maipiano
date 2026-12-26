@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useEffectEvent, useMemo, useReducer, useRef, useState, type MouseEvent } from 'react'
 import {
+  ArrowLeft,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -14,15 +15,23 @@ import {
   Save,
   Trash2,
   Undo2,
-  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
 import { openPreview } from '@/lib/exports'
 import { download, type Upload } from '@/lib/library'
 import type { Score } from '@/lib/score'
-import { editorCopy, pitchLabel, revise, tick, type Note, type Snapshot } from '@/lib/score-editor'
+import {
+  editorCopy,
+  editorHistory,
+  pitchLabel,
+  revise,
+  startHistory,
+  tick,
+  type Note,
+} from '@/lib/score-editor'
 import { readMusicXML } from '@/lib/read-musicxml'
+import { SheetSkeleton } from './skeletons'
 
 type Props = {
   source?: Upload
@@ -43,7 +52,6 @@ const durations = [
 ] as const
 
 export default function ScoreEditor({ source, close, save }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null)
   const [draft, setDraft] = useState(() => source && editorCopy(source.score))
   const [error, setError] = useState('')
   const dirty = useRef(false)
@@ -51,16 +59,11 @@ export default function ScoreEditor({ source, close, save }: Props) {
     if (!dirty.current || window.confirm('Discard your unsaved edits?')) close()
   }
   useEffect(() => {
-    const element = dialog.current!
     const warn = (event: BeforeUnloadEvent) => {
       if (dirty.current) event.preventDefault()
     }
     window.addEventListener('beforeunload', warn)
-    element.showModal()
-    return () => {
-      window.removeEventListener('beforeunload', warn)
-      element.close()
-    }
+    return () => window.removeEventListener('beforeunload', warn)
   }, [])
   async function load(file?: File) {
     if (!file) return
@@ -73,15 +76,7 @@ export default function ScoreEditor({ source, close, save }: Props) {
     }
   }
   return (
-    <dialog
-      className={draft ? 'editor' : 'editor-import'}
-      ref={dialog}
-      aria-labelledby="editor-title"
-      onCancel={(event) => {
-        event.preventDefault()
-        leave()
-      }}
-    >
+    <section aria-labelledby="editor-title">
       {draft ? (
         <Workspace
           initial={draft}
@@ -93,20 +88,19 @@ export default function ScoreEditor({ source, close, save }: Props) {
           }}
         />
       ) : (
-        <div className="modal-content">
-          <button className="icon close" aria-label="Close editor" onClick={leave}>
-            <X size={21} />
+        <div className="editor-import wrap">
+          <button className="editor-back" aria-label="Close editor" onClick={leave}>
+            <ArrowLeft size={18} /> My Library
           </button>
-          <div className="eyebrow">
-            <FileMusic size={16} />
-            Piano scores
-          </div>
-          <h2 id="editor-title">MusicXML editor</h2>
-          <p>Open a piano score you have permission to edit. Your file stays on this device.</p>
+          <h1 id="editor-title">MusicXML editor</h1>
+          <p>Correct notes in a piano score, then save a copy or download the PDF or MusicXML.</p>
           <label className="drop">
-            <FileUp size={32} />
-            <strong>Open MusicXML</strong>
+            <FileMusic size={36} />
+            <strong>Drop a MusicXML file here</strong>
             <small>.musicxml or .xml · Up to 5 MB</small>
+            <span className="btn primary">
+              <FileUp size={18} /> Choose a file
+            </span>
             <input
               type="file"
               accept=".musicxml,.xml"
@@ -117,18 +111,19 @@ export default function ScoreEditor({ source, close, save }: Props) {
               }}
             />
           </label>
-          <small>
-            For one piano part with a single tempo, key and meter. The editor rebuilds the notation from the
-            notes. Original page layout, expression marks and pedal markings won’t carry over.
-          </small>
           {error && (
             <p className="error" role="alert">
               {error}
             </p>
           )}
+          <p>
+            Use a single piano part with one tempo, key and time signature. The editor rebuilds the notation
+            without the original page layout, expression marks or pedal markings.
+          </p>
+          <p>Only open music you have permission to edit. The original file stays on this device.</p>
         </div>
       )}
-    </dialog>
+    </section>
   )
 }
 
@@ -139,19 +134,24 @@ function Workspace({
   setDirty,
   save,
 }: Props & { initial: Score; setDirty: (value: boolean) => void }) {
-  const [snapshot, setSnapshot] = useState<Snapshot>({ notes: initial.notes, selected: 0 })
-  const { notes, selected } = snapshot
+  const [{ current, pendingTitle, past, future }, dispatch] = useReducer(editorHistory, initial, startHistory)
+  const { notes, selected, title } = current
   const note = notes[selected]
-  const [name, setName] = useState(initial.title)
+  const name = pendingTitle ?? title
+  const setName = (value: string) => dispatch({ type: 'title', value })
+  const finishTitleEdit = () => dispatch({ type: 'finishTitle' })
   const score = useMemo(
     () => ({ ...initial, notes, title: name.trim() || initial.title }),
     [initial, notes, name],
   )
-  const past = useRef<Snapshot[]>([])
-  const future = useRef<Snapshot[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
-  const [zoom, setZoom] = useState(() => window.matchMedia('(max-width: 740px)').matches)
+  const canUndo = !busy && (pendingTitle !== undefined || past.length > 0)
+  const canRedo = !busy && pendingTitle === undefined && future.length > 0
+  const [zoom, setZoom] = useState(false)
+  useEffect(() => {
+    setZoom(window.matchMedia('(max-width: 740px)').matches)
+  }, [])
   const [page, setPage] = useState(1)
   const [pages, setPages] = useState(0)
   const [rendering, setRendering] = useState(true)
@@ -239,7 +239,7 @@ function Workspace({
 
   function select(index: number) {
     if (index < 0 || index >= notes.length || !layout) return
-    setSnapshot({ notes, selected: index })
+    dispatch({ type: 'select', index })
     setError('')
   }
   function turn(direction: number) {
@@ -275,24 +275,42 @@ function Workspace({
   }
   function edit(change: Partial<Note> | null) {
     try {
-      const next = revise(score, selected, change)
-      past.current.push(snapshot)
-      if (past.current.length > 80) past.current.shift()
-      future.current = []
-      setSnapshot(next)
+      dispatch({ type: 'edit', revision: revise(score, selected, change) })
       setError('')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to change this note.')
     }
   }
   function history(redo = false) {
-    const next = (redo ? future : past).current.pop()
-    if (!next) return
-    const destination = redo ? past : future
-    destination.current.push(snapshot)
-    setSnapshot(next)
+    if (redo ? !canRedo : !canUndo) return
+    dispatch({ type: redo ? 'redo' : 'undo' })
     setError('')
   }
+  // Disabled buttons can drop focus to the body after a deletion or page turn.
+  // Keep history reachable there and on the staff and duration selectors.
+  const keydown = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing || event.altKey || busy) return
+    const target = event.target
+    if (!(target instanceof Element) || (target !== document.body && !target.closest('.workspace'))) return
+    if (target.closest('input, textarea, [contenteditable]')) return
+    if (event.ctrlKey || event.metaKey) {
+      const key = event.key.toLowerCase()
+      if (key === 'z') history(event.shiftKey)
+      else if (key === 'y' && event.ctrlKey && !event.shiftKey) history(true)
+      else return
+    } else if (event.shiftKey || target instanceof HTMLSelectElement) return
+    else if (event.key === 'ArrowLeft') select(selected - 1)
+    else if (event.key === 'ArrowRight') select(selected + 1)
+    else if (event.key === 'ArrowUp') edit({ pitch: note.pitch + 1 })
+    else if (event.key === 'ArrowDown') edit({ pitch: note.pitch - 1 })
+    else if (event.key === 'Delete' || event.key === 'Backspace') edit(null)
+    else return
+    event.preventDefault()
+  })
+  useEffect(() => {
+    window.addEventListener('keydown', keydown)
+    return () => window.removeEventListener('keydown', keydown)
+  }, [])
   function copy(): Upload {
     const detectedTempo = score.bpm < 50 ? score.bpm * 2 : score.bpm > 175 ? score.bpm / 2 : score.bpm
     return {
@@ -316,70 +334,88 @@ function Workspace({
   }
   const valid = !!name.trim() && !busy && !!layout
   return (
-    <div
-      className="workspace"
-      onKeyDown={(event) => {
-        if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement || busy)
-          return
-        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') history(event.shiftKey)
-        else if (event.key === 'ArrowLeft') select(selected - 1)
-        else if (event.key === 'ArrowRight') select(selected + 1)
-        else if (event.key === 'ArrowUp') edit({ pitch: note.pitch + 1 })
-        else if (event.key === 'ArrowDown') edit({ pitch: note.pitch - 1 })
-        else if (event.key === 'Delete' || event.key === 'Backspace') edit(null)
-        else return
-        event.preventDefault()
-      }}
-    >
+    <div className="workspace">
       <div className="editor-header">
-        <FileMusic size={24} />
-        <h2 id="editor-title">MusicXML editor</h2>
-        <button
-          className="icon"
-          title="Undo"
-          aria-label="Undo"
-          disabled={!past.current.length}
-          onClick={() => history()}
-        >
-          <Undo2 size={19} />
+        <button className="editor-back" aria-label="Close editor" onClick={close}>
+          <ArrowLeft size={19} />
+          <span>{source ? 'Back to score' : 'My Library'}</span>
         </button>
-        <button
-          className="icon"
-          title="Redo"
-          aria-label="Redo"
-          disabled={!future.current.length}
-          onClick={() => history(true)}
-        >
-          <Redo2 size={19} />
-        </button>
-        <button className="icon" aria-label="Close editor" onClick={close}>
-          <X size={21} />
-        </button>
+        <h1 id="editor-title">MusicXML editor</h1>
+        {changed && <small role="status">Unsaved changes</small>}
+        <div className="editor-actions">
+          <button className="btn secondary" disabled={!valid} onClick={() => exportFile('pdf')}>
+            {busy === 'pdf' ? <LoaderCircle className="spin" size={16} /> : <Download size={16} />}PDF
+          </button>
+          <button className="btn secondary" disabled={!valid} onClick={() => exportFile('musicxml')}>
+            {busy === 'musicxml' ? <LoaderCircle className="spin" size={16} /> : <Download size={16} />}
+            MusicXML
+          </button>
+          <button
+            className="btn primary"
+            disabled={!valid}
+            onClick={() => {
+              const item = copy()
+              if (source && item.score.title === initial.title)
+                item.score = { ...score, title: score.title.slice(0, 90) + ' (edited)' }
+              save(item)
+            }}
+          >
+            <Save size={16} />
+            Save a copy
+          </button>
+        </div>
       </div>
       <div className="editor-stage">
         <div className="editor-music">
           <div className="editor-paging">
+            <div>
+              <button
+                className="icon"
+                title="Undo (Ctrl+Z or ⌘Z)"
+                aria-label="Undo"
+                aria-keyshortcuts="Control+z Meta+z"
+                disabled={!canUndo}
+                onClick={() => history()}
+              >
+                <Undo2 size={19} />
+              </button>
+              <button
+                className="icon"
+                title="Redo (Ctrl+Shift+Z or ⇧⌘Z)"
+                aria-label="Redo"
+                aria-keyshortcuts="Control+Shift+z Meta+Shift+z"
+                disabled={!canRedo}
+                onClick={() => history(true)}
+              >
+                <Redo2 size={19} />
+              </button>
+            </div>
+            <div>
+              <button
+                className="icon"
+                aria-label="Previous page"
+                disabled={page <= 1 || !layout}
+                onClick={() => turn(-1)}
+              >
+                <ChevronLeft size={17} />
+              </button>
+              <small>{pages ? `Page ${page} of ${pages}` : 'Preparing score…'}</small>
+              <button
+                className="icon"
+                aria-label="Next page"
+                disabled={page >= pages || !layout}
+                onClick={() => turn(1)}
+              >
+                <ChevronRight size={17} />
+              </button>
+            </div>
             <button
-              className="icon"
-              aria-label="Previous page"
-              disabled={page <= 1 || !layout}
-              onClick={() => turn(-1)}
+              className="editor-zoom"
+              aria-label={zoom ? 'Fit width' : 'Zoom in'}
+              onClick={() => setZoom(!zoom)}
             >
-              <ChevronLeft size={17} />
-            </button>
-            <small>{pages ? `Page ${page} of ${pages}` : 'Preparing score…'}</small>
-            <button
-              className="icon"
-              aria-label="Next page"
-              disabled={page >= pages || !layout}
-              onClick={() => turn(1)}
-            >
-              <ChevronRight size={17} />
-            </button>
-            {rendering && <LoaderCircle className="spin" size={16} />}
-            <button className="inline-link" onClick={() => setZoom(!zoom)}>
-              {zoom ? <ZoomOut size={16} /> : <ZoomIn size={16} />}
-              {zoom ? 'Fit width' : 'Zoom in'}
+              {zoom ? <ZoomOut size={18} /> : <ZoomIn size={18} />}
+              <span>{zoom ? 'Fit width' : 'Zoom in'}</span>
             </button>
           </div>
           <div
@@ -390,14 +426,24 @@ function Workspace({
             aria-label="Piano score. Select a note or use arrow keys."
             aria-busy={rendering}
           >
+            {!pages && rendering && <SheetSkeleton full />}
             <div className={'editor-page' + (zoom ? ' enlarged' : '')} ref={paper} onClick={pick} />
           </div>
         </div>
-        <div className="inspector">
+        <aside className="inspector" aria-label="Score and note settings">
           <label className="name-field">
             Score title
-            <input value={name} maxLength={100} required onChange={(e) => setName(e.target.value)} />
+            <input
+              value={name}
+              maxLength={100}
+              required
+              onChange={(e) => setName(e.target.value)}
+              onBlur={finishTitleEdit}
+            />
           </label>
+          <p className="editor-copy">
+            Save a copy to My Library to keep your edits. Your original stays unchanged.
+          </p>
           <div className="note-index">
             <button
               className="icon"
@@ -499,38 +545,33 @@ function Workspace({
             <Trash2 size={15} />
             Remove note
           </button>
-          <small className="editor-hint">
-            Select a note on the page. Use ← → to move between notes and ↑ ↓ to change pitch.
-          </small>
-        </div>
+          <div className="editor-hint">
+            <h2>Keyboard shortcuts</h2>
+            <p>
+              Previous / next note <kbd>←</kbd>
+              <kbd>→</kbd>
+            </p>
+            <p>
+              Raise / lower pitch <kbd>↑</kbd>
+              <kbd>↓</kbd>
+            </p>
+            <p>
+              Undo <kbd>Ctrl / ⌘</kbd>
+              <kbd>Z</kbd>
+            </p>
+            <p>
+              Redo <kbd>Ctrl / ⌘</kbd>
+              <kbd>Shift</kbd>
+              <kbd>Z</kbd>
+            </p>
+          </div>
+        </aside>
       </div>
       {error && (
         <div className="editor-error" role="alert">
           {error}
         </div>
       )}
-      <div className="editor-actions">
-        <small>Save a copy to sync to My Library. {source && 'Your original stays unchanged.'}</small>
-        <button className="btn secondary" disabled={!valid} onClick={() => exportFile('pdf')}>
-          {busy === 'pdf' ? <LoaderCircle className="spin" size={16} /> : <Download size={16} />}PDF
-        </button>
-        <button className="btn secondary" disabled={!valid} onClick={() => exportFile('musicxml')}>
-          {busy === 'musicxml' ? <LoaderCircle className="spin" size={16} /> : <Download size={16} />}MusicXML
-        </button>
-        <button
-          className="btn primary"
-          disabled={!valid}
-          onClick={() => {
-            const item = copy()
-            if (source && item.score.title === initial.title)
-              item.score = { ...score, title: score.title.slice(0, 90) + ' (edited)' }
-            save(item)
-          }}
-        >
-          <Save size={16} />
-          Save a copy
-        </button>
-      </div>
     </div>
   )
 }

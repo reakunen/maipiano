@@ -8,12 +8,13 @@ export type Piece = {
   duration: string
   pages: number
   freeLetterPdf?: string
-  recordingCredit?: string
+  preview?: { kind: 'Recording' | 'Preview'; credit: string }
 }
 
 export const catalog: Piece[] = [
   {
     id: 'clair-de-lune',
+    preview: { kind: 'Preview', credit: 'Sampled Steinway B' },
     title: 'Clair de Lune',
     composer: 'Claude Debussy',
     level: 'Advanced',
@@ -25,7 +26,7 @@ export const catalog: Piece[] = [
   },
   {
     id: 'fur-elise',
-    recordingCredit: 'V Gao',
+    preview: { kind: 'Recording', credit: 'V Gao' },
     title: 'Für Elise',
     composer: 'Ludwig van Beethoven',
     level: 'Intermediate',
@@ -37,7 +38,7 @@ export const catalog: Piece[] = [
   },
   {
     id: 'gymnopedie',
-    recordingCredit: 'Teknopazzo',
+    preview: { kind: 'Recording', credit: 'Teknopazzo' },
     title: 'Gymnopédie No. 1',
     composer: 'Erik Satie',
     level: 'Beginner',
@@ -68,7 +69,7 @@ export const catalog: Piece[] = [
   },
   {
     id: 'prelude-in-c-major',
-    recordingCredit: 'Kimiko Ishizaka',
+    preview: { kind: 'Recording', credit: 'Kimiko Ishizaka' },
     title: 'Prelude in C Major',
     composer: 'Johann Sebastian Bach',
     level: 'Beginner',

@@ -2345,9 +2345,57 @@ option {
   font-size: 14px;
   margin-bottom: 16px;
 }
+.editor-import {
+  max-width: 760px;
+  padding-block: clamp(24px, 6dvh, 72px);
+}
+.editor-back {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--violet);
+}
+.editor-back:hover {
+  text-decoration: underline;
+}
+.editor-import h1 {
+  margin: 40px 0 12px;
+}
+.editor-import p:not(.error) {
+  color: var(--muted);
+  line-height: 1.55;
+  margin-top: 8px;
+  font-size: 14px;
+}
+.editor-import h1 + p:not(.error) {
+  font-size: 17px;
+}
 .editor-import .drop {
   position: relative;
-  cursor: pointer;
+  padding-block: clamp(32px, 7dvh, 76px);
+  margin: 28px 0 20px;
+  border-radius: var(--radius);
+  border-color: var(--violet);
+}
+.editor-import .drop strong {
+  margin-top: 8px;
+}
+.editor-import .drop small {
+  color: var(--muted);
+}
+.editor-import .drop .btn {
+  margin-top: 12px;
+  height: 44px;
+}
+.editor-import .drop .btn svg {
+  color: inherit;
+}
+.editor-import .drop:hover .btn {
+  background: var(--action-hover);
 }
 .editor-import .drop input {
   opacity: 0;
@@ -2358,22 +2406,18 @@ option {
 }
 .editor-import .drop:focus-within {
   outline: 2px solid var(--violet);
-}
-dialog.editor {
-  width: min(1190px, 96vw);
-  height: min(950px, 94dvh);
-  max-height: 94dvh;
-  overflow: hidden;
-  border-radius: 20px;
+  outline-offset: 3px;
 }
 .workspace {
-  height: 100%;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
+  background: var(--panel);
 }
 .editor-header,
 .editor-actions,
-.editor-paging,
+.editor-paging > div,
+.editor-zoom,
 .note-index,
 .stepper,
 .remove-note {
@@ -2382,23 +2426,41 @@ dialog.editor {
   gap: 8px;
 }
 .editor-header {
-  padding: 12px 20px;
+  padding: 12px clamp(16px, 2vw, 32px);
+  gap: 20px;
   border-bottom: 1px solid var(--line);
 }
-.editor-header > svg {
+.editor-header h1 {
+  padding-left: 20px;
+  border-left: 1px solid var(--line);
+  font-size: 30px;
+  white-space: nowrap;
+}
+.editor-header small {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.editor-actions {
+  margin-left: auto;
+}
+.editor-actions .btn {
+  font-size: 14px;
+  height: 40px;
+  padding: 0 16px;
+}
+.workspace .icon {
+  border-radius: 6px;
+  width: 36px;
+  height: 36px;
+}
+.workspace .icon:hover:not(:disabled),
+.editor-zoom:hover {
   color: var(--violet);
-}
-.editor-header h2 {
-  font-size: 20px;
-  margin: 0 auto 0 4px;
-  letter-spacing: -0.6px;
-}
-.editor .icon:hover:not(:disabled) {
   background: var(--soft);
 }
 .editor-stage {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(0, 1fr) clamp(336px, 27vw, 400px);
   flex: 1;
   min-height: 0;
 }
@@ -2409,21 +2471,31 @@ dialog.editor {
   background: var(--sheet-stage);
 }
 .editor-paging {
-  background: var(--raised);
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr auto 1fr;
+  background: var(--panel);
   border-bottom: 1px solid var(--line);
-  padding: 4px 16px;
+  padding: 6px 16px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
 }
-.editor-paging .inline-link {
-  margin-left: auto;
+.editor-zoom {
+  justify-self: end;
+  padding: 0 8px;
+  height: 36px;
+  border-radius: 6px;
+  font-size: 14px;
 }
 .editor-scroll {
   overflow: auto;
   flex: 1;
   overscroll-behavior: contain;
-  padding: 16px;
+  padding: clamp(12px, 2vw, 32px);
+  outline-offset: -3px;
 }
 .editor-page {
-  width: 100%;
+  width: min(100%, 980px);
   margin: auto;
   background: var(--paper);
   color: var(--notation);
@@ -2451,7 +2523,7 @@ dialog.editor {
   filter: drop-shadow(0 0 48px var(--note-selection));
 }
 .inspector {
-  padding: 24px 20px;
+  padding: 24px;
   border-left: 1px solid var(--line);
   overflow: auto;
 }
@@ -2459,8 +2531,8 @@ dialog.editor {
 .edit-fields {
   display: grid;
   gap: 8px;
-  font-size: 13px;
-  font-weight: 620;
+  font-size: 14px;
+  font-weight: 600;
 }
 .inspector input,
 .inspector select,
@@ -2469,35 +2541,67 @@ dialog.editor {
   align-items: center;
   min-width: 0;
   border: 1px solid var(--control);
-  border-radius: 10px;
+  border-radius: var(--radius);
   font-size: 14px;
   font-weight: 500;
-  height: 42px;
+  height: 44px;
   width: 100%;
-  padding: 0 8px;
+  padding: 0 12px;
+}
+.inspector input {
+  font-size: 16px;
+}
+.editor-copy,
+.inspector > small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.editor-copy {
+  margin-top: 8px;
 }
 .note-index {
   justify-content: space-between;
-  padding-top: 16px;
+  padding-top: 20px;
   border-top: 1px solid var(--line);
   margin-top: 24px;
 }
 .note-index strong {
   font-weight: 650;
-  font-size: 15px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
 }
 .inspector > small {
-  display: block;
   text-align: center;
 }
 .edit-fields {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px 8px;
-  margin: 20px 0 16px;
+  gap: 16px 12px;
+  margin: 24px 0 12px;
+}
+.edit-fields label {
+  position: relative;
 }
 .edit-fields select,
 .stepper {
   margin-top: 8px;
+}
+.edit-fields select {
+  appearance: none;
+  padding: 0 24px 0 10px;
+}
+.edit-fields label::after {
+  content: '';
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  right: 12px;
+  bottom: 20px;
+  transform: rotate(45deg);
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  pointer-events: none;
 }
 .stepper {
   justify-content: space-between;
@@ -2513,73 +2617,94 @@ dialog.editor {
   font-size: 14px;
   font-weight: 600;
   margin: auto;
-  padding: 8px;
+  padding: 10px;
 }
-.inspector .editor-hint {
-  text-align: left;
-  background: var(--soft);
-  padding: 12px;
-  border-radius: 12px;
-  margin-top: 20px;
-  line-height: 1.55;
+.remove-note:hover:enabled {
+  text-decoration: underline;
+}
+.editor-hint {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+  margin-top: 16px;
+}
+.editor-hint h2 {
+  font: 600 14px var(--sans);
+  letter-spacing: normal;
+}
+.editor-hint p {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 12px;
+}
+.editor-hint kbd {
+  min-width: 26px;
+  justify-content: center;
+  color: var(--ink);
+  background: var(--raised);
+}
+.editor-hint kbd:first-of-type {
+  margin-left: auto;
 }
 .editor-error {
   padding: 8px 16px;
   color: var(--error);
+  background: var(--error-fill);
   font-size: 14px;
 }
-.editor-actions {
-  padding: 12px 20px;
-  border-top: 1px solid var(--line);
-}
-.editor-actions small {
-  margin-right: auto;
-  max-width: 310px;
-}
-.editor-actions .btn {
-  font-size: 14px;
-  height: 42px;
-  padding: 0 16px;
-}
-@media (max-width: 920px) {
-  .editor-stage {
-    grid-template-columns: minmax(0, 1fr) 272px;
+@media (max-width: 940px) {
+  .editor-back span {
+    display: none;
+  }
+  .editor-back {
+    min-width: 32px;
+    justify-content: center;
+  }
+  .editor-header {
+    gap: 8px;
+    padding-inline: 12px;
+  }
+  .editor-header h1 {
+    padding-left: 12px;
+    font-size: 26px;
   }
   .editor-actions .btn {
-    padding: 0 8px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+  .editor-stage {
+    grid-template-columns: minmax(0, 1fr) 310px;
+  }
+  .inspector {
+    padding: 16px;
   }
   .editor-scroll {
     padding: 8px;
   }
 }
 @media (max-width: 740px) {
-  dialog.editor {
-    width: 100%;
-    height: 100dvh;
-    max-height: 100dvh;
-    border-radius: 0;
+  .editor-header small {
+    display: none;
   }
   .editor-header {
     padding: 8px 12px;
-    gap: 4px;
-  }
-  .editor-header h2 {
-    font-size: 17px;
   }
   .editor-stage {
     grid-template-columns: 100%;
-    grid-template-rows: minmax(155px, 1fr) auto;
+    grid-template-rows: minmax(160px, 1fr) auto;
     overflow: auto;
   }
   .inspector {
-    padding: 12px 12px;
+    padding: 12px 12px max(8px, env(safe-area-inset-bottom));
     border: 0;
     border-top: 1px solid var(--line);
     display: grid;
-    grid-template-columns: 1.25fr 1fr;
+    grid-template-columns: auto 1fr;
     align-items: center;
     gap: 4px;
-    max-height: 42dvh;
+    max-height: 50dvh;
   }
   .name-field {
     grid-column: 1/-1;
@@ -2588,8 +2713,7 @@ dialog.editor {
     white-space: nowrap;
   }
   .inspector input {
-    height: 34px;
-    font-size: 16px;
+    height: 36px;
   }
   .note-index {
     border: 0;
@@ -2597,52 +2721,61 @@ dialog.editor {
     padding: 0;
     gap: 2px;
   }
-  .note-index strong {
+  .note-index strong,
+  .inspector > small {
     font-size: 13px;
-    white-space: nowrap;
   }
   .edit-fields {
     grid-column: 1/-1;
     margin: 0;
     gap: 8px 12px;
+    font-size: 13px;
   }
   .edit-fields select,
   .stepper {
     margin-top: 4px;
-    height: 36px;
+    height: 40px;
+  }
+  .edit-fields label::after {
+    bottom: 19px;
   }
   .remove-note {
     grid-column: 1/-1;
-    padding: 4px;
+    padding: 8px;
   }
-  .inspector .editor-hint {
+  .editor-copy,
+  .editor-hint {
     display: none;
   }
-  .editor-actions {
-    flex-wrap: wrap;
-    padding: 8px 12px max(8px, env(safe-area-inset-bottom));
-    gap: 4px;
-  }
-  .editor-actions small {
-    max-width: none;
-    font-size: 11px;
-    width: 100%;
-    text-align: center;
-  }
-  .editor-actions .btn {
-    flex: auto;
-    font-size: 13px;
-    gap: 4px;
-    padding: 0 4px;
-  }
   .editor-paging {
-    padding: 2px 8px;
+    padding: 4px 8px;
+  }
+  .editor-paging > div {
+    gap: 0;
+  }
+}
+@media (max-width: 580px) {
+  .editor-header h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    padding: 0;
+  }
+}
+@media (max-width: 460px) {
+  .editor-zoom span,
+  .editor-actions .btn svg {
+    display: none;
   }
 }
 @media (max-width: 374px) {
-  .editor-actions svg,
-  .editor-header > svg {
-    display: none;
+  .editor-actions {
+    gap: 4px;
+  }
+  .editor-actions .btn {
+    padding: 0 8px;
   }
   .inspector {
     padding-inline: 8px;

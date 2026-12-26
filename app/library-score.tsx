@@ -3,81 +3,24 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { ChevronLeft, PencilLine, Piano, Printer, SlidersHorizontal } from 'lucide-react'
-import { resolveRecording, time, type Recording, type Upload } from '@/lib/library'
+import { time, type Upload } from '@/lib/library'
 import type { renderTranscription } from '@/lib/transcription-pages'
 import { useShop } from './shop-context'
 import { Adjust, Modal, RecordingFiles, ReviewInfo } from './dialogs'
 import { Bars, ScoreReader } from './score-view'
-import { ReaderSkeleton, SheetSkeleton } from './skeletons'
+import { LibraryAccess, LibraryItem } from './library-access'
+import { SheetSkeleton } from './skeletons'
 import { Difficulty } from './difficulty'
 import styles from './score-view.module.css'
 
 type Sheets = Awaited<ReturnType<typeof renderTranscription>>
 
 export function LibraryScore({ id }: { id: string }) {
-  const { uploads, ready, store, open, accountStatus, libraryUnavailable } = useShop()
-  if (!ready) return <ReaderSkeleton />
-  if (accountStatus || libraryUnavailable)
-    return (
-      <div className="empty">
-        <p role="alert">{accountStatus ? 'We couldn’t load your account.' : 'We couldn’t load your library.'}</p>
-        <button className="btn primary" onClick={() => location.reload()}>
-          Try again
-        </button>
-      </div>
-    )
-  if (!store.user)
-    return (
-      <div className="empty">
-        <p>Sign in to view your private transcription.</p>
-        <button className="btn primary" onClick={() => open('account')}>
-          Sign in to My Library
-        </button>
-      </div>
-    )
-  const row = uploads.find((item) => item.id === id)
-  if (!row)
-    return (
-      <div className="empty">
-        <p>This score isn’t in your library.</p>
-        <Link className="inline-link" href="/library">
-          Back to My Library
-        </Link>
-      </div>
-    )
-  if (!('remote' in row)) return <Transcription item={row} />
-  return <StoredScore key={[row.owner, row.id, row.revision, row.review, row.audioExt].join('/')} row={row} />
-}
-
-function StoredScore({ row }: { row: Recording }) {
-  // A refreshed library index can replace the row without changing its revision.
-  const [source] = useState(row)
-  const [item, setItem] = useState<Upload>()
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    let live = true
-    resolveRecording(source).then(
-      (result) => {
-        if (live) setItem(result)
-      },
-      () => {
-        if (live) setFailed(true)
-      },
-    )
-    return () => {
-      live = false
-    }
-  }, [source])
-  if (failed)
-    return (
-      <div className="empty">
-        <p role="alert">Your score couldn’t load.</p>
-        <button className="btn secondary" onClick={() => location.reload()}>
-          Try again
-        </button>
-      </div>
-    )
-  return item ? <Transcription item={item} /> : <ReaderSkeleton />
+  return (
+    <LibraryAccess>
+      <LibraryItem id={id}>{(item) => <Transcription item={item} />}</LibraryItem>
+    </LibraryAccess>
+  )
 }
 
 function Transcription({ item }: { item: Upload }) {

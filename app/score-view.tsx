@@ -219,8 +219,8 @@ export function ScoreView({ piece }: { piece: Piece }) {
             )}
           </div>
           <small>
-            {!midi && piece.recordingCredit
-              ? 'Recording by ' + piece.recordingCredit
+            {!midi && piece.preview
+              ? piece.preview.kind + ' · ' + piece.preview.credit
               : 'Piano playback from Mutopia MIDI'}
           </small>
         </aside>
@@ -371,9 +371,9 @@ export function ScoreReader({
           <span className={styles.time}>
             <strong>{time(selected ? player.position : 0)}</strong> / {time(length)}
           </span>
-          {'recordingCredit' in piece && piece.recordingCredit && (
+          {'preview' in piece && piece.preview && (
             <div className={styles.source} role="group" aria-label="Playback source">
-              {['MIDI', 'Recording'].map((label) => (
+              {['MIDI', piece.preview.kind].map((label) => (
                 <button
                   key={label}
                   aria-pressed={midi === (label === 'MIDI')}

@@ -20,6 +20,47 @@ export function editorCopy(source: Score): Score {
 }
 
 export type Snapshot = { notes: Note[]; selected: number }
+type Draft = Snapshot & { title: string }
+type History = { past: Draft[]; current: Draft; future: Draft[]; pendingTitle?: string }
+type Action =
+  | { type: 'title'; value: string }
+  | { type: 'select'; index: number }
+  | { type: 'edit'; revision: Snapshot }
+  | { type: 'finishTitle' | 'undo' | 'redo' }
+
+export function startHistory({ notes, title }: Score): History {
+  return { past: [], current: { notes, selected: 0, title }, future: [] }
+}
+
+// Notes are immutable. Keep up to 80 revisions, sharing unchanged note objects.
+function record({ past, current }: History, next: Draft): History {
+  return { past: [...past.slice(-79), current], current: next, future: [] }
+}
+
+export function editorHistory(state: History, action: Action): History {
+  // The browser owns text undo while typing. Commit one title change on blur,
+  // preserving redo when the user restores the previous title before leaving.
+  if (action.type === 'title')
+    return { ...state, pendingTitle: action.value === state.current.title ? undefined : action.value }
+  if (state.pendingTitle !== undefined) state = record(state, { ...state.current, title: state.pendingTitle })
+
+  const { current, past, future } = state
+  switch (action.type) {
+    case 'finishTitle':
+      return state
+    case 'select':
+      return { ...state, current: { ...current, selected: action.index } }
+    case 'edit':
+      return record(state, { ...current, ...action.revision })
+    case 'undo':
+      if (!past.length) return state
+      return { past: past.slice(0, -1), current: past[past.length - 1], future: [...future, current] }
+    case 'redo':
+      if (!future.length) return state
+      return { past: [...past, current], current: future[future.length - 1], future: future.slice(0, -1) }
+  }
+}
+
 export function revise(score: Score, selected: number, change: Partial<Note> | null): Snapshot {
   const notes = score.notes.slice()
   const [prior] = notes.splice(selected, 1)

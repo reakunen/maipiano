@@ -54,7 +54,7 @@ async function verifySearchMetadata(browser) {
       assert.equal(website.url, site + '/')
     }
   }
-  for (const path of ['/library', '/library/example', '/favorites', '/browse?text=Debussy']) {
+  for (const path of ['/library', '/library/example', '/editor', '/favorites', '/browse?text=Debussy']) {
     await page.goto(origin + path)
     await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', /noindex/)
   }
@@ -70,6 +70,12 @@ async function run() {
     const page = await browser.newPage({ viewport: { width: 1320, height: 880 } })
     const errors = []
     page.on('pageerror', (error) => errors.push(error.message))
+    for (const path of ['/editor', '/editor?score=' + crypto.randomUUID()]) {
+      await page.goto(origin + path)
+      await expect(page.getByRole('button', { name: 'Sign in to My Library' })).toBeVisible()
+      await expect(page.getByLabel('Open MusicXML file')).toHaveCount(0)
+      await expect(page.getByLabel('Score title')).toHaveCount(0)
+    }
     const routes = [
       ['/', '#home', 'Turn audio into'],
       ['/browse', '#browse', 'Sheet Music'],

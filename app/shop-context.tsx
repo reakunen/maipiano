@@ -5,7 +5,7 @@ import type { Piece } from '@/lib/catalog'
 import type { Upload, Recording, Store } from '@/lib/library'
 
 export const levels = ['All levels', 'Beginner', 'Intermediate', 'Advanced']
-export type Dialog = 'editor' | 'converter' | 'account' | Upload
+export type Dialog = 'converter' | 'account' | Upload
 
 type Shop = {
   player: ReturnType<typeof import('./player').usePlayer>
@@ -20,6 +20,7 @@ type Shop = {
   accountStatus: 'loading' | 'unavailable' | null
   uploads: Recording[]
   favorites: string[]
+  saveCopy: (item: Upload) => void
   recordingControls: (item: Upload) => {
     edit: (item: Upload) => void
     onUpdate: (item: Upload) => void
