@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { fixture } from './s3-fixture.mjs'
 import { maxAudioBytes, sampleRate } from '../lib/notation.ts'
 import { reserveReview, reviewBudgetCents, reviewCents } from '../lib/review-budget.ts'
-import { readJson, writeJson } from '../lib/storage.ts'
+import { get, update } from '../lib/records.ts'
 
 test('account for bounded audio, prompt overhead and the full output allowance', () => {
   assert.equal(reviewCents(sampleRate * 2), 11)
@@ -37,9 +37,13 @@ test('share monthly review reservations across concurrent requests and fail clos
   assert.ok(await reserveReview(maxAudioBytes, jan))
   await accepted[0]()
   await accepted[0]()
-  assert.equal((await readJson('usage/openai/2026-12.json')).value.reservedCents, 242)
+  assert.equal((await get('budget#2026-12')).data.reservedCents, 242)
   assert.ok(await reserveReview(maxAudioBytes, dec))
   assert.equal(await reserveReview(maxAudioBytes, dec), null)
-  await writeJson('usage/openai/2027-02.json', { reservedCents: -1 })
+  await update(
+    'budget#2027-02',
+    () => ({ reservedCents: -1 }),
+    () => {},
+  )
   await assert.rejects(reserveReview(maxAudioBytes, new Date('2027-02-01')), /Invalid review budget/)
 })

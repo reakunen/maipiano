@@ -55,6 +55,7 @@ before(async () => {
 after(() => s3.close())
 beforeEach((t) => {
   s3.objects.clear()
+  s3.rows.clear()
   process.env.OPENAI_MONTHLY_BUDGET_USD = '3'
   provider = t.mock.method(globalThis, 'fetch', async () => success())
 })
@@ -83,8 +84,8 @@ function deliver(job, user = owner) {
 
 function reserved() {
   let cents = 0
-  for (const [key, value] of s3.objects) {
-    if (key.includes('/usage/openai/')) cents += JSON.parse(value.body).reservedCents
+  for (const [key, value] of s3.rows) {
+    if (key.startsWith('budget#')) cents += Number(value.data.M.reservedCents.N)
   }
   return cents
 }
@@ -196,7 +197,7 @@ for (const action of ['edit', 'delete']) {
     const saved = await library.get(id)
     if (action === 'edit') assert.deepEqual(saved.score, revision.score)
     else assert.equal(saved, undefined)
-    const files = [...s3.objects.keys()].filter((key) => key.includes('/scores/'))
+    const files = [...s3.rows.keys()].filter((key) => key.startsWith('score#'))
     assert.equal(files.length, action === 'edit' ? 1 : 0)
     const exports = [...s3.objects.keys()].filter((key) => key.includes('/exports/'))
     assert.equal(exports.length, action === 'edit' ? 3 : 0)

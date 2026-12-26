@@ -3,7 +3,6 @@ import {
   S3Client,
   GetObjectCommand,
   HeadBucketCommand,
-  ListObjectsV2Command,
   PutObjectCommand,
   HeadObjectCommand,
   DeleteObjectCommand,
@@ -74,53 +73,9 @@ export function namespace(user: string) {
   if (!/^[a-f0-9]{64}$/.test(user)) throw new Error('Invalid account')
   return 'users/' + user
 }
-// One-time bootstrap for the catalog tally. Only visit account index keys.
-export async function* accountIds() {
-  let token: string | undefined
-  do {
-    const result = await client().send(
-      new ListObjectsV2Command({
-        Bucket: process.env.S3_BUCKET!,
-        Prefix: 'app/users/',
-        Delimiter: '/',
-        ContinuationToken: token,
-      }),
-    )
-    for (const { Prefix } of result.CommonPrefixes ?? []) {
-      const id = Prefix?.match(/^app\/users\/([a-f0-9]{64})\/$/)?.[1]
-      if (id) yield id
-    }
-    token = result.NextContinuationToken
-  } while (token)
-}
 function status(error: unknown) {
   return (error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode
 }
-export async function readJson<T>(key: string): Promise<{ value: T; tag: string } | undefined> {
-  try {
-    const response = await client().send(new GetObjectCommand(object(key)))
-    if (!response.Body || !response.ETag) throw new Error('Incomplete object')
-    return {
-      value: JSON.parse(await response.Body.transformToString()),
-      tag: response.ETag,
-    }
-  } catch (error) {
-    if (status(error) === 404 && (error as Error).name === 'NoSuchKey') return
-    throw error
-  }
-}
-export async function writeJson(key: string, data: unknown, tag?: string) {
-  return client().send(
-    new PutObjectCommand({
-      ...object(key),
-      Body: JSON.stringify(data),
-      ContentType: 'application/json',
-      CacheControl: 'private, no-store',
-      ...(tag ? { IfMatch: tag } : { IfNoneMatch: '*' }),
-    }),
-  )
-}
-
 export const exportTypes = {
   pdf: 'application/pdf',
   musicxml: 'application/vnd.recordare.musicxml+xml',
@@ -162,25 +117,6 @@ export async function writeExports(
   )
   const failure = writes.find((write) => write.status === 'rejected')
   if (failure) throw failure.reason
-}
-// Each update reads the current version and only writes if that version still exists.
-// Keep callbacks free of side effects, since a concurrent writer can force a retry.
-export async function updateJson<T, R>(key: string, empty: () => T, apply: (value: T) => R): Promise<R> {
-  for (let i = 0; i < 7; i++) {
-    const snapshot = await readJson<T>(key)
-    const value = snapshot?.value ?? empty()
-    const before = snapshot && JSON.stringify(value)
-    const result = apply(value)
-    if (snapshot && before === JSON.stringify(value)) return result
-    try {
-      await writeJson(key, value, snapshot?.tag)
-      return result
-    } catch (error) {
-      if (![409, 412].includes(status(error) ?? 0)) throw error
-      await new Promise((resolve) => setTimeout(resolve, 10 * 2 ** i + Math.random() * 25))
-    }
-  }
-  throw new Error('Concurrent changes, retry')
 }
 export async function removeObject(key: string) {
   return client().send(new DeleteObjectCommand(object(key)))

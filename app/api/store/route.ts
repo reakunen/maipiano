@@ -1,3 +1,4 @@
+import { get } from '@/lib/records'
 import { firebaseConfig } from '@/lib/firebase-config'
 import { openStore } from '@/lib/store'
 import { accountsEnabled, json, failure, privateHeaders } from '@/lib/account'
@@ -6,8 +7,17 @@ import { reviewBudgetCents } from '@/lib/review-budget'
 import { localReviewEnabled, queueEnabled } from '@/lib/queue'
 
 export async function HEAD() {
-  const ready = accountsEnabled() && (await storageReachable())
-  return new Response(null, { status: ready ? 204 : 503, headers: privateHeaders })
+  const ready =
+    accountsEnabled() &&
+    (await storageReachable()) &&
+    (await get('health').then(
+      () => true,
+      () => false,
+    ))
+  return new Response(null, {
+    status: ready ? 204 : 503,
+    headers: { ...privateHeaders, 'x-maipiano-schema': '2' },
+  })
 }
 
 export async function GET() {

@@ -8,28 +8,27 @@
     },
     {
       "Effect": "Allow",
-      "Action": ["s3:GetObject", "s3:PutObject"],
-      "Resource": "arn:aws:s3:::maipiano-private-ddcc5b67a9e4b0/app/users/*/*"
-    },
-    {
-      "Effect": "Allow",
-      "Action": ["s3:GetObject", "s3:PutObject"],
-      "Resource": "arn:aws:s3:::maipiano-private-ddcc5b67a9e4b0/app/usage/openai/????-??.json"
-    },
-    {
-      "Effect": "Allow",
       "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
       "Resource": "arn:aws:s3:::maipiano-private-ddcc5b67a9e4b0/app/reviews/*/*/audio.pcm"
     },
     {
       "Effect": "Allow",
-      "Action": "s3:DeleteObject",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
       "Resource": [
         "arn:aws:s3:::maipiano-private-ddcc5b67a9e4b0/app/users/*/audio/*",
-        "arn:aws:s3:::maipiano-private-ddcc5b67a9e4b0/app/users/*/scores/*",
-        "arn:aws:s3:::maipiano-private-ddcc5b67a9e4b0/app/users/*/exports/*",
-        "arn:aws:s3:::maipiano-private-ddcc5b67a9e4b0/app/users/*/index.json"
+        "arn:aws:s3:::maipiano-private-ddcc5b67a9e4b0/app/users/*/exports/*"
       ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:GetItem",
+        "dynamodb:Query",
+        "dynamodb:PutItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:UpdateItem"
+      ],
+      "Resource": "arn:aws:dynamodb:us-west-2:469332593912:table/maipiano-private-ddcc5b67a9e4b0-records"
     }
   ]
 }

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { fixture } from './s3-fixture.mjs'
 import { register, identity, identityId, manage } from '../lib/identity.ts'
 import { avatarIds } from '../lib/avatars.ts'
-import { writeJson, namespace } from '../lib/storage.ts'
+import { update, accountKey } from '../lib/records.ts'
 
 test('Firebase UID keeps its original library across sign-in methods and revokes old devices', async (t) => {
   const mock = await fixture()
@@ -37,23 +37,31 @@ test('Firebase UID keeps its original library across sign-in methods and revokes
   const expired = await register(first, undefined, Date.now() - 1)
   assert.equal(await identity(first, expired.device), null)
   const legacy = identityId('demo', 'legacy')
-  await writeJson(namespace(legacy) + '/identity.json', {
-    name: 'Legacy pianist',
-    owner: legacy,
-    devices: [{ id: 'existing', until: expiration }],
-  })
+  await update(
+    accountKey('identity', legacy),
+    () => ({
+      name: 'Legacy pianist',
+      owner: legacy,
+      devices: [{ id: 'existing', until: expiration }],
+    }),
+    () => {},
+  )
   const fallback = (await identity(legacy, 'existing')).avatar
   assert.equal(fallback, 'sheet-music', 'legacy accounts keep the original nine-cat assignment')
   const returning = await register(legacy, undefined, expiration)
   assert.equal((await identity(legacy, returning.device)).avatar, fallback)
 
   const retired = identityId('demo', 'retired')
-  await writeJson(namespace(retired) + '/identity.json', {
-    name: 'Returning pianist',
-    owner: retired,
-    avatar: 'trumpet',
-    devices: [{ id: 'existing', until: expiration }],
-  })
+  await update(
+    accountKey('identity', retired),
+    () => ({
+      name: 'Returning pianist',
+      owner: retired,
+      avatar: 'trumpet',
+      devices: [{ id: 'existing', until: expiration }],
+    }),
+    () => {},
+  )
   const replacement = (await identity(retired, 'existing')).avatar
   assert.ok(avatarIds.includes(replacement))
   assert.ok(!avatarIds.includes('trumpet'))

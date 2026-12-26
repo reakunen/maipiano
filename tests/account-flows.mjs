@@ -392,8 +392,8 @@ try {
   await expect(button('Adjust score')).toHaveCount(0)
   await page.screenshot({ path: 'test-results/workbench/score-details.png' })
   const reservedCents = () => {
-    const entry = [...mock.objects.entries()].find(([path]) => path.includes('/app/usage/openai/'))
-    return JSON.parse(entry[1].body.toString()).reservedCents
+    const entry = [...mock.rows.values()].find((row) => row.pk.S.startsWith('budget#'))
+    return Number(entry.data.M.reservedCents.N)
   }
   assert.equal(reservedCents(), 13)
   const [pdf] = await Promise.all([page.waitForEvent('download'), button('PDF').click()])

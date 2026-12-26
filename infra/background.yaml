@@ -105,7 +105,12 @@ Resources:
               - Effect: Allow
                 Action: [logs:CreateLogStream, logs:PutLogEvents]
                 Resource: !GetAtt WorkerLogs.Arn
-              # GetObject on a missing index or monthly counter must return 404.
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:PutItem, dynamodb:DeleteItem]
+                Resource: !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${PrivateBucket}-records'
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ['library#*', 'score#*', 'budget#*']
               - Effect: Allow
                 Action: s3:ListBucket
                 Resource: !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}'
@@ -113,15 +118,8 @@ Resources:
                 Action: [s3:GetObject, s3:DeleteObject]
                 Resource: !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}/app/reviews/*/*/audio.pcm'
               - Effect: Allow
-                Action: [s3:GetObject, s3:PutObject]
-                Resource:
-                  - !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}/app/users/*/index.json'
-                  - !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}/app/usage/openai/????-??.json'
-              - Effect: Allow
                 Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
-                Resource:
-                  - !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}/app/users/*/scores/*.json'
-                  - !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}/app/users/*/exports/*/*/score.*'
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}/app/users/*/exports/*/*/score.*'
   ReviewWorker:
     Type: AWS::Serverless::Function
     Properties:

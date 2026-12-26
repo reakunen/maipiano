@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { collection } from '../lib/collection.ts'
-import { namespace, removeObject, readJson, writeJson, audioLimit } from '../lib/storage.ts'
+import { audioLimit } from '../lib/storage.ts'
+import { get, drop, commit, accountKey } from '../lib/records.ts'
 
 export async function roundtrip(put) {
   const user = randomBytes(32).toString('hex')
   const library = collection(user)
   const other = collection(randomBytes(32).toString('hex'))
-  const index = namespace(user) + '/index.json'
+  const index = accountKey('library', user)
   const id = crypto.randomUUID()
   const item = {
     id,
@@ -21,13 +22,12 @@ export async function roundtrip(put) {
     },
   }
   const data = randomBytes(256)
-  assert.equal(await readJson(index), undefined)
+  assert.equal(await get(index), undefined)
   try {
     await library.save(item)
-    const first = await readJson(index)
     await Promise.all(['a', 'b', 'c'].map((piece) => library.favorite(piece, true)))
     assert.deepEqual((await library.list(0)).favorites.sort(), ['a', 'b', 'c'])
-    await assert.rejects(writeJson(index, first.value, first.tag), (e) => e.$metadata?.httpStatusCode === 412)
+    await Promise.all(['a', 'b', 'c'].map((piece) => library.favorite(piece, false)))
     await library.save({ ...item, score: { ...item.score, title: 'Updated' } })
     assert.equal((await library.get(id)).score.title, 'Updated')
     assert.equal(await other.get(id), undefined)
@@ -52,6 +52,6 @@ export async function roundtrip(put) {
     assert.equal((await fetch(download)).status, 404)
   } finally {
     if ((await library.get(id)) !== undefined) await library.remove(id)
-    await removeObject(index)
+    await commit([drop(index, '!'), drop(accountKey('favorites', user), '!')])
   }
 }

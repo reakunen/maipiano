@@ -1,4 +1,4 @@
-import { namespace, readJson, updateJson } from './storage'
+import { accountKey, change, records } from './records'
 
 export type Order = {
   id: string
@@ -17,17 +17,12 @@ export type Order = {
   events: string[]
 }
 
-// A per-account ledger allows a single conditional write to reserve an order,
-// grant or revoke access and record processed events, with no global index.
-type Ledger = { orders: Order[] }
 function key(user: string, live: boolean) {
-  return namespace(user) + '/orders-' + (live ? 'live' : 'test') + '.json'
+  return accountKey(live ? 'live' : 'test', user)
 }
 export async function paidOrders(user: string, live: boolean) {
-  const ledger = await readJson<Ledger>(key(user, live))
-  return (
-    ledger?.value.orders.filter((o) => o.status === 'paid' && o.live === live && o.user_id === user) ?? []
-  )
+  const orders = await records<Order>(key(user, live))
+  return [...orders.values()].filter((o) => o.status === 'paid' && o.live === live && o.user_id === user)
 }
 export async function purchased(user: string, live: boolean) {
   return (await paidOrders(user, live))
@@ -35,9 +30,20 @@ export async function purchased(user: string, live: boolean) {
     .map((o) => o.piece)
 }
 export function changeOrders<R>(user: string, live: boolean, fn: (orders: Order[]) => R) {
-  return updateJson<Ledger, R>(
-    key(user, live),
-    () => ({ orders: [] }),
-    (data) => fn(data.orders),
-  )
+  return change<Order, R>(key(user, live), (rows) => {
+    const orders = [...rows.values()].sort((a, b) => (a.created_at ?? '').localeCompare(b.created_at ?? ''))
+    const result = fn(orders)
+    rows.clear()
+    for (const order of orders) {
+      if (
+        order.user_id !== user ||
+        order.live !== live ||
+        rows.has(order.id) ||
+        !/^[a-f0-9-]{36}$/i.test(order.id)
+      )
+        throw new Error('Invalid order')
+      rows.set(order.id, order)
+    }
+    return result
+  })
 }

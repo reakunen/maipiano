@@ -1,10 +1,10 @@
+import { accountKey, records, change, get as getRow } from './records'
+import { loadScore, storeScore, deleteScore } from './score-records'
+import { favorites, favorite as saveFavorite } from './likes'
 import type { Upload, ReviewState } from './library'
 import {
   namespace,
   reviewAudioKey,
-  readJson,
-  updateJson,
-  writeJson,
   writeExports,
   exportKeys,
   removeObject,
@@ -30,8 +30,33 @@ type Entry = {
   audioExt?: AudioExt
 }
 type Cleanup = Pick<Entry, 'id' | 'file' | 'revision'> & { after: number }
-type Index = { items: Entry[]; favorites: string[]; favoriteVersion?: number; cleanup?: Cleanup[] }
-const empty = (): Index => ({ items: [], favorites: [] })
+type Index = { items: Entry[]; cleanup?: Cleanup[] }
+type LibraryRow = Entry | Cleanup
+function unpack(rows: Map<string, LibraryRow>): Index {
+  const items: Entry[] = [],
+    cleanup: Cleanup[] = []
+  for (const row of rows.values()) {
+    if ('after' in row) cleanup.push(row)
+    else items.push(row)
+  }
+  items.sort((a, b) => b.created - a.created || a.id.localeCompare(b.id))
+  return { items, cleanup }
+}
+export function libraryRows(user: string) {
+  const pk = accountKey('library', user)
+  return {
+    read: async () => unpack(await records<LibraryRow>(pk)),
+    update: <R>(apply: (index: Index) => R) =>
+      change<LibraryRow, R>(pk, (rows) => {
+        const index = unpack(rows)
+        const result = apply(index)
+        rows.clear()
+        for (const row of index.items) rows.set('entry#' + row.id, row)
+        for (const row of index.cleanup ?? []) rows.set('cleanup#' + row.file, row)
+        return result
+      }),
+  }
+}
 function reviewState(entry: Entry) {
   const job = entry.job
   if (!job || job.state === 'uploading') return entry.review
@@ -42,13 +67,11 @@ function reviewState(entry: Entry) {
 
 export function collection(user: string) {
   const base = namespace(user)
-  const index = base + '/index.json'
-  const read = async () => (await readJson<Index>(index))?.value ?? empty()
-  const update = <R>(fn: (value: Index) => R) => updateJson(index, empty, fn)
+  const { read, update } = libraryRows(user)
   const audio = (id: string, ext: AudioExt) => base + '/audio/' + id + '.' + ext
-  const find = async (id: string) => (await read()).items.find((item) => item.id === id)
+  const find = async (id: string) => (await getRow<Entry>(accountKey('library', user), 'entry#' + id))?.data
   async function list(offset: number) {
-    const data = await read()
+    const [data, saved] = await Promise.all([read(), offset === 0 ? favorites(user) : undefined])
     return {
       items: data.items.slice(offset, offset + 100).map(({ file, job, ...item }) => ({
         ...item,
@@ -56,33 +79,23 @@ export function collection(user: string) {
         owner: user,
         remote: true,
       })),
-      favorites: offset === 0 ? data.favorites : undefined,
-      favoriteVersion: data.favoriteVersion ?? 0,
+      favorites: saved?.favorites,
       more: data.items.length > offset + 100,
     }
   }
   async function get(id: string) {
     const entry = await find(id)
     if (!entry) return
-    const full = await readJson<Upload & { generatedBy?: string; revision?: string }>(entry.file)
+    const full = await loadScore(user, entry.file)
     if (!full) throw new Error('Missing score')
     return {
-      ...full.value,
-      review: reviewState(entry) ?? full.value.review,
+      ...full,
+      review: reviewState(entry) ?? full.review,
       audioExt: entry.audioExt,
       owner: user,
     }
   }
-  async function favorite(piece: string, active: boolean) {
-    return update((data) => {
-      if (data.favorites.includes(piece) !== active) {
-        data.favorites = data.favorites.filter((id) => id !== piece)
-        if (active) data.favorites.push(piece)
-        data.favoriteVersion = (data.favoriteVersion ?? 0) + 1
-      }
-      return { favorites: data.favorites, favoriteVersion: data.favoriteVersion ?? 0 }
-    })
-  }
+  const favorite = (piece: string, active: boolean) => saveFavorite(user, piece, active)
   // Register unpublished revisions before PUT. A crash leaves the keys in
   // the private index for a later mutation to reclaim. Committing publishes
   // the whole revision and retires its predecessor in one conditional write.
@@ -96,7 +109,7 @@ export function collection(user: string) {
     if (!expired?.length) return
     for (const { id, file, revision } of expired) {
       const keys = revision ? exportKeys(user, { id, revision }) : []
-      await Promise.all([file, ...keys].map(removeObject))
+      await Promise.all([deleteScore(user, file), ...keys.map(removeObject)])
     }
     const deleted = new Set(expired.map(({ file }) => file))
     await update((data) => {
@@ -108,7 +121,7 @@ export function collection(user: string) {
     const { id, score, created, reference, detectedTempo } = item
     const review = job ? 'hybrid' : item.review
     const revision = crypto.randomUUID()
-    const file = base + '/scores/' + id + '-' + revision + '.json'
+    const file = base + '/scores/' + id + '-' + revision
     const after = Date.now() + 3600000
     const active = (row?: Entry) => !job || (row?.job?.id === job && reviewState(row) === 'processing')
     const initial = await update((data) => {
@@ -123,7 +136,7 @@ export function collection(user: string) {
       const { renderRevision } = await import('./server-exports')
       const files = await renderRevision(score)
       await writeExports(user, { id, revision }, files)
-      await writeJson(file, {
+      await storeScore(user, file, {
         id,
         score,
         created,
@@ -151,9 +164,7 @@ export function collection(user: string) {
           revision,
           audioExt: old?.audioExt,
         }
-        data.items = [entry, ...data.items.filter((row) => row.id !== id)].sort(
-          (a, b) => b.created - a.created || a.id.localeCompare(b.id),
-        )
+        data.items = [entry, ...data.items.filter((row) => row.id !== id)]
       })
     } finally {
       // Re-read after ambiguous failures. Never delete a published version.

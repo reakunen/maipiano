@@ -1,5 +1,5 @@
 import { transcriptionLimits } from './hybrid-score'
-import { updateJson } from './storage'
+import { update } from './records'
 
 // Standard short-context Astra prices, in millionths of a dollar per token.
 // https://developers.openai.com/api/docs/pricing#audio-understanding
@@ -26,11 +26,11 @@ const empty = (): Usage => ({ reservedCents: 0 })
 // Charge the estimate before contacting OpenAI, including concurrent workers.
 // Keep the reservation on timeout or interruption when billing is uncertain.
 export async function reserveReview(bytes: number, now = new Date()) {
-  const key = 'usage/openai/' + now.toISOString().slice(0, 7) + '.json'
+  const key = 'budget#' + now.toISOString().slice(0, 7)
   const amount = reviewCents(bytes)
   const budget = reviewBudgetCents()
   if (!budget) return null
-  const accepted = await updateJson(key, empty, (usage) => {
+  const accepted = await update(key, empty, (usage) => {
     if (!Number.isSafeInteger(usage.reservedCents) || usage.reservedCents < 0)
       throw new Error('Invalid review budget record')
     if (usage.reservedCents + amount > budget) return false
@@ -43,7 +43,7 @@ export async function reserveReview(bytes: number, now = new Date()) {
   return async () => {
     if (released) return
     released = true
-    await updateJson(key, empty, (usage) => {
+    await update(key, empty, (usage) => {
       if (!Number.isSafeInteger(usage.reservedCents) || usage.reservedCents < amount)
         throw new Error('Invalid review budget record')
       usage.reservedCents -= amount

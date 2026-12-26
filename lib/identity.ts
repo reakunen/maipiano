@@ -1,12 +1,12 @@
 import { createHash, randomInt, randomUUID } from 'node:crypto'
 import { avatarIds, originalAvatarIds, type AvatarId } from './avatars'
-import { namespace, readJson, updateJson } from './storage'
+import { accountKey, get, update } from './records'
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 export const identityId = (project: string, uid: string) => hash('firebase:' + project + ':' + uid)
 type Device = { id: string; until: number }
 type Identity = { owner: string; name: string; avatar?: AvatarId; devices: Device[] }
-const key = (id: string) => namespace(id) + '/identity.json'
+const key = (id: string) => accountKey('identity', id)
 
 // Sessions created before avatars launched see the same cat before and after signing in again.
 function profileAvatar(data: Identity, id: string) {
@@ -18,7 +18,7 @@ function profileAvatar(data: Identity, id: string) {
 // Later provider linking must never change the original library or copy one by email.
 export async function register(id: string, google: string | undefined, until: number, replace?: string) {
   const device = randomUUID()
-  const owner = await updateJson<Identity, string>(
+  const owner = await update<Identity, string>(
     key(id),
     () => ({
       owner: google ? hash('google:' + google) : id,
@@ -36,13 +36,13 @@ export async function register(id: string, google: string | undefined, until: nu
   return { device, owner }
 }
 export async function identity(id: string, device: string) {
-  const data = (await readJson<Identity>(key(id)))?.value
+  const data = (await get<Identity>(key(id)))?.data
   if (!data?.devices.some((d) => d.id === device && d.until > Date.now())) return null
   return { ...data, avatar: profileAvatar(data, id) }
 }
 type Action = { name: string } | { avatar: AvatarId } | 'logout' | 'all'
 export async function manage(id: string, device: string, action: Action) {
-  return updateJson<Identity, boolean>(
+  return update<Identity, boolean>(
     key(id),
     () => {
       throw new Error('Missing identity')

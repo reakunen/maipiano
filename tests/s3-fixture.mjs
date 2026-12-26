@@ -1,10 +1,12 @@
+import { respond } from './dynamo-fixture.mjs'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { createHash } from 'node:crypto'
 
 // Local HTTP fixture for conditional writes. The opt-in AWS test also verifies signatures and CORS.
 export async function fixture({ rejectRequest } = {}) {
-  const objects = new Map()
+  const objects = new Map(),
+    rows = new Map()
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost')
     const path = decodeURIComponent(url.pathname)
@@ -18,24 +20,10 @@ export async function fixture({ rejectRequest } = {}) {
     if (req.method === 'OPTIONS') return res.end()
     const chunks = []
     for await (const chunk of req) chunks.push(chunk)
+    const op = req.headers['x-amz-target']?.split('.')[1]
+    if (op) return respond(rows, op, JSON.parse(Buffer.concat(chunks)), res)
     if (rejectRequest?.(req.method, path)) return fail(403, 'AccessDenied')
     if (req.method === 'HEAD' && /^\/fixture-bucket\/?$/.test(path)) return res.end()
-    if (req.method === 'GET' && url.searchParams.get('list-type') === '2') {
-      const prefix = url.searchParams.get('prefix')
-      const delimiter = url.searchParams.get('delimiter')
-      if (prefix !== 'app/users/' || delimiter !== '/') return fail(400, 'InvalidRequest')
-      const folders = new Set()
-      for (const name of objects.keys()) {
-        const folder = name.match(/^\/fixture-bucket\/(app\/users\/[a-z0-9_-]+\/)/)?.[1]
-        if (folder) folders.add(folder)
-      }
-      res.writeHead(200, { 'content-type': 'application/xml' })
-      const prefixes = Array.from(
-        folders,
-        (folder) => '<CommonPrefixes><Prefix>' + folder + '</Prefix></CommonPrefixes>',
-      )
-      return res.end('<ListBucketResult>' + prefixes.join('') + '</ListBucketResult>')
-    }
     const prior = objects.get(path)
     if (req.method === 'PUT') {
       if (
@@ -68,6 +56,8 @@ export async function fixture({ rejectRequest } = {}) {
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   Object.assign(process.env, {
+    AWS_ENDPOINT_URL_DYNAMODB: 'http://127.0.0.1:' + server.address().port,
+    DYNAMODB_TABLE: 'fixture',
     AWS_ENDPOINT_URL_S3: 'http://127.0.0.1:' + server.address().port,
     AWS_REGION: 'us-west-2',
     S3_BUCKET: 'fixture-bucket',
@@ -80,6 +70,7 @@ export async function fixture({ rejectRequest } = {}) {
   })
   return {
     objects,
+    rows,
     close() {
       server.closeAllConnections()
       server.close()

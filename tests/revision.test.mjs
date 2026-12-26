@@ -77,6 +77,6 @@ test('store complete private revisions, roll back failed exports and reclaim sup
   assert.equal(await library.get(id), undefined)
   blocked = ''
   await library.remove(id)
-  assert.equal(s3.objects.size, 1)
-  assert.ok([...s3.objects.keys()][0].endsWith('/index.json'))
+  assert.equal(s3.objects.size, 0)
+  assert.deepEqual([...s3.rows.keys()], ['library#' + owner + '|!'])
 })
