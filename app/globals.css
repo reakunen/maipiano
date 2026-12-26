@@ -658,12 +658,16 @@ h2 {
 }
 .score-thumbnail {
   display: grid;
-  aspect-ratio: 1.85;
+  aspect-ratio: 1.6;
   overflow: hidden;
 }
 .cover .score-thumbnail > * {
   grid-area: 1 / 1;
-  aspect-ratio: 1.85;
+  aspect-ratio: inherit;
+}
+.score-thumbnail img {
+  /* Use the outer paper margin to enlarge the notation. */
+  scale: 1.04;
 }
 .score-thumbnail[aria-busy='true'] img {
   position: relative;
