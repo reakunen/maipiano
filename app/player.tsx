@@ -116,12 +116,12 @@ export function usePlayer(notify: (text: string) => void) {
       }
     }
   }
-  function button(item: Item | Remote, label = false, mode: PlaybackSource = 'preview') {
+  function button(item: Item | Remote, mode: PlaybackSource = 'preview') {
     const busy = current?.id === item.id && loading
     const active = current?.id === item.id && playing
     return (
       <button
-        className={label ? 'btn listen' : 'round play'}
+        className="round play"
         disabled={busy}
         onClick={() => toggle(item, mode)}
         aria-label={(active ? 'Pause ' : 'Play ') + title(item)}
@@ -133,7 +133,6 @@ export function usePlayer(notify: (text: string) => void) {
         ) : (
           <Play size={17} fill="currentColor" style={{ marginLeft: 2 }} />
         )}
-        {label && (busy ? 'Preparing…' : active ? 'Pause' : 'Preview')}
       </button>
     )
   }

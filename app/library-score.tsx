@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { ChevronLeft, PencilLine, Piano, Printer } from 'lucide-react'
+import { ChevronLeft, CloudCheck, PencilLine, Piano, Printer, Trash2 } from 'lucide-react'
 import { time, type Upload } from '@/lib/library'
 import type { renderTranscription } from '@/lib/transcription-pages'
 import { useShop } from './shop-context'
@@ -29,6 +29,7 @@ function Transcription({ item }: { item: Upload }) {
   const { score } = item
   const fifths = score.fifths ?? 0
   const [sheets, setSheets] = useState<Sheets>()
+  const [deleting, setDeleting] = useState(false)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
@@ -83,15 +84,28 @@ function Transcription({ item }: { item: Upload }) {
     >
       {(_, roll) => (
         <aside className={styles.details} aria-label="Score details">
-          <Link href="/library">
-            <ChevronLeft size={16} /> My Library
-          </Link>
+          <div className={styles.libraryHeader}>
+            <Link href="/library">
+              <ChevronLeft size={16} /> My Library
+            </Link>
+            <span role="status">
+              {syncing ? (
+                'Saving…'
+              ) : retry ? (
+                'Not synced'
+              ) : (
+                <>
+                  <CloudCheck size={17} /> Saved
+                </>
+              )}
+            </span>
+          </div>
           <h1>{score.title}</h1>
           {score.composer && score.composer !== 'Personal upload' && <p>{score.composer}</p>}
           <div className={styles.instrument}>
             <Piano size={19} /> Piano solo {score.level && <Difficulty level={score.level} />}
           </div>
-          <dl>
+          <dl className={styles.stats}>
             <div>
               <dt>Tempo</dt>
               <dd>{score.bpm} BPM</dd>
@@ -101,10 +115,32 @@ function Transcription({ item }: { item: Upload }) {
               <dd>{sheets ? time(sheets.duration) : '—'}</dd>
             </div>
             <div>
+              <dt>Notes</dt>
+              <dd>{sheets ? sheets.noteCount.toLocaleString() : '—'}</dd>
+            </div>
+            <div>
               <dt>Pages</dt>
               <dd>{sheets?.urls.length ?? '—'}</dd>
             </div>
           </dl>
+          <p className={styles.tip}>
+            {roll
+              ? 'Follow the falling notes as they reach the keys.'
+              : (sheets && !sheets.timeline.length) || failed
+                ? 'Press play to hear your score on piano.'
+                : 'Select a measure to hear it on piano.'}
+          </p>
+          <div className={styles.actions}>
+            <button className="btn secondary" onClick={() => edit(item)}>
+              <PencilLine size={16} /> Edit MusicXML
+            </button>
+            <button className="btn secondary" disabled={!sheets} onClick={() => window.print()}>
+              <Printer size={17} /> Print score
+            </button>
+          </div>
+          <div className={styles.files}>
+            <RecordingFiles item={item} retry={retry} />
+          </div>
           <dl className={styles.settings} aria-label="Score settings">
             <div>
               <dt>Piano style</dt>
@@ -125,21 +161,25 @@ function Transcription({ item }: { item: Upload }) {
               <dd>{fifths === 0 ? 'No sharps or flats' : Math.abs(fifths) + (fifths < 0 ? ' ♭' : ' ♯')}</dd>
             </div>
           </dl>
-          {!roll && sheets?.timeline.length ? (
-            <p className={styles.tip}>Select a measure to hear it on piano.</p>
-          ) : null}
-          <div className={styles.actions}>
-            <button className="btn secondary" onClick={() => edit(item)}>
-              <PencilLine size={16} /> Edit MusicXML
-            </button>
-            <button className="btn secondary" disabled={!sheets} onClick={() => window.print()}>
-              <Printer size={17} /> Print score
-            </button>
-          </div>
-          <div className={styles.files}>
-            <RecordingFiles item={item} onDelete={onDelete} syncing={syncing} retry={retry} />
-          </div>
           <ReviewInfo item={item} />
+          {!syncing && (
+            <div className="manage">
+              {deleting ? (
+                <>
+                  {item.audioExt ? 'Delete score and audio?' : 'Delete this score?'}{' '}
+                  <button onClick={() => setDeleting(false)}>Cancel</button>
+                  <button className="danger" onClick={() => onDelete(item)}>
+                    Delete
+                  </button>
+                </>
+              ) : (
+                <button onClick={() => setDeleting(true)}>
+                  <Trash2 size={14} />
+                  Delete transcription
+                </button>
+              )}
+            </div>
+          )}
         </aside>
       )}
     </ScoreReader>

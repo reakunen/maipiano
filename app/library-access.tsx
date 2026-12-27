@@ -7,7 +7,7 @@ import { useShop } from './shop-context'
 import { ReaderSkeleton } from './skeletons'
 
 export function LibraryAccess({ children, editor }: { children: ReactNode; editor?: boolean }) {
-  const { ready, store, open, accountStatus, libraryUnavailable } = useShop()
+  const { ready, store, openAccount, accountStatus, libraryUnavailable } = useShop()
   if (!ready) return <ReaderSkeleton />
   if (accountStatus || libraryUnavailable)
     return (
@@ -27,7 +27,7 @@ export function LibraryAccess({ children, editor }: { children: ReactNode; edito
         <p>
           {editor ? 'Sign in to use the MusicXML editor.' : 'Sign in to view your private transcription.'}
         </p>
-        <button className="btn primary" onClick={() => open('account')}>
+        <button className="btn primary" onClick={openAccount}>
           Sign in to My Library
         </button>
         {editor && <Link href="/">Back to home</Link>}

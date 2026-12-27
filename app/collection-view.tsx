@@ -79,7 +79,7 @@ export function LibrarySkeleton({ library = true }: { library?: boolean }) {
 
 export function CollectionView(props: CollectionProps) {
   const {
-    open,
+    openAccount,
     card,
     store,
     ready,
@@ -122,7 +122,7 @@ export function CollectionView(props: CollectionProps) {
               ? 'Sign in to access your scores, favorites, purchases and MusicXML editor.'
               : 'Sign in to view and save your favorite sheet music.'}
           </p>
-          <button className="btn primary" onClick={() => open('account')}>
+          <button className="btn primary" onClick={openAccount}>
             {library ? 'Sign in to My Library' : 'Sign in to Favorites'}
           </button>
         </div>
@@ -162,7 +162,7 @@ export function CollectionView(props: CollectionProps) {
         <>
           <div className="library-tools">
             <p className="identity">
-              Signed in as {store.user?.email} <button onClick={() => open('account')}>Manage account</button>
+              Signed in as {store.user?.email} <button onClick={openAccount}>Manage account</button>
             </p>
             <a className="inline-link" href="/editor">
               <FileMusic size={17} />

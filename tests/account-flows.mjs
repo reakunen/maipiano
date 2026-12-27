@@ -382,9 +382,10 @@ try {
     await expect(page.locator('main progress')).toHaveCount(0)
     await queue.deliver(user.id)
   }
-  const openScore = page.getByRole('link', { name: 'Open score', exact: true })
-  await expect(openScore).toBeVisible({ timeout: 25000 })
-  await openScore.click()
+  const scoreURL = origin + '/library/' + checkout.sessions.get('cs_test_0').metadata.order
+  await expect(page).toHaveURL(scoreURL, { timeout: 25000 })
+  await expect(page.locator('dialog')).toHaveCount(0)
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
   await expect(page.locator('aside[aria-label="Score details"]')).toContainText('Intermediate')
   await expect(page.locator('aside[aria-label="Score details"]')).toContainText('3/8')
   await expect(page.locator('.info')).toContainText('GPT transcription')
@@ -393,6 +394,9 @@ try {
     await expect(details).toContainText(value)
   await expect(details.locator('select')).toHaveCount(0)
   await expect(button('Adjust score')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Score viewer' }).locator('img').first()).toBeVisible({
+    timeout: 15000,
+  })
   await page.screenshot({ path: 'test-results/workbench/score-details.png' })
   const reservedCents = () => {
     const entry = [...mock.rows.values()].find((row) => row.pk.S.startsWith('budget#'))
@@ -411,6 +415,18 @@ try {
   await expect(button('Choose a file')).toBeVisible()
   await page.reload()
   await expect(button('Choose a file')).toBeVisible()
+  // Reusing paid audio opens the existing private score without a second checkout.
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'Renamed.mp3',
+    mimeType: 'audio/mpeg',
+    buffer: bytes,
+  })
+  await page.getByRole('radio', { name: 'Advanced' }).check()
+  await button('Create sheet music').click()
+  await expect(page).toHaveURL(scoreURL)
+  await expect(details).toContainText('Intermediate')
+  await expect(page.locator('dialog')).toHaveCount(0)
+  assert.equal(checkout.sessions.size, 1)
   // Simulate a recording archived before the upload option was retired.
   const legacyId = (await items())[0].id
   const legacy = await library.recording(legacyId, 'mp3', bytes.length)
@@ -522,8 +538,8 @@ try {
     await expect(page.locator('main')).toContainText('Waiting for GPT', { timeout: 40000 })
     await queue.deliver(user.id)
   }
-  await expect(page.locator('main')).toContainText('GPT was unavailable', { timeout: 45000 })
-  await openScore.click()
+  await expect(page).toHaveURL(scoreURL, { timeout: 45000 })
+  await expect(page.locator('dialog')).toHaveCount(0)
   await expect(page.locator('aside[aria-label="Score details"]')).toContainText('4/4')
   await expect(page.locator('.info')).toContainText('GPT unavailable')
   assert.equal(reservedCents(), 13)

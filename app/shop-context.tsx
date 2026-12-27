@@ -6,7 +6,6 @@ import type { Piece } from '@/lib/catalog'
 import type { Upload, Recording, Store } from '@/lib/library'
 
 export const levels = ['All levels', 'Beginner', 'Intermediate', 'Advanced']
-export type Dialog = 'account' | Upload
 
 type Shop = {
   player: ReturnType<typeof import('./player').usePlayer>
@@ -18,7 +17,7 @@ type Shop = {
   converterDraft?: Draft
   transcribeMP3: (file: File, reference: string) => void
   generate: (item: Upload, pcm?: ArrayBuffer) => Promise<void>
-  open: (dialog: Dialog) => void
+  openAccount: () => void
   card: (piece: Piece) => ReactNode
   store: Store
   accountStatus: 'loading' | 'unavailable' | null

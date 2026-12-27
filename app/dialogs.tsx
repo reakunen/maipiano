@@ -2,9 +2,7 @@ import { useMemo, useState, useRef, useEffect, type ReactNode } from 'react'
 import {
   X,
   Link2,
-  PencilLine,
   Music2,
-  Sparkles,
   Download,
   LockKeyhole,
   FileMusic,
@@ -13,16 +11,10 @@ import {
   LoaderCircle,
   Headphones,
   ArrowUpRight,
-  Trash2,
-  Check,
   CloudUpload,
-  ChevronLeft,
-  ChevronRight,
   ChevronDown,
-  ZoomIn,
-  ZoomOut,
 } from 'lucide-react'
-import { SheetSkeleton, WaveformSkeleton } from './skeletons'
+import { WaveformSkeleton } from './skeletons'
 import Link from 'next/link'
 import { referenceURL } from '@/lib/reference'
 import {
@@ -34,7 +26,6 @@ import {
   type PianoStyle,
   type ScoreLayout,
 } from '@/lib/score'
-import { arrangeScore } from '@/lib/arrangement'
 import { catalog } from '@/lib/catalog'
 import {
   pendingReview,
@@ -42,7 +33,6 @@ import {
   type Store,
   type Upload as Recording,
   price,
-  title,
   download,
   readScore,
 } from '@/lib/library'
@@ -310,6 +300,7 @@ function RecordingForm({
         if (!result.ok) throw new Error('Could not open the existing score. Refresh your library.')
         const item = await result.json()
         await discardProgress(owner, digest).catch(() => {})
+        controller.signal.throwIfAborted()
         existing(item)
         notify(
           trim
@@ -648,115 +639,10 @@ function RecordingForm({
   )
 }
 
-function Preview({ item }: { item: Recording }) {
-  const [src, setSrc] = useState('')
-  const [failed, setFailed] = useState(false)
-  const [page, setPage] = useState(1)
-  const [zoom, setZoom] = useState(false)
-  const [preview, setPreview] = useState<Awaited<ReturnType<typeof import('@/lib/exports').openPreview>>>()
-  const viewport = useRef<HTMLDivElement>(null)
-
-  // Lay out a score once. Render only the page being read and free the WASM
-  // toolkit when the dialog is closed or the score changes.
-  useEffect(() => {
-    let cancelled = false
-    let release: (() => void) | undefined
-    setPage(1)
-    setPreview(undefined)
-    setSrc('')
-    setFailed(false)
-    import('@/lib/exports')
-      .then(async ({ openPreview }) => {
-        if (cancelled) return
-        const doc = await openPreview(item.score)
-        if (cancelled) return doc.close()
-        release = doc.close
-        setPreview(doc)
-      })
-      .catch(() => {
-        if (!cancelled) setFailed(true)
-      })
-    return () => {
-      cancelled = true
-      release?.()
-    }
-  }, [item.score])
-
-  useEffect(() => {
-    if (!preview) return
-    try {
-      const svg = preview.render(page)
-      const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
-      setSrc(url)
-      viewport.current?.scrollTo(0, 0)
-      return () => URL.revokeObjectURL(url)
-    } catch {
-      setFailed(true)
-    }
-  }, [page, preview])
-
-  return (
-    <div className="score-reader">
-      {preview && !failed && (
-        <div className="reader-tools">
-          {preview.pages > 1 && (
-            <button
-              className="icon"
-              aria-label="Previous page"
-              disabled={page === 1}
-              onClick={() => setPage(page - 1)}
-            >
-              <ChevronLeft size={17} />
-            </button>
-          )}
-          <small aria-live="polite">
-            Page {page} of {preview.pages}
-          </small>
-          {preview.pages > 1 && (
-            <button
-              className="icon"
-              aria-label="Next page"
-              disabled={page === preview.pages}
-              onClick={() => setPage(page + 1)}
-            >
-              <ChevronRight size={17} />
-            </button>
-          )}
-          <button
-            className="inline-link"
-            onClick={() => {
-              setZoom(!zoom)
-              viewport.current?.scrollTo(0, 0)
-            }}
-          >
-            {zoom ? <ZoomOut size={16} /> : <ZoomIn size={16} />}
-            {zoom ? 'Fit width' : 'Zoom in'}
-          </button>
-        </div>
-      )}
-      <div
-        ref={viewport}
-        className={zoom ? 'preview zoomed' : 'preview'}
-        tabIndex={0}
-        aria-label="Score preview"
-      >
-        {failed ? (
-          'Score preview unavailable'
-        ) : src ? (
-          <img alt={'Sheet music preview of ' + title(item) + ', page ' + page} src={src} />
-        ) : (
-          <SheetSkeleton />
-        )}
-      </div>
-    </div>
-  )
-}
-
-export function ReviewInfo({ item, play }: { item: Recording; play?: ReactNode }) {
+export function ReviewInfo({ item }: { item: Recording }) {
   return (
     <>
       <div className="info">
-        {play}
         <small>
           {item.review === 'queued'
             ? 'GPT queued'
@@ -768,12 +654,7 @@ export function ReviewInfo({ item, play }: { item: Recording; play?: ReactNode }
                   ? 'OpenAI reviewed'
                   : item.review === 'unavailable'
                     ? 'Browser transcription · GPT unavailable'
-                    : 'Transcribed in your browser'}{' '}
-          {play && (
-            <>
-              · {item.score.beats}/{item.score.denominator ?? 4} time
-            </>
-          )}
+                    : 'Transcribed in your browser'}
         </small>
       </div>
       {pendingReview(item.review) && (
@@ -788,20 +669,9 @@ export function ReviewInfo({ item, play }: { item: Recording; play?: ReactNode }
   )
 }
 
-export function RecordingFiles({
-  item,
-  onDelete,
-  syncing,
-  retry,
-}: {
-  item: Recording
-  onDelete: (item: Recording) => void
-  syncing: boolean
-  retry?: () => void
-}) {
+export function RecordingFiles({ item, retry }: { item: Recording; retry?: () => void }) {
   const [working, setWorking] = useState(false)
   const [error, setError] = useState('')
-  const [deleting, setDeleting] = useState(false)
   return (
     <>
       <ScoreActions item={item} />
@@ -832,88 +702,11 @@ export function RecordingFiles({
           Original recording · {item.audioExt.toUpperCase()}
         </button>
       )}
-      {syncing && <small className="caption">Saving to your account…</small>}
       {retry && (
         <button className="inline-link original" onClick={retry}>
           Sync incomplete · Retry
         </button>
       )}
-      {!syncing && (
-        <div className="manage">
-          {deleting ? (
-            <>
-              {item.audioExt ? 'Delete score and audio?' : 'Delete this score?'}{' '}
-              <button onClick={() => setDeleting(false)}>Cancel</button>
-              <button className="danger" onClick={() => onDelete(item)}>
-                Delete
-              </button>
-            </>
-          ) : (
-            <button onClick={() => setDeleting(true)}>
-              <Trash2 size={14} />
-              Delete transcription
-            </button>
-          )}
-        </div>
-      )}
-    </>
-  )
-}
-
-export function Details({
-  item,
-  play,
-  onDelete,
-  edit,
-  syncing,
-  retry,
-  fresh,
-}: {
-  item: Recording
-  play: ReactNode
-  onDelete: (item: Recording) => void
-  edit: (item: Recording) => void
-  syncing: boolean
-  retry?: () => void
-  fresh: boolean
-}) {
-  const score = item.score
-  const noteCount = useMemo(() => arrangeScore(score).notes.length, [score])
-  return (
-    <>
-      <div className="eyebrow">
-        {fresh ? (
-          <>
-            <Check size={17} />
-            Your score is ready
-          </>
-        ) : (
-          <>
-            <Sparkles size={16} />
-            Transcription
-          </>
-        )}
-      </div>
-      <div className="summary">
-        <div>
-          <h2 id="dialog-heading">{title(item)}</h2>
-          <p>
-            {(item.score.level ? item.score.level + ' · ' : '') +
-              item.score.bpm +
-              ' BPM · ' +
-              noteCount +
-              ' notes'}
-          </p>
-        </div>
-      </div>
-      <ReviewInfo item={item} play={play} />
-      <Preview item={item} />
-      <button className="btn secondary full edit-score" onClick={() => edit(item)}>
-        <PencilLine size={17} />
-        Edit MusicXML
-      </button>
-
-      <RecordingFiles item={item} syncing={syncing} retry={retry} onDelete={onDelete} />
     </>
   )
 }

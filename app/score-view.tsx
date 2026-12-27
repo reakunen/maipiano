@@ -473,7 +473,7 @@ export function ScoreReader({
           >
             <SkipBack size={18} fill="currentColor" />
           </button>
-          {player.button(piece, false, playbackSource)}
+          {player.button(piece, playbackSource)}
           <button aria-label="Loop preview" aria-pressed={loop} onClick={() => setLoop(!loop)}>
             <Repeat size={18} />
           </button>

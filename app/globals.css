@@ -100,14 +100,12 @@ kbd,
 .round,
 .actions,
 .btn,
-.eyebrow,
 .section-top,
 .inline-link,
 .card-title,
 .level,
 .bars,
 footer .wrap,
-.summary,
 .info,
 .bundle,
 .downloads,
@@ -465,13 +463,6 @@ kbd {
   }
 }
 
-.eyebrow {
-  color: var(--violet);
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.4;
-  gap: 8px;
-}
 .actions {
   gap: 12px;
   margin-top: 28px;
@@ -1176,47 +1167,8 @@ progress {
   margin: 12px 0;
   font-size: 14px;
 }
-.summary {
-  gap: 16px;
-  margin: 20px 0 16px;
-}
-.summary h2 {
-  font-size: 24px;
-  margin: 0 0 4px;
-  line-height: 1.1;
-}
-.info {
-  gap: 12px;
-}
-.listen {
-  background: var(--soft);
-  color: var(--violet);
-  height: 38px;
-  padding: 0 16px;
-  font-size: 14px;
-}
 .source {
   margin-top: 16px;
-}
-.preview {
-  height: clamp(140px, 26dvh, 245px);
-  margin: 20px 0;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  color: var(--muted);
-  font-size: 14px;
-  box-shadow: 0 2px 8px var(--shadow-soft);
-}
-.preview img {
-  background: var(--paper);
-  align-self: flex-start;
-  display: block;
-  width: 100%;
-  height: auto;
 }
 .bundle {
   font-size: 14px;
@@ -1376,9 +1328,6 @@ dialog h3 {
     padding: 0 16px;
     height: 45px;
     font-size: 14px;
-  }
-  .eyebrow {
-    font-size: 11px;
   }
 }
 @media (max-width: 780px) {
@@ -1564,12 +1513,6 @@ dialog h3 {
     right: 14px;
     top: 15px;
   }
-  .summary {
-    gap: 8px;
-  }
-  .summary h2 {
-    font-size: 21px;
-  }
   .downloads .btn {
     padding: 0 8px;
     gap: 4px;
@@ -1577,9 +1520,6 @@ dialog h3 {
   }
   .downloads {
     gap: 4px;
-  }
-  .eyebrow {
-    font-size: 10px;
   }
   .ref input {
     font-size: 16px;
@@ -2024,42 +1964,6 @@ dialog h3 {
   display: block;
   margin-bottom: 12px;
 }
-.score-reader {
-  margin: 16px 0 20px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  overflow: hidden;
-}
-.reader-tools {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--line);
-  background: var(--raised);
-}
-.reader-tools .inline-link {
-  margin-left: auto;
-  min-height: 34px;
-  font-size: 13px;
-  padding: 0 4px;
-}
-.score-reader .preview {
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-.score-reader .zoomed {
-  justify-content: flex-start;
-  height: clamp(240px, 48dvh, 490px);
-}
-.score-reader .zoomed img {
-  flex: 0 0 200%;
-  width: 200%;
-  max-width: none;
-}
-
 .playing-level {
   border: 0;
   padding: 0;
@@ -2229,11 +2133,6 @@ option {
   .collection:has(.library-tools) .section-top h1 {
     font-size: 32px;
   }
-}
-.edit-score {
-  height: 43px;
-  font-size: 14px;
-  margin-bottom: 16px;
 }
 .editor-import {
   max-width: 760px;

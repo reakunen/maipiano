@@ -13,20 +13,19 @@ import {
   accountLibrary,
   setFavorite,
   changeLibrary,
-  resolveRecording,
   price,
   sheetPreview,
 } from '@/lib/library'
 import { clearDraft, expireDrafts, restoreDraft, storeDraft, type Draft } from '@/lib/transcription-checkout'
 import { queueRecording } from '@/lib/notation'
-import { Modal, UploadForm, Details } from './dialogs'
+import { Modal, UploadForm } from './dialogs'
 import { AccountDialog } from './account-dialog'
 import { Avatar } from './avatar'
 import type { AvatarId } from '@/lib/avatars'
 import { usePlayer } from './player'
 import { SettingsSkeleton, SheetSkeleton } from './skeletons'
 import { Difficulty } from './difficulty'
-import { ShopContext, levels, type Dialog } from './shop-context'
+import { ShopContext, levels } from './shop-context'
 import { CatalogSearch } from './catalog-search'
 import { useTheme } from './theme'
 import { Copyright } from './copyright'
@@ -89,7 +88,7 @@ export function Storefront({
   const libraryScore = pathname.startsWith('/library/')
   const theme = useTheme()
   const editorPage = pathname === '/editor'
-  const [modal, setModal] = useState<Dialog>()
+  const [accountOpen, setAccountOpen] = useState(false)
   const [favorites, setFavorites] = useState<string[]>([])
   const [likes, setLikes] = useState<Record<string, number>>({})
   const [uploads, setUploads] = useState<Recording[]>([])
@@ -105,7 +104,6 @@ export function Storefront({
   const [converterDraft, setConverterDraft] = useState<Draft>()
   const [draft, setDraft] = useState<Draft>()
   const [formKey, resetForm] = useState(0)
-  const [fresh, setFresh] = useState(false)
   const [level, setLevel] = useState(levels[0])
   const [sort, setSort] = useState('Popular')
   const [mobile, setMobile] = useState<'menu' | 'search'>()
@@ -130,7 +128,7 @@ export function Storefront({
     if (previousPath.current === '/mp3-converter') setConverterDraft(undefined)
     previousPath.current = pathname
     setMobile(undefined)
-    setModal(undefined)
+    setAccountOpen(false)
   }, [pathname])
 
   useEffect(() => {
@@ -236,12 +234,12 @@ export function Storefront({
           setDraft(restored)
           if (returning === 'canceled') notify('Checkout canceled.')
           destination = '/transcribe'
-        } else setModal('account')
+        } else setAccountOpen(true)
       } else if (params.has('payment_pending'))
         notify('Payment confirmation is pending. Refresh your library before trying again.')
       else if (params.has('login')) {
         setReturnPiece(resume)
-        setModal('account')
+        setAccountOpen(true)
         if (params.has('changed')) notify('Password changed. Sign in again.')
       } else if (resume) destination = '/scores/' + resume.id
       else if (piece) {
@@ -309,9 +307,7 @@ export function Storefront({
     }
   }, [notify, router])
 
-  const awaitingReview =
-    uploads.some((i) => pendingReview(i.review)) ||
-    !!(modal && typeof modal === 'object' && 'score' in modal && pendingReview(modal.review))
+  const awaitingReview = uploads.some((item) => pendingReview(item.review))
   useEffect(() => {
     if (!owner || !awaitingReview) return
     let live = true
@@ -327,12 +323,6 @@ export function Storefront({
         setUploads((old) =>
           old.map((i) => (pendingReview(i.review) && !pending.current.has(i.id) ? (byId.get(i.id) ?? i) : i)),
         )
-        if (modal && typeof modal === 'object' && 'score' in modal && pendingReview(modal.review)) {
-          const row = byId.get(modal.id)
-          if (!row || pending.current.has(row.id) || modal.review === row.review) return
-          const updated = await resolveRecording(row)
-          if (live && revision === revisions.current) setModal((prev) => (prev === modal ? updated : prev))
-        }
       } catch {
         // Preserve the local preview during network interruptions.
       } finally {
@@ -344,7 +334,7 @@ export function Storefront({
       live = false
       window.clearInterval(timer)
     }
-  }, [owner, awaitingReview, modal])
+  }, [owner, awaitingReview])
 
   function recordingControls(item: Upload) {
     const problem = failed[item.id]
@@ -361,19 +351,18 @@ export function Storefront({
       retry: problem ? () => save(problem.item, problem.pcm, problem.generated) : undefined,
     }
   }
-  function open(value: typeof modal) {
-    if (resumeUpload && modal === 'account') void clearDraft().catch(() => {})
+  function showAccount(visible: boolean) {
+    if (resumeUpload && accountOpen) void clearDraft().catch(() => {})
     setMsg('')
-    if (value && (typeof value === 'string' || value.id !== player.current?.id)) player.stop()
+    if (visible) player.stop()
     setMobile(undefined)
-    setFresh(false)
     setReturnPiece(undefined)
     setDraft(undefined)
     setResumeUpload(false)
-    setModal(value)
+    setAccountOpen(visible)
   }
   async function signInToTranscribe(settings: Draft) {
-    open('account')
+    showAccount(true)
     setResumeUpload(true)
     try {
       await storeDraft('converter', settings)
@@ -381,25 +370,25 @@ export function Storefront({
       notify('Select your file again after signing in.')
     }
   }
+  function put(value: Upload) {
+    setUploads((prev) =>
+      [value, ...prev.filter((i) => i.id !== value.id)].sort((a, b) => b.created - a.created),
+    )
+  }
   async function save(item: Upload, reviewPCM?: ArrayBuffer, generated = false) {
-    if (!owner) return open('account')
+    if (!owner) return showAccount(true)
     player.stop()
     revisions.current++
     let record: Upload = { ...item, owner }
     if (pendingReview(record.review)) record = { ...record, review: undefined }
-    const put = (value: Upload) =>
-      setUploads((prev) =>
-        [value, ...prev.filter((i) => i.id !== value.id)].sort((a, b) => b.created - a.created),
-      )
     put(record)
-    setFresh(true)
     setDraft(undefined)
     if (libraryScore || editorPage) {
-      setModal(undefined)
+      setAccountOpen(false)
       const path = '/library/' + encodeURIComponent(item.id)
       if (editorPage) router.replace(path)
       else if (pathname !== path) router.push(path)
-    } else if (!reviewPCM) setModal(record)
+    }
     pending.current.add(item.id)
     issues.current.delete(item.id)
     setSyncing((prev) => [...prev, item.id])
@@ -422,8 +411,6 @@ export function Storefront({
           notify('Could not confirm GPT transcription. The score created in your browser is ready.')
         }
         put(record)
-        const updated = record
-        setModal((prev) => (typeof prev === 'object' && prev.id === item.id ? updated : prev))
       }
     } catch {
       issues.current.add(item.id)
@@ -441,7 +428,7 @@ export function Storefront({
   async function remove(item: Upload) {
     try {
       revisions.current++
-      if (!owner) return open('account')
+      if (!owner) return showAccount(true)
       await changeLibrary(owner, { action: 'delete', id: item.id })
       revisions.current++
       issues.current.delete(item.id)
@@ -452,7 +439,7 @@ export function Storefront({
       })
       setUploads((prev) => prev.filter((i) => i.id !== item.id))
       player.stop()
-      open(undefined)
+      showAccount(false)
       if (libraryScore) router.replace('/library')
       notify('Transcription deleted.')
     } catch {
@@ -476,7 +463,7 @@ export function Storefront({
         title={description}
         disabled={!ready || !!accountStatus}
         onClick={async () => {
-          if (!owner) return open('account')
+          if (!owner) return showAccount(true)
           if (pending.current.has(piece.id)) return
           revisions.current++
           const next = active ? favorites.filter((id) => id !== piece.id) : favorites.concat(piece.id)
@@ -571,7 +558,7 @@ export function Storefront({
           <Link className={library ? 'compact active' : 'compact'} href="/library">
             My Library
           </Link>
-          <button className="compact mobile-account" disabled={!ready} onClick={() => open('account')}>
+          <button className="compact mobile-account" disabled={!ready} onClick={() => showAccount(true)}>
             {avatar ? <Avatar id={avatar} /> : <UserRound size={17} />}
             {accountLabel}
           </button>
@@ -600,7 +587,7 @@ export function Storefront({
           <button
             className={avatar || accountStatus ? 'account-link avatar' : 'account-link'}
             disabled={!ready}
-            onClick={() => open('account')}
+            onClick={() => showAccount(true)}
             aria-label={accountLabel}
           >
             {avatar ? <Avatar id={avatar} eager /> : accountStatus ? <UserRound size={19} /> : 'Sign in'}
@@ -626,7 +613,7 @@ export function Storefront({
       >
         <ShopContext.Provider
           value={{
-            open,
+            openAccount: () => showAccount(true),
             card,
             generate: (item, pcm) => save(item, pcm, true),
             converterDraft,
@@ -648,7 +635,8 @@ export function Storefront({
                 }}
                 signIn={signInToTranscribe}
                 existing={(item) => {
-                  open(item)
+                  put(item)
+                  router.push('/library/' + encodeURIComponent(item.id))
                   resetForm((key) => key + 1)
                 }}
                 owner={owner}
@@ -662,7 +650,7 @@ export function Storefront({
             favorite,
             ready,
             signInToBuy: (piece) => {
-              open('account')
+              showAccount(true)
               setReturnPiece(piece)
             },
             store,
@@ -700,26 +688,17 @@ export function Storefront({
         </footer>
       )}
       {(home || pathname === '/browse' || libraryTab) && player.player}
-      {modal ? (
-        <Modal close={() => open(undefined)}>
-          {modal === 'account' ? (
-            <AccountDialog
-              store={store}
-              piece={returnPiece}
-              appearance={theme.appearance}
-              transcribe={resumeUpload}
-              onProfile={(change) =>
-                setStore((prev) => (prev.user ? { ...prev, user: { ...prev.user, ...change } } : prev))
-              }
-            />
-          ) : (
-            <Details
-              item={modal}
-              play={player.button(modal, true)}
-              {...recordingControls(modal)}
-              fresh={fresh}
-            />
-          )}
+      {accountOpen ? (
+        <Modal close={() => showAccount(false)}>
+          <AccountDialog
+            store={store}
+            piece={returnPiece}
+            appearance={theme.appearance}
+            transcribe={resumeUpload}
+            onProfile={(change) =>
+              setStore((prev) => (prev.user ? { ...prev, user: { ...prev.user, ...change } } : prev))
+            }
+          />
           {toast}
         </Modal>
       ) : (

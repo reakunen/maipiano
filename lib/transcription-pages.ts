@@ -47,7 +47,7 @@ export async function renderTranscription(source: Score, signal: AbortSignal, ur
       pages.push(measures)
       if (page < doc.pages) await new Promise((resolve) => setTimeout(resolve, 0))
     }
-    return { urls, pages, timeline, duration }
+    return { urls, pages, timeline, duration, noteCount: score.notes.length }
   } finally {
     doc.close()
   }

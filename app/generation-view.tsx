@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useEffect, useEffectEvent, useState, type CSSProperties } from 'react'
 import { ArrowRight, Check, CircleAlert } from 'lucide-react'
 import { useShop } from './shop-context'
@@ -33,6 +34,7 @@ function Piano() {
 }
 
 export function GenerationView() {
+  const router = useRouter()
   const { store, ready, generate, uploads, syncing, failed } = useShop()
   const owner = store.user?.id
   const [task, setTask] = useState<Task>()
@@ -45,7 +47,6 @@ export function GenerationView() {
   const pending = pendingReview(row?.review)
   const busy = !submitted || (!!task && syncing.includes(task.id))
   const done = !busy && !pending && !!row
-  const fallback = done && (row.review === 'unavailable' || (task?.hybrid && !row.review))
 
   useEffect(() => {
     if (!owner || !ready) return
@@ -152,13 +153,20 @@ export function GenerationView() {
       : submitted && !row
         ? 'We couldn’t find this score. Check My Library or select your file again.'
         : task && failed[task.id]
-          ? 'Your files didn’t finish syncing. Check My Library to retry.'
+          ? 'Your score hasn’t synced yet. Open it in this tab to retry or download a copy.'
           : '')
+  // Only leave a mounted generation page, after the save and any review finish.
+  // Back should never replay the checkout return.
+  const destination = done && !problem ? '/library/' + encodeURIComponent(row.id) : null
+  useEffect(() => {
+    if (destination) router.replace(destination)
+  }, [destination, router])
+
   const minutes = Math.max(1, Math.ceil((task?.seconds ?? 0) / 45))
   const stage = !task
     ? 'Checking your recording'
     : done
-      ? 'Your score is ready'
+      ? 'Opening your score'
       : !busy
         ? row?.review === 'queued'
           ? 'Waiting for GPT'
@@ -171,9 +179,7 @@ export function GenerationView() {
   const message =
     problem ||
     (done
-      ? fallback
-        ? 'GPT was unavailable. The score created in your browser is ready to play and edit.'
-        : 'Your PDF, MusicXML and piano MP3 are saved in My Library.'
+      ? 'Saved to My Library.'
       : busy
         ? 'Keep this tab open while we prepare your recording.'
         : !task?.seconds
@@ -212,15 +218,16 @@ export function GenerationView() {
         {message}
       </p>
       <div className={styles.actions}>
-        {done && !problem && (
-          <Link className="btn primary" href={'/library/' + encodeURIComponent(row.id)}>
-            Open score <ArrowRight size={17} />
+        {row && failed[row.id] ? (
+          <Link className="btn primary" href={'/library/' + encodeURIComponent(row.id)} replace>
+            Open unsynced score <ArrowRight size={17} />
           </Link>
-        )}
-        {problem && (
-          <Link className="btn primary" href="/transcribe">
-            Back to Transcribe
-          </Link>
+        ) : (
+          problem && (
+            <Link className="btn primary" href="/transcribe">
+              Back to Transcribe
+            </Link>
+          )
         )}
         {!busy || problem ? (
           <Link className="inline-link" href="/library">

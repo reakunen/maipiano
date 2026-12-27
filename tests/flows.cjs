@@ -22,7 +22,6 @@ function controls(page) {
     }
   }
   const close = () => button('Close window').click()
-  const preview = () => page.locator('dialog .preview img').waitFor()
   async function file(format) {
     const [d] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), button(format).click()])
     const data = await fs.readFile(await d.path())
@@ -35,7 +34,7 @@ function controls(page) {
     return data
   }
 
-  return { button, close, preview, shot, file }
+  return { button, close, shot, file }
 }
 
 async function verifyTrimmer(page) {
@@ -95,7 +94,17 @@ async function verifyTrimmer(page) {
 
 // Reuse the signed-in account fixture and its local checkout callback.
 exports.verifyTranscription = async function verifyTranscription(page, mp3, payIfNeeded) {
-  const { button, close, preview, shot, file } = controls(page)
+  const { button, shot, file } = controls(page)
+  const pages = page.getByRole('region', { name: 'Score viewer' }).locator('img')
+  const details = page.locator('aside[aria-label="Score details"]')
+  async function expectReader() {
+    await expect(page).toHaveURL(/\/library\/[^/?]+$/, { timeout: 90000 })
+    await expect(page.locator('dialog')).toHaveCount(0)
+    await expect(pages.first()).toBeVisible({ timeout: 15000 })
+    await expect(details).toContainText('Saved')
+    await expect(details).toContainText('Transcribed in your browser')
+    await expect(button('Adjust score')).toHaveCount(0)
+  }
   const viewport = page.viewportSize()
   try {
     await page.setViewportSize({ width: 1320, height: 880 })
@@ -123,20 +132,17 @@ exports.verifyTranscription = async function verifyTranscription(page, mp3, payI
     await page.getByRole('radio', { name: 'Advanced' }).check()
     await button('Create sheet music').click()
     await payIfNeeded()
-    await page.locator('dialog .preview img').waitFor({ timeout: 90000 })
-    await expect(button('Previous page')).toBeDisabled()
-    await button('Next page').click()
-    await expect(page.locator('.preview img')).toHaveAttribute('alt', /page 2$/)
-    await button('Previous page').click()
-    await expect(page.locator('.preview img')).toHaveAttribute('alt', /page 1$/)
-    await expect(button('Adjust score')).toHaveCount(0)
-    await preview()
+    await expectReader()
+    await expect(pages.nth(1)).toHaveAttribute('alt', /page 2 of /)
+    await pages.nth(1).scrollIntoViewIfNeeded()
+    await expect(pages.nth(1)).toBeInViewport()
+    await pages.first().scrollIntoViewIfNeeded()
+    await expect(pages.first()).toBeInViewport()
     await shot('result')
     assert((await file('MusicXML')).includes('Bach excerpt 前奏曲'))
     assert((await file('PDF')).includes('/Subtype /Image'), 'Unicode title embedded in the PDF')
     await file('MP3')
-    await close()
-    await page.goto(new URL('/library', page.url()).toString(), { waitUntil: 'networkidle' })
+    await details.getByRole('link', { name: 'My Library' }).click()
     const recording = page.locator('.record').filter({ hasText: 'Bach excerpt 前奏曲' })
     await expect(recording).toBeVisible()
     await shot('library')
@@ -158,20 +164,19 @@ exports.verifyTranscription = async function verifyTranscription(page, mp3, payI
     await shot('levels')
     await button('Create sheet music').click()
     await payIfNeeded()
-    await page.locator('dialog .preview img').waitFor({ timeout: 90000 })
-    await expect(page.locator('.summary')).toContainText('72 BPM')
-    await expect(page.locator('.info')).toContainText('3/8')
+    await expectReader()
+    await expect(details).toContainText('72 BPM')
+    await expect(details).toContainText('3/8')
     await button('Zoom in').click()
-    assert(await page.locator('.zoomed').evaluate((el) => el.scrollWidth > el.clientWidth * 1.9))
-    await button('Fit width').click()
+    await expect(button('Reset zoom')).toHaveText('125%')
+    await button('Reset zoom').click()
+    await expect(button('Reset zoom')).toHaveText('100%')
     await expect(page.locator('a.source')).toHaveAttribute('href', 'https://youtu.be/example')
-    await expect(page.locator('.summary')).toContainText('Beginner')
+    await expect(details).toContainText('Beginner')
+    await shot('result-mobile')
     const sample = await file('PDF')
     if (evidence) await fs.writeFile(evidence + '/beginner.pdf', sample)
-    assert.equal(
-      sample.toString('latin1').match(/\/Type\s*\/Page\b/g)?.length,
-      Number((await page.locator('.reader-tools small').textContent()).split(' of ')[1]),
-    )
+    assert.equal(sample.toString('latin1').match(/\/Type\s*\/Page\b/g)?.length, await pages.count())
     await expect(button('Adjust score')).toHaveCount(0)
     await button('Delete transcription').click()
     await button('Delete').click()
@@ -196,7 +201,7 @@ async function run() {
       console.error(error)
       errors.push(error.message)
     })
-    const { button, close, preview, shot, file } = controls(page)
+    const { button, close, shot, file } = controls(page)
     await page.goto(url, { waitUntil: 'networkidle' })
     const state = await page.request.get(url + '/api/store')
     assert.equal((await state.json()).mode, 'demo', 'Use a local demo, never a real payment account.')
