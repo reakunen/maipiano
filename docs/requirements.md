@@ -36,7 +36,7 @@ Do not download, extract, record or send streaming content to GPT. [YouTube API 
 
 ## P1 · MP3 converter
 
-Accept a local recording or video the user has permission to process. Convert its audio locally to MP3. Offer download and a handoff to the playing-level prompt, carrying through any optional Spotify or YouTube bookmark. Conversion must work without sign-in, uploads to third parties or paid AI calls. No URL-only media extraction. Verify mono, stereo, duration, invalid files and privacy.
+Accept a local recording or video the user has permission to process. Accept existing MP3 files as well. Preview a waveform, trim by dragging or entering times and convert the selection or the full recording locally to MP3. Offer download and a handoff to the playing-level prompt, carrying through any optional Spotify or YouTube bookmark. Conversion must work without sign-in, uploads to third parties or paid AI calls. No URL-only media extraction. Verify mono, stereo, duration, invalid files and privacy.
 
 ## P1 · Discovery and pricing
 

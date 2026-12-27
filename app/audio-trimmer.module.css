@@ -1,4 +1,5 @@
 .editor {
+  container-type: inline-size;
   padding: 12px 16px 8px;
   background: var(--panel);
   border: 1px solid var(--line);
@@ -191,6 +192,20 @@
   min-height: 32px;
   padding: 0 4px;
 }
+.times label {
+  white-space: nowrap;
+}
+.times input {
+  width: 4.5em;
+  padding: 5px 2px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--page);
+  color: var(--ink);
+  text-align: center;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
 .times button:enabled {
   color: var(--violet);
 }
@@ -206,13 +221,34 @@
     margin-top: 8px;
   }
 }
-@media (max-width: 800px) {
+@container (max-width: 700px) {
   .transport {
     grid-template-columns: 1fr auto;
   }
   .hint {
     grid-column: 1 / -1;
     grid-row: 2;
+  }
+}
+@container (max-width: 295px) {
+  .transport {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: 4px;
+  }
+  .selection {
+    justify-self: center;
+  }
+  .hint {
+    grid-row: 3;
+  }
+  .times {
+    grid-template-columns: 1fr 1fr;
+  }
+  .times button {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: center;
   }
 }
 @media (max-width: 480px) {

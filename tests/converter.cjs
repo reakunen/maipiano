@@ -79,8 +79,8 @@ async function run() {
       mimeType: 'audio/wav',
       buffer: Buffer.from('invalid'),
     })
-    await button('Convert to MP3').click()
     await expect(page.locator('dialog [role=alert]')).toContainText('could not read')
+    await expect(button('Convert to MP3')).toBeDisabled()
     const cases = [1, 2].map((channels) => ({
       channels,
       file: { name: 'Silent.wav', mimeType: 'audio/wav', buffer: silence(channels) },
@@ -109,8 +109,58 @@ async function run() {
     await expect(page.getByRole('heading', { name: 'Sign in to transcribe' })).toBeVisible()
     await expect(page.locator('dialog input[type=file]')).toHaveCount(0)
     await expect(button('Create sheet music')).toHaveCount(0)
+    await button('Close window').click()
+    await page.goto(origin + '/transcribe')
+    await button('Convert a file to MP3').click()
+    // A stereo test signal with only the right channel active inside the selection.
+    const signal = silence(2)
+    for (let i = 0; i < 44100; i++) {
+      const channel = i >= 8820 && i < 30870 ? 1 : 0
+      signal.writeInt16LE(Math.round(16000 * Math.sin(i / 10)), 44 + i * 4 + channel * 2)
+    }
+    await input.setInputFiles({ name: 'Stereo.wav', mimeType: 'audio/wav', buffer: signal })
+    const start = page.getByRole('slider', { name: 'Trim start' })
+    const end = page.getByRole('slider', { name: 'Trim end' })
+    await start.press('ArrowRight')
+    await start.press('ArrowRight')
+    const endTime = page.getByLabel('End time', { exact: true })
+    await endTime.fill('0:00.7')
+    await endTime.press('Enter')
+    await expect(start).toHaveAttribute('aria-valuetext', '0:00.2')
+    await expect(end).toHaveAttribute('aria-valuetext', '0:00.7')
+    await button('Play selection').click()
+    await expect(button('Play selection')).toBeVisible()
+    await expect(page.getByLabel('Seek recording')).toHaveAttribute('aria-valuetext', '0:00.7')
+    await button('Convert clip to MP3').click()
+    const link = page.getByRole('link', { name: 'Download MP3' })
+    const [clip] = await Promise.all([page.waitForEvent('download'), link.click()])
+    assert.equal(clip.suggestedFilename(), 'Stereo-clip.mp3')
+    const info = await link.evaluate(async (anchor) => {
+      const ctx = new OfflineAudioContext(2, 1, 44100)
+      const audio = await ctx.decodeAudioData(await (await fetch(anchor.href)).arrayBuffer())
+      const peak = (i) => audio.getChannelData(i).reduce((max, x) => Math.max(max, Math.abs(x)), 0)
+      return { left: peak(0), right: peak(1), duration: audio.duration }
+    })
+    assert(Math.abs(info.duration - 0.5) < 0.08)
+    assert(info.left < 0.01 && info.right > 0.3)
+    await button('Reset').click()
+    await expect(link).toHaveCount(0)
+    await expect(end).toHaveAttribute('aria-valuetext', '0:01.0')
+    const mp3 = { name: 'Test.mp3', mimeType: 'audio/mpeg', buffer: await fs.readFile(await clip.path()) }
+    await input.setInputFiles(mp3)
+    await expect(button('Convert to MP3')).toBeEnabled()
+    await end.press('ArrowLeft')
+    await button('Convert clip to MP3').click()
+    await expect(link).toBeVisible()
+    await button('Back to upload').click()
+    await input.setInputFiles(mp3)
+    await start.press('ArrowRight')
+    await button('Export clip').click()
+    await expect(start).toHaveAttribute('aria-valuetext', '0:00.1')
+    await button('Back to upload').click()
+    await expect(start).toHaveAttribute('aria-valuetext', '0:00.1')
     assert.deepEqual(unexpected, [])
-    console.log('Guest MP3 encoding, download, privacy and sign-in prompt passed')
+    console.log('Guest MP3 conversion, stereo clipping, MP3 input, download, privacy and handoff passed')
   } finally {
     await browser.close()
   }

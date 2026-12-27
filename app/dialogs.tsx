@@ -325,7 +325,10 @@ function RecordingForm({ draft, signIn, existing, owner, audioReview, notify, re
   if (converting)
     return (
       <Converter
+        inline
         initialLink={showLink ? link : ''}
+        initialFile={file}
+        initialTrim={trim}
         onUse={(mp3, reference) => {
           if (mp3) choose(mp3)
           setShowLink(!!reference)
@@ -389,25 +392,33 @@ function RecordingForm({ draft, signIn, existing, owner, audioReview, notify, re
           }}
         >
           {file ? (
-            <button className={offer.fileButton} onClick={() => input.current?.click()}>
-              <span className={offer.fileIcon}>
-                <FileMusic size={23} />
-              </span>
-              <span className={offer.fileName}>
-                <strong title={file.name}>{file.name}</strong>
-                {sample ? (
-                  <small className="sample-credit">
-                    Sample in {sample.beats}/{sample.denominator ?? 4} time at {sample.bpm} BPM
-                  </small>
-                ) : (
-                  <small>{(file.size / 1048576).toFixed(2)} MB</small>
-                )}
-              </span>
-              <span className={offer.replace}>
-                <ArrowLeftRight size={15} />
-                Replace
-              </span>
-            </button>
+            <>
+              <button className={offer.fileButton} onClick={() => input.current?.click()}>
+                <span className={offer.fileIcon}>
+                  <FileMusic size={23} />
+                </span>
+                <span className={offer.fileName}>
+                  <strong title={file.name}>{file.name}</strong>
+                  {sample ? (
+                    <small className="sample-credit">
+                      Sample in {sample.beats}/{sample.denominator ?? 4} time at {sample.bpm} BPM
+                    </small>
+                  ) : (
+                    <small>{(file.size / 1048576).toFixed(2)} MB</small>
+                  )}
+                </span>
+                <span className={offer.replace}>
+                  <ArrowLeftRight size={15} />
+                  Replace
+                </span>
+              </button>
+              {audio && (
+                <button className={offer.exportClip} onClick={() => setConverting(true)}>
+                  <Download size={15} />
+                  {trim ? 'Export clip' : 'Export MP3'}
+                </button>
+              )}
+            </>
           ) : (
             <>
               <h2>Upload audio</h2>

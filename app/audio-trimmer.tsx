@@ -18,20 +18,66 @@ export function timestamp(seconds: number) {
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
-function peaks(samples: Float32Array, count: number) {
+function TrimTime({
+  label,
+  value,
+  onCommit,
+}: {
+  label: string
+  value: number
+  onCommit: (time: number) => void
+}) {
+  const [draft, setDraft] = useState<string>()
+  return (
+    <label>
+      {label}{' '}
+      <input
+        aria-label={label + ' time'}
+        title="Enter minutes:seconds or total seconds"
+        inputMode="decimal"
+        value={draft ?? timestamp(value)}
+        onFocus={(event) => event.currentTarget.select()}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') event.currentTarget.blur()
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            setDraft(undefined)
+          }
+        }}
+        onBlur={() => {
+          const parts = draft
+            ?.trim()
+            .replace(',', '.')
+            .match(/^(?:(\d+):)?(\d+(?:\.\d*)?|\.\d+)$/)
+          if (parts && (!parts[1] || Number(parts[2]) < 60))
+            onCommit(Number(parts[1] ?? 0) * 60 + Number(parts[2]))
+          setDraft(undefined)
+        }}
+      />
+    </label>
+  )
+}
+
+function peaks(audio: PreparedAudio | AudioBuffer, count: number) {
+  const channels =
+    'mono' in audio
+      ? [audio.mono]
+      : Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i))
+  const length = channels[0].length
   const heights = new Float32Array(count)
   let max = 0
   for (let i = 0; i < count; i++) {
-    const end = Math.floor(((i + 1) * samples.length) / count)
+    const start = Math.floor((i * length) / count)
+    const end = Math.floor(((i + 1) * length) / count)
     let peak = 0
-    for (let j = Math.floor((i * samples.length) / count); j < end; j++) {
-      peak = Math.max(peak, Math.abs(samples[j]))
-    }
+    for (const samples of channels)
+      for (let j = start; j < end; j++) peak = Math.max(peak, Math.abs(samples[j]))
     heights[i] = peak
     max = Math.max(max, peak)
   }
   return Array.from(heights, (value, i) => {
-    const height = Math.max(1, 44 * Math.sqrt(value / max))
+    const height = max ? Math.max(1, 44 * Math.sqrt(value / max)) : 1
     return 'M' + (i * 4 + 2) + ' ' + (50 - height) + 'v' + 2 * height
   }).join('')
 }
@@ -40,16 +86,18 @@ export function AudioTrimmer({
   audio,
   trim,
   onTrim,
+  editableTimes,
 }: {
-  audio: PreparedAudio
+  audio: PreparedAudio | AudioBuffer
   trim?: Trim
   onTrim?: (range?: Trim) => void
+  editableTimes?: boolean
 }) {
-  const { mono, duration } = audio
+  const { duration } = audio
   const { start, end } = trim ?? { start: 0, end: duration }
   const track = useRef<HTMLDivElement>(null)
   const [bars, setBars] = useState(120)
-  const path = useMemo(() => peaks(mono, bars), [mono, bars])
+  const path = useMemo(() => peaks(audio, bars), [audio, bars])
   const [position, setPosition] = useState(start)
   const [playing, setPlaying] = useState(false)
   const [error, setError] = useState(false)
@@ -86,8 +134,8 @@ export function AudioTrimmer({
     try {
       if (!player.current) {
         const context = new AudioContext()
-        const buffer = context.createBuffer(1, mono.length, sampleRate)
-        buffer.getChannelData(0).set(mono)
+        const buffer = 'mono' in audio ? context.createBuffer(1, audio.mono.length, sampleRate) : audio
+        if ('mono' in audio) buffer.getChannelData(0).set(audio.mono)
         player.current = { context, buffer }
       }
       const { context, buffer } = player.current
@@ -297,9 +345,13 @@ export function AudioTrimmer({
       </div>
       {waveform}
       <div className={styles.times}>
-        <span>
-          Start <b>{timestamp(start)}</b>
-        </span>
+        {editableTimes ? (
+          <TrimTime label="Start" value={start} onCommit={(time) => cut('start', time)} />
+        ) : (
+          <span>
+            Start <b>{timestamp(start)}</b>
+          </span>
+        )}
         <button
           type="button"
           disabled={!trim}
@@ -312,9 +364,13 @@ export function AudioTrimmer({
         >
           <RotateCcw size={13} /> Reset
         </button>
-        <span>
-          End <b>{timestamp(end)}</b>
-        </span>
+        {editableTimes ? (
+          <TrimTime label="End" value={end} onCommit={(time) => cut('end', time)} />
+        ) : (
+          <span>
+            End <b>{timestamp(end)}</b>
+          </span>
+        )}
       </div>
       {error && (
         <p role="alert" className="error">
