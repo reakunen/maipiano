@@ -1,8 +1,24 @@
 import type { Trim } from './transcribe'
 
 const rate = 44100
-const maxSeconds = 300
+export const maxConverterMinutes = 10
+// Allow a fraction of a second for codec padding at the duration boundary.
+const maxSeconds = maxConverterMinutes * 60 + 0.1
+const durationError = `Choose a file up to ${maxConverterMinutes} minutes long.`
 export const formats = '.mp3,.wav,.m4a,.aac,.flac,.ogg,.mp4,.mov,.webm'
+export const bitrates = [128, 192, 256, 320] as const
+export type MP3Options = {
+  bitrate: (typeof bitrates)[number]
+  fadeIn: number
+  fadeOut: number
+}
+
+// Scale overlapping ramps together so even a very short selection reaches full volume.
+export function fadeTimes(duration: number, fadeIn: number, fadeOut: number) {
+  const scale = fadeIn + fadeOut > duration ? duration / (fadeIn + fadeOut) : 1
+  return { attack: fadeIn * scale, release: fadeOut * scale }
+}
+
 export function conversionError(file: File) {
   if (!file.size) return 'Choose a file containing audio.'
   if (file.size > 100 * 1024 * 1024) return 'Choose a file up to 100 MB.'
@@ -28,8 +44,7 @@ export async function decodeForMP3(file: File, signal: AbortSignal) {
       media.preload = 'metadata'
       media.src = url
     })
-    if (Number.isFinite(media.duration) && media.duration > maxSeconds + 0.1)
-      throw new Error('Choose a file up to 5 minutes long.')
+    if (Number.isFinite(media.duration) && media.duration > maxSeconds) throw new Error(durationError)
   } finally {
     media.removeAttribute('src')
     media.load()
@@ -41,15 +56,15 @@ export async function decodeForMP3(file: File, signal: AbortSignal) {
     throw new Error('This browser could not read the audio track. Try a WAV or M4A file.')
   })
   signal.throwIfAborted()
-  if (source.duration > maxSeconds + 0.1) throw new Error('Choose a file up to 5 minutes long.')
+  if (source.duration > maxSeconds) throw new Error(durationError)
   if (source.numberOfChannels > 2) throw new Error('Choose a mono or stereo track.')
   return source
 }
 
 export async function convertMP3(
-  name: string,
   source: AudioBuffer,
   trim: Trim | undefined,
+  options: MP3Options,
   progress: (value: number) => void,
   signal: AbortSignal,
 ) {
@@ -62,16 +77,20 @@ export async function convertMP3(
   const channels = Array.from({ length: source.numberOfChannels }, (_, i) =>
     source.getChannelData(i).subarray(start, end),
   )
-  const encoder = new Mp3Encoder(channels.length, rate, 192)
+  const encoder = new Mp3Encoder(channels.length, rate, options.bitrate)
+  const { attack, release } = fadeTimes(end - start, options.fadeIn * rate, options.fadeOut * rate)
   const chunks: BlobPart[] = []
   const block = 1152 * 12
   let last = performance.now()
   for (let offset = 0; offset < end - start; offset += block) {
     signal.throwIfAborted()
     const [left, right] = channels.map((samples) =>
-      Int16Array.from(samples.subarray(offset, offset + block), (sample) =>
-        Math.round(Math.max(-32768, Math.min(32767, sample * 32768))),
-      ),
+      Int16Array.from(samples.subarray(offset, offset + block), (sample, i) => {
+        const index = offset + i
+        const remaining = samples.length - 1 - index
+        const gain = index < attack ? index / attack : remaining < release ? remaining / release : 1
+        return Math.round(Math.max(-32768, Math.min(32767, sample * gain * 32768)))
+      }),
     )
     chunks.push(new Uint8Array(encoder.encodeBuffer(left, right)))
     if (performance.now() - last > 35) {
@@ -82,6 +101,5 @@ export async function convertMP3(
   }
   signal.throwIfAborted()
   chunks.push(new Uint8Array(encoder.flush()))
-  const filename = name.replace(/\.[^.]+$/, trim ? '-clip.mp3' : '.mp3')
-  return new File(chunks, filename, { type: 'audio/mpeg' })
+  return new Blob(chunks, { type: 'audio/mpeg' })
 }

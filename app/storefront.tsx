@@ -28,7 +28,6 @@ import { SettingsSkeleton, SheetSkeleton } from './skeletons'
 import { Difficulty } from './difficulty'
 import { ShopContext, levels, type Dialog } from './shop-context'
 import { CatalogSearch } from './catalog-search'
-import { Converter } from './converter'
 import { useTheme } from './theme'
 import { Copyright } from './copyright'
 
@@ -103,6 +102,7 @@ export function Storefront({
   const [msg, setMsg] = useState('')
   const [returnPiece, setReturnPiece] = useState<Piece>()
   const [resumeUpload, setResumeUpload] = useState(false)
+  const [converterDraft, setConverterDraft] = useState<Draft>()
   const [draft, setDraft] = useState<Draft>()
   const [formKey, resetForm] = useState(0)
   const [fresh, setFresh] = useState(false)
@@ -127,6 +127,7 @@ export function Storefront({
     if (!pathname.startsWith('/scores/') && !previousPath.current.startsWith('/scores/')) clear()
     const catalogRoute = (path: string) => path === '/' || path === '/browse'
     if (!catalogRoute(pathname) || !catalogRoute(previousPath.current)) player.stop()
+    if (previousPath.current === '/mp3-converter') setConverterDraft(undefined)
     previousPath.current = pathname
     setMobile(undefined)
     setModal(undefined)
@@ -628,10 +629,19 @@ export function Storefront({
             open,
             card,
             generate: (item, pcm) => save(item, pcm, true),
+            converterDraft,
+            transcribeMP3: (file, reference) => {
+              const next = { file, reference, hybrid: false }
+              if (!owner) return void signInToTranscribe(next)
+              setDraft(next)
+              resetForm((key) => key + 1)
+              router.push('/transcribe')
+            },
             transcription: ready ? (
               <UploadForm
                 key={formKey}
-                draft={draft}
+                draft={draft ?? converterDraft}
+                prepareConversion={setConverterDraft}
                 reset={() => {
                   setDraft(undefined)
                   resetForm((key) => key + 1)
@@ -684,7 +694,7 @@ export function Storefront({
             <Link href="/library" onClick={clear}>
               My Library
             </Link>
-            {!home && <button onClick={() => open('converter')}>MP3 converter</button>}
+            {!home && pathname !== '/mp3-converter' && <Link href="/mp3-converter">MP3 converter</Link>}
             {theme.selector}
           </div>
         </footer>
@@ -701,22 +711,6 @@ export function Storefront({
               onProfile={(change) =>
                 setStore((prev) => (prev.user ? { ...prev, user: { ...prev.user, ...change } } : prev))
               }
-            />
-          ) : modal === 'converter' ? (
-            <Converter
-              initialLink=""
-              onUse={(file, reference) => {
-                const next = {
-                  file,
-                  reference: reference ?? '',
-                  hybrid: false,
-                }
-                if (!owner) return void signInToTranscribe(next)
-                open(undefined)
-                setDraft(next)
-                resetForm((key) => key + 1)
-                router.push('/transcribe')
-              }}
             />
           ) : (
             <Details

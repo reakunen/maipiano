@@ -23,7 +23,7 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import { SheetSkeleton, WaveformSkeleton } from './skeletons'
-import { Converter } from './converter'
+import Link from 'next/link'
 import { referenceURL } from '@/lib/reference'
 import {
   playingLevels,
@@ -98,6 +98,7 @@ export function Modal({ children, close }: { children: ReactNode; close: () => v
 
 type UploadProps = {
   draft?: Draft
+  prepareConversion: (draft: Draft) => void
   reset: () => void
   signIn: (settings: Draft) => void
   existing: (item: Recording) => void
@@ -125,10 +126,18 @@ export function UploadForm(props: UploadProps) {
   return <RecordingForm {...props} draft={initial} />
 }
 
-function RecordingForm({ draft, signIn, existing, owner, audioReview, notify, reset }: UploadProps) {
+function RecordingForm({
+  draft,
+  prepareConversion,
+  signIn,
+  existing,
+  owner,
+  audioReview,
+  notify,
+  reset,
+}: UploadProps) {
   const [quote, setQuote] = useState(false)
   const [checking, setChecking] = useState(false)
-  const [converting, setConverting] = useState(false)
   const [name, setName] = useState(draft?.title ?? '')
   const [composer, setComposer] = useState(draft?.composer ?? '')
   const [style, setStyle] = useState<PianoStyle>(draft?.style ?? 'Original')
@@ -322,21 +331,6 @@ function RecordingForm({ draft, signIn, existing, owner, audioReview, notify, re
       setChecking(false)
     }
   }
-  if (converting)
-    return (
-      <Converter
-        inline
-        initialLink={showLink ? link : ''}
-        initialFile={file}
-        initialTrim={trim}
-        onUse={(mp3, reference) => {
-          if (mp3) choose(mp3)
-          setShowLink(!!reference)
-          setLink(reference ?? '')
-          setConverting(false)
-        }}
-      />
-    )
   if (quote && file && level && audio)
     return (
       <Checkout
@@ -413,10 +407,14 @@ function RecordingForm({ draft, signIn, existing, owner, audioReview, notify, re
                 </span>
               </button>
               {audio && (
-                <button className={offer.exportClip} onClick={() => setConverting(true)}>
+                <Link
+                  className={offer.exportClip}
+                  href="/mp3-converter"
+                  onNavigate={() => prepareConversion(settings)}
+                >
                   <Download size={15} />
                   {trim ? 'Export clip' : 'Export MP3'}
-                </button>
+                </Link>
               )}
             </>
           ) : (
@@ -494,14 +492,14 @@ function RecordingForm({ draft, signIn, existing, owner, audioReview, notify, re
             {showLink ? 'Remove reference link' : 'Add Spotify or YouTube link'}
           </button>
           {!file && (
-            <button
-              className="inline-link use-mp3"
-              disabled={loadingSample}
-              onClick={() => setConverting(true)}
+            <Link
+              className="inline-link"
+              href="/mp3-converter"
+              onNavigate={() => prepareConversion(settings)}
             >
               <Headphones size={16} />
               Convert a file to MP3
-            </button>
+            </Link>
           )}
         </div>
         {showLink && (

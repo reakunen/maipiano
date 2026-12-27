@@ -2109,17 +2109,6 @@ dialog h3 {
   outline: 2px solid var(--violet);
   outline-offset: 2px;
 }
-dialog .use-mp3 {
-  display: flex;
-  margin-top: 12px;
-}
-.conversion progress {
-  display: block;
-  margin: 12px 0 16px;
-  width: 100%;
-  accent-color: var(--violet);
-}
-
 .auth-panel .profile-appearance {
   margin: 16px 0 0;
   font-weight: 600;

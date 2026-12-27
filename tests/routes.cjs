@@ -40,7 +40,7 @@ async function verifySearchMetadata(browser) {
   await page.goto(origin + '/browse')
   const scores = await page.locator('.card-title a').evaluateAll((links) => links.map((link) => link.pathname))
   assert(scores.length > 0)
-  const paths = ['/', '/browse', '/transcribe', ...scores]
+  const paths = ['/', '/browse', '/transcribe', '/mp3-converter', ...scores]
   assert.deepEqual(urls.sort(), paths.map((path) => site + path).sort())
   for (const path of paths) {
     const response = await page.goto(origin + path)

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { Pause, Play, RotateCcw, Scissors } from 'lucide-react'
+import { Pause, Play, Repeat, RotateCcw, Scissors } from 'lucide-react'
+import { fadeTimes } from '@/lib/convert-mp3'
 import { time } from '@/lib/library'
 import { sampleRate } from '@/lib/notation'
 import type { PreparedAudio, Trim } from '@/lib/transcribe'
@@ -86,12 +87,12 @@ export function AudioTrimmer({
   audio,
   trim,
   onTrim,
-  editableTimes,
+  converter,
 }: {
   audio: PreparedAudio | AudioBuffer
   trim?: Trim
   onTrim?: (range?: Trim) => void
-  editableTimes?: boolean
+  converter?: { fadeIn: number; fadeOut: number; busy: boolean }
 }) {
   const { duration } = audio
   const { start, end } = trim ?? { start: 0, end: duration }
@@ -100,6 +101,9 @@ export function AudioTrimmer({
   const path = useMemo(() => peaks(audio, bars), [audio, bars])
   const [position, setPosition] = useState(start)
   const [playing, setPlaying] = useState(false)
+  const [loop, setLoop] = useState(false)
+  const looping = useRef(false)
+  const { fadeIn = 0, fadeOut = 0, busy = false } = converter ?? {}
   const [error, setError] = useState(false)
   const player = useRef<{ context: AudioContext; buffer: AudioBuffer } | undefined>(undefined)
   const source = useRef<AudioBufferSourceNode | undefined>(undefined)
@@ -128,6 +132,11 @@ export function AudioTrimmer({
     }
   }, [])
 
+  useEffect(() => {
+    stop()
+    setPlaying(false)
+  }, [fadeIn, fadeOut, busy])
+
   function play(from: number) {
     stop()
     setError(false)
@@ -141,7 +150,22 @@ export function AudioTrimmer({
       const { context, buffer } = player.current
       const node = context.createBufferSource()
       node.buffer = buffer
-      node.connect(context.destination)
+      const offset = from >= end ? start : from
+      const now = context.currentTime
+      if (fadeIn || fadeOut) {
+        const { attack, release } = fadeTimes(end - start, fadeIn, fadeOut)
+        const volume = context.createGain()
+        const elapsed = offset - start
+        const left = end - offset
+        const initial = elapsed < attack ? elapsed / attack : left < release ? left / release : 1
+        volume.gain.setValueAtTime(initial, now)
+        if (elapsed < attack) volume.gain.linearRampToValueAtTime(1, now + attack - elapsed)
+        if (release) {
+          if (left > release) volume.gain.setValueAtTime(1, now + left - release)
+          volume.gain.linearRampToValueAtTime(0, now + left)
+        }
+        node.connect(volume).connect(context.destination)
+      } else node.connect(context.destination)
       source.current = node
       void context.resume().catch(() => {
         if (source.current !== node) return
@@ -149,12 +173,11 @@ export function AudioTrimmer({
         setPlaying(false)
         setError(true)
       })
-      const offset = from >= end ? start : from
-      const now = context.currentTime
       node.onended = () => {
         if (source.current !== node) return
         cancelAnimationFrame(frame.current)
         source.current = undefined
+        if (looping.current) return play(start)
         setPosition(end)
         setPlaying(false)
       }
@@ -322,10 +345,25 @@ export function AudioTrimmer({
       </div>
     )
   return (
-    <div className={styles.editor} role="group" aria-label="Audio selection">
+    <div className={styles.editor} data-converter={!!converter} role="group" aria-label="Audio selection">
       <div className={styles.transport}>
         <div className={styles.playback}>
           {playButton}
+          {converter && (
+            <button
+              type="button"
+              className={styles.loop}
+              aria-label="Loop selection"
+              title="Loop selection"
+              aria-pressed={loop}
+              onClick={() => {
+                looping.current = !loop
+                setLoop(!loop)
+              }}
+            >
+              <Repeat size={17} />
+            </button>
+          )}
           <span>
             <b>{timestamp(position)}</b> / {timestamp(duration)}
           </span>
@@ -345,7 +383,7 @@ export function AudioTrimmer({
       </div>
       {waveform}
       <div className={styles.times}>
-        {editableTimes ? (
+        {converter ? (
           <TrimTime label="Start" value={start} onCommit={(time) => cut('start', time)} />
         ) : (
           <span>
@@ -364,7 +402,7 @@ export function AudioTrimmer({
         >
           <RotateCcw size={13} /> Reset
         </button>
-        {editableTimes ? (
+        {converter ? (
           <TrimTime label="End" value={end} onCommit={(time) => cut('end', time)} />
         ) : (
           <span>

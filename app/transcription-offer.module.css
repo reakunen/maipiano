@@ -30,42 +30,6 @@
   border: 1px solid var(--line);
   background: var(--panel);
 }
-.workspace:has(.converter) {
-  max-width: 880px;
-  margin-top: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-.converter .converterFile {
-  flex-direction: row;
-  border: 0;
-  background: transparent;
-  border-radius: 6px;
-  padding: 8px 0;
-  margin: 12px 0;
-}
-.converterFile strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.converterFile small {
-  margin-left: auto;
-  color: var(--violet);
-  font-weight: 600;
-}
-.converter :global(.use-mp3) {
-  display: flex;
-  margin: 12px auto 0;
-}
-.converter :global(.ref) input {
-  background: var(--panel);
-  font-size: 16px;
-}
-.converter :global(.ref) small {
-  display: block;
-}
 .intro,
 .formats,
 .formats li,
@@ -99,8 +63,7 @@
 .paid {
   color: var(--violet);
 }
-.page:has(.review) .intro,
-.page:has(.converter) .intro {
+.page:has(.review) .intro {
   display: none;
 }
 .workspace:has(.review),

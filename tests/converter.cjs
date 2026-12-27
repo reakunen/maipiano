@@ -2,9 +2,9 @@ const { chromium, expect } = require('@playwright/test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
 
-// One second of digital silence. Conversion must preserve duration and channels.
-function silence(channels) {
-  const length = 44100 * 2 * channels
+// Use a lower input sample rate for long fixtures to keep them under the upload cap.
+function silence(channels, seconds = 1, rate = 44100) {
+  const length = rate * 2 * channels * seconds
   const wav = Buffer.alloc(44 + length)
   wav.write('RIFF')
   wav.writeUInt32LE(36 + length, 4)
@@ -12,8 +12,8 @@ function silence(channels) {
   wav.writeUInt32LE(16, 16)
   wav.writeUInt16LE(1, 20)
   wav.writeUInt16LE(channels, 22)
-  wav.writeUInt32LE(44100, 24)
-  wav.writeUInt32LE(length, 28)
+  wav.writeUInt32LE(rate, 24)
+  wav.writeUInt32LE(rate * 2 * channels, 28)
   wav.writeUInt16LE(2 * channels, 32)
   wav.writeUInt16LE(16, 34)
   wav.write('data', 36)
@@ -22,11 +22,14 @@ function silence(channels) {
 }
 
 async function openConverter(page) {
-  const converter = page.getByRole('button', { name: 'MP3 converter', exact: true })
+  const converter = page.getByRole('link', { name: 'MP3 converter', exact: true })
   await expect(page.locator('.hero')).toBeVisible()
   await expect(converter).toHaveCount(0)
   await page.locator('footer a[href="/browse"]').click()
   await converter.click()
+  await expect(page).toHaveURL(/\/mp3-converter$/)
+  await expect(page.locator('nav a[href="/mp3-converter"], dialog')).toHaveCount(0)
+  await expect(page.getByText('Up to 100 MB and 10 minutes')).toBeVisible()
 }
 
 // Called with a signed-in test account. The converter itself stays free for guests.
@@ -34,14 +37,16 @@ exports.verifyConverterHandoff = async function verifyConverterHandoff(page) {
   const button = (name) => page.getByRole('button', { name, exact: true })
   await openConverter(page)
   await page.getByLabel('Optional reference link').fill('https://open.spotify.com/track/example')
-  await page.locator('dialog input[type=file]').setInputFiles({
+  await page.locator('main input[type=file]').setInputFiles({
     name: 'Silent.wav',
     mimeType: 'audio/wav',
     buffer: silence(1),
   })
   await button('Convert to MP3').click()
   await button('Use MP3 for sheet music').click()
-  await expect(page.getByRole('textbox', { name: 'Reference link', exact: true })).toHaveValue('https://open.spotify.com/track/example')
+  await expect(page.getByRole('textbox', { name: 'Reference link', exact: true })).toHaveValue(
+    'https://open.spotify.com/track/example',
+  )
   await expect(page.locator('.drop strong')).toContainText('.mp3')
   await expect(page.getByRole('radio')).toHaveCount(3)
   await expect(page).toHaveURL(/\/transcribe$/)
@@ -79,7 +84,7 @@ async function run() {
       mimeType: 'audio/wav',
       buffer: Buffer.from('invalid'),
     })
-    await expect(page.locator('dialog [role=alert]')).toContainText('could not read')
+    await expect(page.locator('main [role=alert]')).toContainText('could not read')
     await expect(button('Convert to MP3')).toBeDisabled()
     const cases = [1, 2].map((channels) => ({
       channels,
@@ -111,7 +116,8 @@ async function run() {
     await expect(button('Create sheet music')).toHaveCount(0)
     await button('Close window').click()
     await page.goto(origin + '/transcribe')
-    await button('Convert a file to MP3').click()
+    await page.getByRole('link', { name: 'Convert a file to MP3' }).click()
+    await expect(page).toHaveURL(origin + '/mp3-converter')
     // A stereo test signal with only the right channel active inside the selection.
     const signal = silence(2)
     for (let i = 0; i < 44100; i++) {
@@ -143,6 +149,29 @@ async function run() {
     })
     assert(Math.abs(info.duration - 0.5) < 0.08)
     assert(info.left < 0.01 && info.right > 0.3)
+    await page.getByLabel('File name').fill('Practice')
+    await expect(link).toHaveAttribute('download', 'Practice.mp3')
+    await page.getByLabel('Bitrate').selectOption('320')
+    await expect(link).toHaveCount(0)
+    await page.getByLabel('Fade in').selectOption('1')
+    await page.getByLabel('Fade out').selectOption('1')
+    await button('Loop selection').click()
+    await button('Play selection').click()
+    await page.waitForTimeout(750)
+    await button('Pause selection').click({ timeout: 2000 })
+    await button('Loop selection').click()
+    await button('Convert clip to MP3').click()
+    await expect(link).toBeVisible()
+    const faded = await link.evaluate(async (anchor) => {
+      const bytes = await (await fetch(anchor.href)).arrayBuffer()
+      const size = bytes.byteLength
+      const audio = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(bytes)
+      const right = audio.getChannelData(1)
+      const peak = (start, end) => right.slice(start, end).reduce((max, x) => Math.max(max, Math.abs(x)), 0)
+      return { size, first: peak(0, 3500), middle: peak(9500, 13500), last: peak(-2600) }
+    })
+    assert(faded.size > 19500 && faded.size < 24000)
+    assert(faded.first < 0.2 && faded.last < 0.2 && faded.middle > 0.35)
     await button('Reset').click()
     await expect(link).toHaveCount(0)
     await expect(end).toHaveAttribute('aria-valuetext', '0:01.0')
@@ -152,13 +181,33 @@ async function run() {
     await end.press('ArrowLeft')
     await button('Convert clip to MP3').click()
     await expect(link).toBeVisible()
-    await button('Back to upload').click()
+    await page.getByRole('link', { name: 'Back to upload' }).click()
+    await expect(page).toHaveURL(origin + '/transcribe')
     await input.setInputFiles(mp3)
     await start.press('ArrowRight')
-    await button('Export clip').click()
+    await page.getByRole('link', { name: 'Export clip' }).click()
+    await expect(page).toHaveURL(origin + '/mp3-converter')
     await expect(start).toHaveAttribute('aria-valuetext', '0:00.1')
-    await button('Back to upload').click()
+    await page.getByRole('link', { name: 'Back to upload' }).click()
+    await expect(page).toHaveURL(origin + '/transcribe')
     await expect(start).toHaveAttribute('aria-valuetext', '0:00.1')
+    const long = { name: 'Long.wav', mimeType: 'audio/wav', buffer: silence(1, 600, 8000) }
+    await input.setInputFiles(long)
+    await expect(page.locator('main [role=alert]')).toContainText('up to 5 minutes')
+    await page.goto(origin + '/mp3-converter')
+    await input.setInputFiles({ ...long, name: 'TooLong.wav', buffer: silence(1, 601, 8000) })
+    await expect(page.locator('main [role=alert]')).toContainText('up to 10 minutes')
+    await input.setInputFiles(long)
+    await expect(end).toHaveAttribute('aria-valuetext', '10:00.0', { timeout: 15000 })
+    await expect(page.getByText(/For sheet music, trim/)).toBeVisible()
+    await button('Convert to MP3').click()
+    await expect(link).toBeVisible({ timeout: 90000 })
+    await expect(button('Use MP3 for sheet music')).toHaveCount(0)
+    assert(await link.evaluate(async (a) => (await (await fetch(a.href)).blob()).size > 14000000))
+    await page.getByLabel('Start time').fill('9:59')
+    await page.getByLabel('Start time').press('Enter')
+    await button('Convert clip to MP3').click()
+    await expect(button('Use MP3 for sheet music')).toBeEnabled()
     assert.deepEqual(unexpected, [])
     console.log('Guest MP3 conversion, stereo clipping, MP3 input, download, privacy and handoff passed')
   } finally {

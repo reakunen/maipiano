@@ -308,3 +308,32 @@
     height: 40px;
   }
 }
+
+.editor[data-converter='true'] .track {
+  height: clamp(110px, 17vh, 210px);
+}
+.loop {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+}
+.loop:hover,
+.loop[aria-pressed='true'] {
+  color: var(--violet);
+  background: var(--soft);
+}
+@container (max-width: 380px) {
+  .editor[data-converter='true'] .transport {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: 6px;
+  }
+  .editor[data-converter='true'] .selection {
+    justify-self: center;
+  }
+  .editor[data-converter='true'] .hint {
+    grid-row: 3;
+  }
+}
