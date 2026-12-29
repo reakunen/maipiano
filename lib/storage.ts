@@ -1,3 +1,4 @@
+import { maxStereoBytes } from './notation'
 import { siteOrigin } from './site-origin'
 import {
   S3Client,
@@ -129,7 +130,11 @@ export const audioLimit = 30 * 1024 * 1024
 export async function existingAudio(key: string, ext: keyof typeof mediaTypes) {
   try {
     const result = await client().send(new HeadObjectCommand(object(key)))
-    if (!result.ContentLength || result.ContentLength > audioLimit || result.ContentType !== mediaTypes[ext])
+    if (
+      !result.ContentLength ||
+      result.ContentLength > (ext === 'pcm' ? maxStereoBytes : audioLimit) ||
+      result.ContentType !== mediaTypes[ext]
+    )
       throw new Error('Invalid recording')
     return result.ContentLength
   } catch (error) {
@@ -138,7 +143,8 @@ export async function existingAudio(key: string, ext: keyof typeof mediaTypes) {
   }
 }
 export async function signAudio(key: string, ext: keyof typeof mediaTypes, size: number) {
-  if (!Number.isInteger(size) || size < 1 || size > audioLimit) throw new Error('Invalid size')
+  if (!Number.isInteger(size) || size < 1 || size > (ext === 'pcm' ? maxStereoBytes : audioLimit))
+    throw new Error('Invalid size')
   const command = new PutObjectCommand({
     ...object(key),
     ContentLength: size,

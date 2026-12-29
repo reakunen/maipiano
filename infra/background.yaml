@@ -11,12 +11,25 @@ Parameters:
     Type: String
     Description: Secrets Manager ARN for the OpenAI key stored as a plain SecretString.
     AllowedPattern: 'arn:aws:secretsmanager:us-west-2:[0-9]{12}:secret:[a-zA-Z0-9/_+=.@-]+'
+  PianoInferenceUrl:
+    Type: String
+    Default: ''
+    AllowedPattern: '(^$|https://[^/ ]+/?)'
+  PianoTokenSecretArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '(^$|arn:aws:secretsmanager:us-west-2:[0-9]{12}:secret:[a-zA-Z0-9/_+=.@-]+)'
   MonthlyBudgetUsd:
     Type: Number
     Default: 90
     MinValue: 0
     MaxValue: 100
     Description: Shared monthly review budget in USD. Match OPENAI_MONTHLY_BUDGET_USD in the web app.
+
+Conditions:
+  UsePianoService: !And
+    - !Not [!Equals [!Ref PianoInferenceUrl, '']]
+    - !Not [!Equals [!Ref PianoTokenSecretArn, '']]
 
 Resources:
   DeadLetterQueue:
@@ -112,6 +125,18 @@ Resources:
                   ForAllValues:StringLike:
                     dynamodb:LeadingKeys: ['library#*', 'score#*', 'budget#*']
               - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query]
+                Resource: !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${PrivateBucket}-records'
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ['test#*', 'live#*']
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:PutItem]
+                Resource: !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${PrivateBucket}-records'
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ['membership#test#*#slots', 'membership#live#*#slots']
+              - Effect: Allow
                 Action: s3:ListBucket
                 Resource: !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}'
               - Effect: Allow
@@ -134,6 +159,8 @@ Resources:
         LogGroup: !Ref WorkerLogs
       Environment:
         Variables:
+          PIANO_INFERENCE_URL: !If [UsePianoService, !Ref PianoInferenceUrl, '']
+          PIANO_INFERENCE_TOKEN: !If [UsePianoService, !Sub '{{resolve:secretsmanager:${PianoTokenSecretArn}:SecretString}}', '']
           S3_BUCKET: !Ref PrivateBucket
           OPENAI_API_KEY: !Sub '{{resolve:secretsmanager:${OpenAISecretArn}:SecretString}}'
           OPENAI_MONTHLY_BUDGET_USD: !Ref MonthlyBudgetUsd

@@ -1,3 +1,4 @@
+import type { Specialist } from './notation'
 import { del, get, set, keys, createStore, promisifyRequest } from 'idb-keyval'
 import type { RecordingType, PlayingLevel, ScoreLayout, PianoStyle } from './score'
 import type { SampleSettings, Trim } from './transcribe'
@@ -13,6 +14,7 @@ export type Draft = {
   title?: string
   composer?: string
   hybrid: boolean
+  specialist?: Specialist
   reference?: string // Older checkout snapshots may still include a bookmark.
   sample?: SampleSettings
 }

@@ -82,7 +82,7 @@ function conflict(error: unknown) {
 
 // The ! row serializes changes to a single account partition. Only changed
 // rows are sent. Retries must recompute the change without external effects.
-function head(pk: string, data: unknown, version?: string): Write {
+export function head(pk: string, data: unknown, version?: string): Write {
   return {
     Put: {
       TableName: table(),
@@ -140,7 +140,11 @@ async function snapshot<T>(pk: string) {
 export async function records<T>(pk: string) {
   return (await snapshot<T>(pk)).values
 }
-export function change<T, R>(pk: string, apply: (rows: Map<string, T>) => R) {
+export function change<T, R>(
+  pk: string,
+  apply: (rows: Map<string, T>) => R,
+  extra?: (result: R) => Promise<Write[]>,
+) {
   return retry(async () => {
     const { version, values } = await snapshot<T>(pk)
     const before = structuredClone(values)
@@ -150,7 +154,8 @@ export function change<T, R>(pk: string, apply: (rows: Map<string, T>) => R) {
       if (!isDeepStrictEqual(before.get(sk), data)) writes.push(put(pk, sk, data))
     }
     for (const sk of before.keys()) if (!values.has(sk)) writes.push(drop(pk, sk))
-    if (writes.length) await commit([head(pk, null, version), ...writes])
+    if (writes.length)
+      await commit([head(pk, null, version), ...writes, ...(extra ? await extra(result) : [])])
     return result
   })
 }

@@ -1,0 +1,7 @@
+# Python 3.11, CPU evaluation. Install the torch CPU wheels on Linux.
+torch==2.8.0
+torchaudio==2.8.0
+numpy==1.26.4
+librosa==0.10.2.post1
+piano-transcription-inference==0.0.6
+demucs==4.0.1

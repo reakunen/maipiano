@@ -20,7 +20,14 @@ type Billing = {
   canceling?: boolean
   revision?: number
 }
-type Slot = { id: string; piece: string; cycle: string; until: number; saved?: boolean; review?: string }
+export type Slot = {
+  id: string
+  piece: string
+  cycle: string
+  until: number
+  saved?: boolean
+  review?: string
+}
 const slots = (owner: string) => key(owner) + '#slots'
 const billing = async (owner: string) => (await get<Billing>(key(owner)))?.data ?? {}
 const edit = <T>(owner: string, fn: (data: Billing) => T) => update<Billing, T>(key(owner), () => ({}), fn)

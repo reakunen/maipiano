@@ -5,6 +5,24 @@ const original = globalThis.fetch
 let calls = 0
 globalThis.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : input)
+  if (url.origin === 'http://127.0.0.1:1') {
+    const request = new Request(input, init)
+    assert.equal(request.headers.get('authorization'), 'Bearer ' + 'x'.repeat(32))
+    assert.equal(url.pathname, '/piano')
+    assert.equal(request.headers.get('x-sample-rate'), '44100')
+    const length =
+      (await request.arrayBuffer()).byteLength / (2 * 44100 * Number(request.headers.get('x-channels')))
+    assert.ok(length > 3.9)
+    return Response.json({
+      version: 1,
+      beats: [],
+      pedals: [],
+      notes: [
+        { source: 'piano', pitch: 55, start: 0.05, duration: 0.8, confidence: 0.5, velocity: 0.8 },
+        { source: 'piano', pitch: 55, start: length - 0.5, duration: 0.45, confidence: 0.9, velocity: 0.7 },
+      ],
+    })
+  }
   if (url.hostname !== 'api.openai.com') return original(input, init)
   const request = new Request(input, init)
   assert.equal(request.headers.get('Authorization'), 'Bearer fixture-openai')

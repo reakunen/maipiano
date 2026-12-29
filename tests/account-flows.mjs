@@ -16,6 +16,8 @@ import { pianoStyles, pianoStyleGuide } from '../lib/score.ts'
 import { readFile } from 'node:fs/promises'
 
 const mock = await fixture()
+process.env.PIANO_INFERENCE_URL = 'http://127.0.0.1:1'
+process.env.PIANO_INFERENCE_TOKEN = 'x'.repeat(32)
 const queued = process.env.TEST_QUEUE === '1'
 const queue = queued ? await (await import('./sqs-fixture.mjs')).queueFixture() : undefined
 const password = randomBytes(48).toString('hex')
@@ -79,6 +81,8 @@ const server = spawn(
     stdio: 'inherit',
     env: {
       ...process.env,
+      TRANSCRIPTION_V2: '1',
+      PIANO_SPECIALIST: '1',
       STORE_ORIGIN: origin,
       CHECKOUT_FIXTURE_PORT: checkout.port,
       FIREBASE_PROJECT_ID: 'demo-maipiano',
@@ -393,7 +397,7 @@ try {
     await expect(page.locator('main')).toContainText('about 1 minute')
     await page.screenshot({ path: 'test-results/workbench/generating.png' })
     await page.reload({ waitUntil: 'networkidle' })
-    await expect(page.locator('main')).toContainText('Waiting for GPT')
+    await expect(page.locator('main')).toContainText('Waiting to transcribe')
     await expect(page.locator('main progress')).toHaveCount(0)
     await queue.deliver(user.id)
   }
@@ -554,13 +558,13 @@ try {
   await page.getByRole('radio', { name: 'Intermediate' }).check()
   await button('Create sheet music').click()
   if (queue) {
-    await expect(page.locator('main')).toContainText('Waiting for GPT', { timeout: 40000 })
+    await expect(page.locator('main')).toContainText('Waiting to transcribe', { timeout: 40000 })
     await queue.deliver(user.id)
   }
   await expect(page).toHaveURL(scoreURL, { timeout: 45000 })
   await expect(page.locator('dialog')).toHaveCount(0)
   await expect(page.locator('aside[aria-label="Score details"]')).toContainText('4/4')
-  await expect(page.locator('.info')).toContainText('GPT unavailable')
+  await expect(page.locator('.info')).toContainText('Cloud review unavailable')
   assert.equal(reservedCents(), 13)
   const [localPdf] = await Promise.all([page.waitForEvent('download'), button('PDF').click()])
   assert.equal((await readFile(await localPdf.path())).subarray(0, 4).toString(), '%PDF')
@@ -572,6 +576,35 @@ try {
   await expect.poll(() => exportsFor(originalId).length).toBe(0)
   assert.equal(checkout.sessions.size, 1, 'same recording reused its payment')
   console.log('Private upload, reload, retrieval, favorites and deletion passed')
+  // A failed browser detector must not prevent a paid specialist request.
+  const modelRoute = '**/api/transcribe/*/model.json'
+  await page.route(modelRoute, (route) => route.abort())
+  await page.goto(origin + '/transcribe')
+  await page
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'Recovery.mp3', mimeType: 'audio/mpeg', buffer: bytes })
+  await page.getByRole('radio', { name: 'One instrument' }).check()
+  await page.getByRole('radio', { name: 'Intermediate' }).check()
+  await sendAudio.check()
+  await page.getByLabel('Transcription method').selectOption('piano')
+  await expect(page.getByRole('checkbox', { name: /uncertain passage/ })).not.toBeChecked()
+  await button('Create sheet music').click()
+  if (queue) {
+    await expect(page.locator('main')).toContainText('Waiting to transcribe', { timeout: 40000 })
+    assert.equal(await library.get(originalId), undefined)
+    assert.equal((await items())[0].awaitingScore, true)
+    await queue.deliver(user.id, 2)
+  }
+  await expect(page).toHaveURL(scoreURL, { timeout: 45000 })
+  await expect(page.locator('.info')).toContainText('Piano model')
+  assert.equal((await library.get(originalId)).review, 'specialist')
+  assert.equal(reservedCents(), 13)
+  assert.equal(checkout.sessions.size, 1)
+  await page.unroute(modelRoute)
+  await button('Delete transcription').click()
+  await button('Delete').click()
+  await expect.poll(async () => (await items()).length).toBe(0)
+  console.log('Recovery without browser notes, repeat payment or OpenAI access passed')
   if (!queued) {
     const longClip = await renderMp3(
       {

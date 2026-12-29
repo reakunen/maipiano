@@ -64,7 +64,7 @@ export function hybridScore(source: Score, raw: unknown, bytes: number): Score {
   // Don't publish a plausible-looking fragment in place of a full recording.
   // Compare coverage, never require the detector's pitches or exact rhythm.
   const localEnd = source.notes.reduce((end, n) => Math.max(end, n.start), 0)
-  const localSpan = ((localEnd - source.notes[0].start) * 60) / source.bpm
+  const localSpan = source.notes.length ? ((localEnd - source.notes[0].start) * 60) / source.bpm : seconds
   if (lastAttack + Math.max(1, 0.15 * localSpan) < localSpan) throw new Error('Incomplete transcription')
   return { ...source, bpm, beats, denominator: denominator === 8 ? 8 : 4, fifths, pickup, notes }
 }

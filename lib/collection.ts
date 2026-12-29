@@ -1,4 +1,5 @@
-import { accountKey, records, change, get as getRow } from './records'
+import type { Processing, Seed } from './notation'
+import { type Write, accountKey, records, change, get as getRow } from './records'
 import { loadScore, storeScore, deleteScore } from './score-records'
 import { favorites, favorite as saveFavorite } from './likes'
 import type { Upload, ReviewState } from './library'
@@ -13,7 +14,9 @@ import {
   signAudio,
   type AudioExt,
 } from './storage'
+export type JobOptions = Processing & { size: number; live: boolean; seed?: Seed }
 type Job = {
+  options?: JobOptions
   id: string
   state: 'uploading' | 'queued' | 'processing'
   at: number
@@ -46,19 +49,24 @@ export function libraryRows(user: string) {
   const pk = accountKey('library', user)
   return {
     read: async () => unpack(await records<LibraryRow>(pk)),
-    update: <R>(apply: (index: Index) => R) =>
-      change<LibraryRow, R>(pk, (rows) => {
-        const index = unpack(rows)
-        const result = apply(index)
-        rows.clear()
-        for (const row of index.items) rows.set('entry#' + row.id, row)
-        for (const row of index.cleanup ?? []) rows.set('cleanup#' + row.file, row)
-        return result
-      }),
+    update: <R>(apply: (index: Index) => R, extra?: (result: R) => Promise<Write[]>) =>
+      change<LibraryRow, R>(
+        pk,
+        (rows) => {
+          const index = unpack(rows)
+          const result = apply(index)
+          rows.clear()
+          for (const row of index.items) rows.set('entry#' + row.id, row)
+          for (const row of index.cleanup ?? []) rows.set('cleanup#' + row.file, row)
+          return result
+        },
+        extra,
+      ),
   }
 }
 function reviewState(entry: Entry) {
   const job = entry.job
+  if (job?.state === 'uploading' && !entry.file && Date.now() - job.at >= 300000) return 'unavailable'
   if (!job || job.state === 'uploading') return entry.review
   // A dead-lettered or interrupted job must leave the local score usable.
   if (Date.now() - job.at > (job.state === 'queued' ? 6 * 3600000 : 15 * 60000)) return 'unavailable'
@@ -72,20 +80,24 @@ export function collection(user: string) {
   const find = async (id: string) => (await getRow<Entry>(accountKey('library', user), 'entry#' + id))?.data
   async function list(offset: number) {
     const [data, saved] = await Promise.all([read(), offset === 0 ? favorites(user) : undefined])
+    const visible = data.items.filter(
+      (row) => row.file || reviewState(row) === 'unavailable' || (row.job && row.job.state !== 'uploading'),
+    )
     return {
-      items: data.items.slice(offset, offset + 100).map(({ file, job, ...item }) => ({
+      items: visible.slice(offset, offset + 100).map(({ file, job, ...item }) => ({
         ...item,
+        ...(!file ? { awaitingScore: true } : {}),
         review: reviewState({ ...item, job, file }),
         owner: user,
         remote: true,
       })),
       favorites: saved?.favorites,
-      more: data.items.length > offset + 100,
+      more: visible.length > offset + 100,
     }
   }
   async function get(id: string) {
     const entry = await find(id)
-    if (!entry) return
+    if (!entry?.file) return
     const full = await loadScore(user, entry.file)
     if (!full) throw new Error('Missing score')
     return {
@@ -100,6 +112,7 @@ export function collection(user: string) {
   // the private index for a later mutation to reclaim. Committing publishes
   // the whole revision and retires its predecessor in one conditional write.
   function retire(data: Index, { id, file, revision }: Entry) {
+    if (!file) return
     data.cleanup ??= []
     data.cleanup.push({ id, file, revision, after: 0 })
   }
@@ -117,16 +130,23 @@ export function collection(user: string) {
       if (!data.cleanup?.length) delete data.cleanup
     })
   }
-  async function publish(item: Upload, job?: string, createOnly = false) {
+  async function publish(
+    item: Upload,
+    job?: string,
+    createOnly = false,
+    outcome: ReviewState = 'hybrid',
+    authorized?: () => Promise<boolean>,
+    extra?: () => Promise<Write[]>,
+  ) {
     const { id, score, created, reference, detectedTempo } = item
-    const review = job ? 'hybrid' : item.review
+    const review = job ? outcome : item.review
     const revision = crypto.randomUUID()
     const file = base + '/scores/' + id + '-' + revision
     const after = Date.now() + 3600000
     const active = (row?: Entry) => !job || (row?.job?.id === job && reviewState(row) === 'processing')
     const initial = await update((data) => {
       const row = data.items.find((row) => row.id === id)
-      if (!active(row) || (createOnly && row)) return
+      if (!active(row) || (createOnly && row && (row.file || reviewState(row) !== 'unavailable'))) return
       data.cleanup ??= []
       data.cleanup.push({ id, file, revision, after })
       return row?.file ?? null
@@ -146,31 +166,35 @@ export function collection(user: string) {
         revision,
         generatedBy: user,
       })
-      await update((data) => {
-        const old = data.items.find((row) => row.id === id)
-        if (!active(old)) return
-        if ((old?.file ?? null) !== initial || Date.now() >= after)
-          throw new Error('The score changed while exporting. Please retry.')
-        data.cleanup = data.cleanup?.filter((row) => row.file !== file)
-        if (old) retire(data, old)
-        if (!data.cleanup?.length) delete data.cleanup
-        const entry: Entry = {
-          id,
-          created,
-          review,
-          title: score.title,
-          bpm: score.bpm,
-          file,
-          revision,
-          audioExt: old?.audioExt,
-        }
-        data.items = [entry, ...data.items.filter((row) => row.id !== id)]
-      })
+      if (authorized && !(await authorized())) return false
+      return await update(
+        (data) => {
+          const old = data.items.find((row) => row.id === id)
+          if (!active(old)) return false
+          if ((old?.file ?? null) !== initial || Date.now() >= after)
+            throw new Error('The score changed while exporting. Please retry.')
+          data.cleanup = data.cleanup?.filter((row) => row.file !== file)
+          if (old) retire(data, old)
+          if (!data.cleanup?.length) delete data.cleanup
+          const entry: Entry = {
+            id,
+            created,
+            review,
+            title: score.title,
+            bpm: score.bpm,
+            file,
+            revision,
+            audioExt: old?.audioExt,
+          }
+          data.items = [entry, ...data.items.filter((row) => row.id !== id)]
+          return true
+        },
+        extra ? (ok) => (ok ? extra() : Promise.resolve([])) : undefined,
+      )
     } finally {
       // Re-read after ambiguous failures. Never delete a published version.
       await clean(file)
     }
-    return true
   }
   async function save(item: Upload) {
     await publish(item)
@@ -211,20 +235,34 @@ export function collection(user: string) {
   }
   // Attach a server-generated ID to a single immutable score revision.
   // An edit replaces the entry, so an old worker can never overwrite it.
-  async function prepare(id: string) {
+  async function prepare(id: string, options?: JobOptions) {
     const job = crypto.randomUUID()
     await update(({ items }) => {
-      const row = items.find((x) => x.id === id)
+      let row = items.find((x) => x.id === id)
+      if (options?.seed) {
+        if (row?.file) throw new Error('Score already exists')
+        if (!row) {
+          row = { id, created: Date.now(), file: '', title: options.seed.title, bpm: 0 }
+          items.push(row)
+        }
+      } else if (!row?.file) throw new Error('No draft')
       if (
         !row ||
         row.review === 'applied' ||
         row.review === 'hybrid' ||
+        row.review === 'specialist' ||
+        row.review === 'assisted' ||
         (row.job &&
-          reviewState(row) !== 'unavailable' &&
-          (row.job.state !== 'uploading' || Date.now() - row.job.at < 300000))
+          (row.job.state === 'uploading'
+            ? Date.now() - row.job.at < 300000
+            : reviewState(row) !== 'unavailable'))
       )
         throw new Error('Review unavailable')
-      row.job = { id: job, state: 'uploading', at: Date.now() }
+      if (options?.seed) {
+        row.title = options.seed.title
+        row.created = Date.now()
+      }
+      row.job = { id: job, state: 'uploading', at: Date.now(), options }
     })
     return job
   }
@@ -237,7 +275,7 @@ export function collection(user: string) {
         row.review = 'unavailable'
         delete row.job
       } else {
-        row.job = { id: job, state: to, at: Date.now() }
+        row.job = { ...row.job, state: to, at: Date.now() }
       }
       return true
     })
@@ -245,11 +283,17 @@ export function collection(user: string) {
 
   async function jobEntry(job: string) {
     const row = (await read()).items.find((x) => x.job?.id === job)
-    return row && { id: row.id, state: reviewState(row) }
+    return row && { id: row.id, state: reviewState(row), options: row.job?.options, created: row.created }
   }
 
-  async function completeReview(job: string, item: Upload) {
-    await publish(item, job)
+  async function completeReview(
+    job: string,
+    item: Upload,
+    outcome?: ReviewState,
+    authorized?: () => Promise<boolean>,
+    extra?: () => Promise<Write[]>,
+  ) {
+    return publish(item, job, false, outcome, authorized, extra)
   }
   return {
     list,

@@ -252,6 +252,13 @@
   gap: 12px 20px;
   margin-top: 16px;
 }
+.method {
+  margin: 20px 0;
+  max-width: 36rem;
+}
+.method small {
+  color: var(--muted);
+}
 .labels label,
 .option {
   display: block;

@@ -1,13 +1,14 @@
 import { z } from 'zod'
 import { collection } from '../lib/collection'
 import { maxAudioBytes } from '../lib/notation'
-import { analyzeAudio, ReviewRejected } from '../lib/openai-notation'
-import { reserveReview } from '../lib/review-budget'
+import { runPipeline } from './pipeline'
+import { jobAuthorized, recoveryWrites } from '../lib/job-access'
 import { readPCM, removeObject, reviewAudioKey } from '../lib/storage'
 
 const message = z.strictObject({
   owner: z.string().regex(/^[0-9a-f]{64}$/),
   job: z.uuid(),
+  version: z.literal(2).optional(),
 })
 
 export async function runTranscription(owner: string, job: string) {
@@ -21,9 +22,17 @@ export async function runTranscription(owner: string, job: string) {
     return
   }
   // S3 reads can be retried by SQS before any billable work is claimed.
-  const item = await library.get(entry.id)
+  const { options } = entry
+  const item = options?.seed
+    ? {
+        id: entry.id,
+        created: entry.created,
+        review: 'queued' as const,
+        score: { ...options.seed, bpm: 100, beats: 4, notes: [] },
+      }
+    : await library.get(entry.id)
   if (!item || item.review !== 'queued') return removeObject(key)
-  const pcm = await readPCM(key, maxAudioBytes)
+  const pcm = await readPCM(key, options?.size ?? maxAudioBytes)
   if (!(await library.transition(job, 'queued', 'processing'))) {
     if (!(await library.jobEntry(job))) await removeObject(key)
     return
@@ -31,22 +40,22 @@ export async function runTranscription(owner: string, job: string) {
   try {
     // Jobs start with the original, unadjusted detector score.
     if (item.score.bpm < 50 || item.score.bpm > 175) return
-    const release = await reserveReview(pcm.byteLength)
-    if (!release) return
-    let result
-    try {
-      result = await analyzeAudio(pcm, item.score, new AbortController().signal)
-    } catch (error) {
-      // CloudWatch matches this fixed marker. Never log provider bodies or job details.
-      if (error instanceof ReviewRejected && error.reason === 'credits') {
-        console.warn('MAIPIANO_OPENAI_CREDITS_EXHAUSTED')
-      }
-      // Ambiguous responses retain their reservation. Never retry a paid
-      // request automatically when it could have succeeded at the provider.
-      if (error instanceof ReviewRejected) await release()
+    const authorized = options ? () => jobAuthorized(owner, item.id, job, options) : undefined
+    if (options && (pcm.byteLength !== options.size || !(await authorized!()))) return
+    const started = Date.now()
+    const result = await runPipeline(pcm, item.score, options).catch(() => undefined)
+    if (!result) {
+      console.info('MAIPIANO_TRANSCRIPTION_FALLBACK', options?.specialist ?? 'gpt')
       return
     }
-    await library.completeReview(job, { ...item, score: result, detectedTempo: result.bpm })
+    const published = await library.completeReview(
+      job,
+      { ...item, score: result.score, detectedTempo: result.score.bpm },
+      result.outcome,
+      authorized,
+      options?.seed ? () => recoveryWrites(owner, item.id, job, options.live) : undefined,
+    )
+    if (published) console.info('MAIPIANO_TRANSCRIPTION_COMPLETED', result.outcome, Date.now() - started)
   } finally {
     await library.transition(job, 'processing', 'unavailable')
     await removeObject(key)

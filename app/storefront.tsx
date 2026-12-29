@@ -17,7 +17,7 @@ import {
   sheetPreview,
 } from '@/lib/library'
 import { clearDraft, expireDrafts, restoreDraft, storeDraft, type Draft } from '@/lib/transcription-checkout'
-import { queueRecording } from '@/lib/notation'
+import { queueRecording, type ReviewAudio } from '@/lib/notation'
 import { Modal, UploadForm } from './dialogs'
 import { AccountDialog } from './account-dialog'
 import { Avatar } from './avatar'
@@ -154,7 +154,7 @@ export function Storefront({
   const identity = useRef<string | null | undefined>(undefined)
   const [syncing, setSyncing] = useState<string[]>([])
   const [failed, setFailed] = useState<
-    Record<string, { item: Upload; generated: boolean; pcm?: ArrayBuffer }>
+    Record<string, { item: Upload; generated: boolean; pcm?: ReviewAudio }>
   >({})
   const [ready, setReady] = useState(false)
   // Sign-in, converter and Stripe handoffs seed the form once. After that
@@ -321,7 +321,9 @@ export function Storefront({
         if (!live || revision !== revisions.current) return
         const byId = new Map(items.map((row) => [row.id, row]))
         setUploads((old) =>
-          old.map((i) => (pendingReview(i.review) && !pending.current.has(i.id) ? (byId.get(i.id) ?? i) : i)),
+          old.flatMap((i) =>
+            pendingReview(i.review) && !pending.current.has(i.id) ? (byId.get(i.id) ?? []) : i,
+          ),
         )
       } catch {
         // Preserve the local preview during network interruptions.
@@ -375,7 +377,7 @@ export function Storefront({
       [value, ...prev.filter((i) => i.id !== value.id)].sort((a, b) => b.created - a.created),
     )
   }
-  async function save(item: Upload, reviewPCM?: ArrayBuffer, generated = false) {
+  async function save(item: Upload, reviewPCM?: ReviewAudio, generated = false) {
     if (!owner) return showAccount(true)
     player.stop()
     revisions.current++
@@ -408,7 +410,7 @@ export function Storefront({
           record = { ...record, review: 'queued' }
         } catch {
           record = { ...record, review: 'unavailable' }
-          notify('Could not confirm GPT transcription. The score created in your browser is ready.')
+          notify('Could not confirm cloud transcription. The score created in your browser is ready.')
         }
         put(record)
       }
@@ -617,6 +619,13 @@ export function Storefront({
           value={{
             openAccount: () => showAccount(true),
             card,
+            track: async (id, user) => {
+              const row = (await accountLibrary(user)).items.find((r) => r.id === id)
+              if (!row) throw new Error('Check My Library for your recording.')
+              if (user !== identity.current) return
+              revisions.current++
+              setUploads((old) => [row, ...old.filter((r) => r.id !== id)])
+            },
             generate: (item, pcm) => save(item, pcm, true),
             converterDraft,
             transcribeMP3: (file) => {

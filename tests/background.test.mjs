@@ -1,6 +1,9 @@
 import { after, before, beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fixture } from './s3-fixture.mjs'
+import { changeOrders } from '../lib/orders.ts'
+import { change, get } from '../lib/records.ts'
+import { namespace } from '../lib/storage.ts'
 import { collection } from '../lib/collection.ts'
 import { sampleRate } from '../lib/notation.ts'
 import { reviewCents } from '../lib/review-budget.ts'
@@ -60,10 +63,10 @@ beforeEach((t) => {
   provider = t.mock.method(globalThis, 'fetch', async () => success())
 })
 
-async function queue(user = owner, bytes = bytesPerSecond) {
+async function queue(user = owner, bytes = bytesPerSecond, options) {
   const account = collection(user)
-  await account.save(item)
-  const job = await account.prepare(id)
+  if (!options?.seed) await account.save(item)
+  const job = await account.prepare(id, options)
   const key = reviewAudioKey(user, job)
   const url = await signAudio(key, 'pcm', bytes)
   assert.equal(new URL(url).origin, process.env.AWS_ENDPOINT_URL_S3)
@@ -272,5 +275,121 @@ test('an already adjusted score cannot be pushed outside the library tempo range
   assert.equal((await library.get(id)).score.bpm, 350)
   assert.equal(provider.mock.callCount(), 0)
   assert.equal(reserved(), 0)
+  assert.equal(await existingAudio(key, 'pcm'), 0)
+})
+
+const selected = { channels: 1, specialist: 'piano', gpt: false, live: false, size: 88200 }
+const seed = { title: 'Recovered', level: 'Intermediate', composer: '' }
+const performanceResponse = () =>
+  Response.json({
+    version: 1,
+    beats: [],
+    pedals: [],
+    notes: [{ pitch: 60, duration: 0.4, start: 0.2, confidence: 0.4, velocity: 0.5, source: 'piano' }],
+  })
+async function specialistJob(t, opts, plan = false) {
+  process.env.PIANO_INFERENCE_URL = 'http://127.0.0.1:8793'
+  process.env.PIANO_INFERENCE_TOKEN = 'x'.repeat(32)
+  t.after(() => {
+    delete process.env.PIANO_INFERENCE_URL
+    delete process.env.PIANO_INFERENCE_TOKEN
+  })
+  if (!plan)
+    await changeOrders(owner, false, (orders) =>
+      orders.push({ id, user_id: owner, piece: 'transcription-test', live: false, status: 'paid' }),
+    )
+  provider.mock.mockImplementation(async () => performanceResponse())
+  return queue(owner, opts.size, opts)
+}
+
+test('a plan recovery publishes the score and consumes the same slot exactly once', async (t) => {
+  const pk = 'membership#test#' + namespace(owner) + '#slots'
+  await change(pk, (rows) => rows.set(id, { piece: 'transcription-test', id, until: Date.now() + 60000 }))
+  const { job, key } = await specialistJob(t, { ...selected, seed }, true)
+  assert.equal(await library.get(id), undefined)
+  assert.equal((await library.list(0)).items[0].awaitingScore, true)
+  await assert.rejects(library.prepare(id, { ...selected, seed }))
+  await Promise.all([deliver(job), deliver(job)])
+  const saved = await library.get(id)
+  assert.equal(saved.review, 'specialist')
+  assert.equal(saved.score.title, seed.title)
+  assert.equal((await get(pk, id)).data.saved, true)
+  assert.equal((await get(pk, id)).data.review, job)
+  assert.equal(provider.mock.callCount(), 1)
+  assert.equal(reserved(), 0)
+  assert.equal(await existingAudio(key, 'pcm'), 0)
+  await assert.rejects(library.prepare(id, selected))
+})
+test('a refund during inference prevents publication and allows a clean retry', async (t) => {
+  const { job, key } = await specialistJob(t, { ...selected, seed })
+  provider.mock.mockImplementationOnce(async () => {
+    await changeOrders(owner, false, (orders) => {
+      orders[0].status = 'refunded'
+    })
+    return performanceResponse()
+  })
+  await deliver(job)
+  assert.equal(await existingAudio(key, 'pcm'), 0)
+  assert.equal(await library.get(id), undefined)
+  assert.equal((await library.list(0)).items[0].review, 'unavailable')
+  assert.equal(await library.create(item), true)
+})
+test('an unentitled worker cannot send a recording for inference', async (t) => {
+  const { job, key } = await specialistJob(t, selected)
+  await changeOrders(owner, false, (orders) => {
+    orders[0].status = 'refunded'
+  })
+  await deliver(job)
+  assert.equal(provider.mock.callCount(), 0)
+  assert.equal(await existingAudio(key, 'pcm'), 0)
+  assert.deepEqual((await library.get(id)).score, item.score)
+})
+test('an optional GPT failure still publishes specialist notes', async (t) => {
+  const { job } = await specialistJob(t, { ...selected, gpt: true })
+  provider.mock.mockImplementation(async (url) =>
+    new URL(url).hostname === 'api.openai.com' ? new Response(null, { status: 429 }) : performanceResponse(),
+  )
+  await deliver(job)
+  assert.equal(provider.mock.callCount(), 2)
+  assert.equal((await library.get(id)).review, 'specialist')
+  assert.equal(reserved(), 0)
+})
+
+test('review only sends the uncertainty window and applies a validated pitch correction', async (t) => {
+  const size = 30 * 44100 * 4
+  const { job, key } = await specialistJob(t, { ...selected, channels: 2, size, gpt: true })
+  const notes = [0.2, 12, 29].map((start, i) => ({
+    pitch: 64,
+    start,
+    duration: 0.4,
+    velocity: 0.7,
+    source: 'piano',
+    confidence: i === 1 ? 0.3 : 0.9,
+  }))
+  provider.mock.mockImplementation(async (url, init) => {
+    if (new URL(url).pathname === '/piano') return Response.json({ version: 1, beats: [], pedals: [], notes })
+    const text = JSON.stringify({ edits: [[1, 65]] })
+    return Response.json({
+      status: 'completed',
+      output: [{ type: 'message', content: [{ type: 'output_text', text }] }],
+    })
+  })
+  await deliver(job)
+  assert.equal(provider.mock.callCount(), 2)
+  const [url, request] = provider.mock.calls[1].arguments
+  assert.equal(new URL(url).hostname, 'api.openai.com')
+  const payload = JSON.parse(request.body)
+  const [clip, context] = payload.input[0].content
+  assert.equal(Buffer.from(clip.audio_url.split(',')[1], 'base64').length, 12 * bytesPerSecond)
+  assert.deepEqual(JSON.parse(context.text), [[1, 3000, 400, 64, 1]])
+  assert.equal(payload.store, false)
+  assert.ok(!request.body.includes(item.score.title))
+  const saved = await library.get(id)
+  assert.equal(saved.review, 'assisted')
+  assert.deepEqual(
+    saved.score.notes.map((n) => n.pitch),
+    [64, 65, 64],
+  )
+  assert.equal(reserved(), reviewCents(12 * bytesPerSecond))
   assert.equal(await existingAudio(key, 'pcm'), 0)
 })

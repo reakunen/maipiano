@@ -2,7 +2,7 @@ import { sampleRate } from './notation'
 import { pianoReduction } from './recording-type'
 import type { PlayingLevel, Score, RecordingType } from './score'
 
-type Recognition = Pick<Score, 'bpm' | 'notes' | 'fifths'>
+type Recognition = Pick<Score, 'bpm' | 'notes' | 'fifths'> & { beats?: number }
 export type SampleSettings = Pick<Score, 'bpm' | 'beats' | 'denominator' | 'composer' | 'fifths'> & {
   pickupOffset: number
 }
@@ -159,9 +159,9 @@ export async function transcribe(
       composer: options?.sample?.composer ?? '',
       level: options?.level,
       pickup: options?.sample && options.sample.pickupOffset > 0,
-      beats: options?.sample?.beats ?? 4,
       denominator: options?.sample?.denominator ?? 4,
       ...transcription,
+      beats: options?.sample?.beats ?? transcription.beats ?? 4,
       recordingType: options?.recordingType,
       notes: options?.recordingType === 'mix' ? pianoReduction(transcription.notes) : transcription.notes,
       fifths: options?.sample?.fifths ?? transcription.fifths,

@@ -8,7 +8,9 @@ import { Difficulty } from './difficulty'
 import { useShop } from './shop-context'
 
 const reviewLabels = {
-  queued: 'GPT queued',
+  queued: 'Transcription queued',
+  specialist: 'Piano model',
+  assisted: 'Piano model · GPT reviewed',
   processing: 'Transcribing',
   applied: 'Reviewed',
   hybrid: 'GPT transcription',
@@ -82,6 +84,25 @@ function useThumbnail(item: Recording) {
 }
 
 export function RecordingCard({ item }: { item: Recording }) {
+  if ('remote' in item && item.awaitingScore) {
+    const retry = item.review === 'unavailable'
+    return (
+      <article className="card">
+        <div className="cover">
+          <div className="record-preview">{retry ? 'No score generated' : <SheetSkeleton />}</div>
+        </div>
+        <div className="card-title">
+          <Link className="record" href={retry ? '/transcribe' : '/transcribe/generating?score=' + item.id}>
+            {title(item)}
+          </Link>
+        </div>
+        <small role="status">{retry ? 'Select the same file to retry' : 'Transcribing…'}</small>
+      </article>
+    )
+  }
+  return <SavedCard item={item} />
+}
+function SavedCard({ item }: { item: Recording }) {
   const { syncing, failed, player } = useShop()
   const { target, preview } = useThumbnail(item)
   const { setCover } = player

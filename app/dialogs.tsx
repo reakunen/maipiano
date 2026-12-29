@@ -151,7 +151,12 @@ function RecordingForm({
   const [decodeError, setDecodeError] = useState('')
   const [recordingType, setRecordingType] = useState<RecordingType | undefined>(draft?.recordingType)
   const [level, setLevel] = useState<PlayingLevel | undefined>(draft?.level)
-  const [review, setReview] = useState(!!draft?.hybrid && !!audioReview)
+  const [specialist, setSpecialist] = useState<Draft['specialist']>(
+    store.specialist ? draft?.specialist : undefined,
+  )
+  const [review, setReview] = useState(
+    !!draft?.hybrid && !!audioReview && (!draft.specialist || !!store.specialist),
+  )
   const [storageError, setStorageError] = useState(false)
   const [file, setFile] = useState<File | undefined>(draft?.file)
   const [loadingSample, setLoadingSample] = useState(false)
@@ -194,6 +199,8 @@ function RecordingForm({
       if (request === sampleRequest.current) {
         choose(new File([audio], 'Für Elise (excerpt).mp3', { type: audio.type }))
         const { composer, bpm, beats, denominator } = score
+        setReview(false)
+        setSpecialist(undefined)
         setRecordingType('solo')
         setComposer(composer)
         setName(piece.title)
@@ -218,11 +225,10 @@ function RecordingForm({
     sampleRequest.current++
     setLoadingSample(false)
     setSample(undefined)
+    setReview(false)
+    setSpecialist(undefined)
     setRecordingType(undefined)
-    if (file) {
-      setLevel(undefined)
-      setReview(false)
-    }
+    if (file) setLevel(undefined)
     setFile(undefined)
     setAudio(undefined)
     setDecodeError('')
@@ -247,6 +253,7 @@ function RecordingForm({
       recordingType,
       level,
       hybrid: review && !!audioReview,
+      specialist,
       sample,
       title: name,
       composer,
@@ -260,6 +267,7 @@ function RecordingForm({
       recordingType,
       level,
       review,
+      specialist,
       audioReview,
       sample,
       name,
@@ -358,6 +366,7 @@ function RecordingForm({
         level={level}
         style={style}
         layout={layout}
+        specialist={settings.specialist}
         hybrid={settings.hybrid}
         checking={checking}
         error={error}
@@ -526,7 +535,11 @@ function RecordingForm({
                     value={value}
                     required
                     checked={recordingType === value}
-                    onChange={() => setRecordingType(value)}
+                    onChange={() => {
+                      if (specialist) setReview(false)
+                      setSpecialist(undefined)
+                      setRecordingType(value)
+                    }}
                     aria-label={recordingLabels[value]}
                     aria-describedby={'source-' + value}
                   />
@@ -547,6 +560,36 @@ function RecordingForm({
             })}
           </div>
         </fieldset>
+      )}
+      {store.specialist && audio && recordingType && recordingType !== 'unsure' && (
+        <div className={offer.method}>
+          <label className={offer.option}>
+            Transcription method
+            <select
+              value={specialist ?? ''}
+              onChange={(e) => {
+                setReview(false)
+                setSpecialist((e.target.value || undefined) as Draft['specialist'])
+              }}
+            >
+              <option value="">Basic Pitch in this browser</option>
+              {recordingType === 'solo' ? (
+                <option value="piano">Solo piano</option>
+              ) : (
+                <>
+                  <option value="arrange">Full song for piano</option>
+                  <option value="isolate">Isolate the piano part</option>
+                </>
+              )}
+            </select>
+            <ChevronDown size={16} aria-hidden="true" />
+          </label>
+          <small>
+            {specialist
+              ? 'MaiPiano processes the selected clip on its server and deletes the temporary audio after processing.'
+              : 'For a single instrument or a quick piano reduction.'}
+          </small>
+        </div>
       )}
       <div className={offer.settings}>
         <h2>Score settings</h2>
@@ -620,7 +663,9 @@ function RecordingForm({
           <div className={offer.preferences}>
             <label className="archive">
               <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} />
-              Send audio to OpenAI for GPT piano transcription
+              {specialist
+                ? 'Send one uncertain passage to OpenAI for GPT review'
+                : 'Send audio to OpenAI for GPT piano transcription'}
             </label>
           </div>
         )}
@@ -632,9 +677,13 @@ function RecordingForm({
             <span>
               {!owner
                 ? 'Sign in to generate and save your score.'
-                : settings.hybrid
-                  ? 'OpenAI receives only your selection. If GPT is unavailable, we’ll keep the score created in your browser.'
-                  : 'Audio stays in this browser. Your score and piano MP3 go to My Library.'}
+                : specialist
+                  ? settings.hybrid
+                    ? 'OpenAI can receive up to 12 seconds for note corrections.'
+                    : 'Your selection goes to MaiPiano only.'
+                  : settings.hybrid
+                    ? 'OpenAI receives only your selection. If GPT is unavailable, we’ll keep the score created in your browser.'
+                    : 'Audio stays in this browser. Your score and piano MP3 go to My Library.'}
             </span>
           </p>
           {owner && file && audio && (
@@ -691,16 +740,20 @@ export function ReviewInfo({ item }: { item: Recording }) {
       <div className="info">
         <small>
           {item.review === 'queued'
-            ? 'GPT queued'
+            ? 'Transcription queued'
             : item.review === 'processing'
-              ? 'GPT transcription in progress'
-              : item.review === 'hybrid'
-                ? 'GPT transcription'
-                : item.review === 'applied'
-                  ? 'OpenAI reviewed'
-                  : item.review === 'unavailable'
-                    ? 'Browser transcription · GPT unavailable'
-                    : 'Transcribed in your browser'}
+              ? 'Transcription in progress'
+              : item.review === 'specialist'
+                ? 'Piano model'
+                : item.review === 'assisted'
+                  ? 'Piano model · GPT reviewed'
+                  : item.review === 'hybrid'
+                    ? 'GPT transcription'
+                    : item.review === 'applied'
+                      ? 'OpenAI reviewed'
+                      : item.review === 'unavailable'
+                        ? 'Browser transcription · Cloud review unavailable'
+                        : 'Transcribed in your browser'}
         </small>
       </div>
       {pendingReview(item.review) && (

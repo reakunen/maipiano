@@ -14,12 +14,20 @@ An eight-minute **processing time** is a design example. It fits the [worker's](
 
 [Vercel Workflows](https://vercel.com/docs/workflows/pricing) can checkpoint steps and wait indefinitely, but an individual step inherits its function timeout. [Temporal](https://docs.temporal.io/workers) adds a workflow service and worker processes. A single AWS queue reuses our private bucket and gives this one bounded task a retry policy. Consider a container worker if processing outgrows [Lambda's timeout](https://docs.aws.amazon.com/lambda/latest/dg/configuration-timeout.html).
 
-## Queue contract
+## Default queue contract
 
 1. Save the local score first. Require the verified Firebase session and explicit consent to send authorized audio. Check the origin on mutations. Derive the library owner server-side and verify ownership of the score on each request.
 2. Use [`POST /api/notation`](../app/api/notation/route.ts) with `prepare` to attach a unique job ID to the saved revision. Upload directly to `app/reviews/<owner>/<job-id>/audio.pcm` using a five-minute PUT URL signed for the exact length, PCM type and no overwrite. The `submit` action checks the object and returns HTTP 202 after enqueueing. SQS carries only the opaque owner hash and job ID.
 3. [SQS can deliver duplicates](https://docs.aws.amazon.com/lambda/latest/dg/with-sqs.html). Use a versioned DynamoDB transaction on the library entry to claim the saved revision before reserving budget and calling OpenAI. Retry safe storage operations. If a worker dies after submission, keep the reservation and avoid automatically resubmitting an uncertain paid call. An interrupted review may therefore need manual follow-up.
 4. Validate the reply and update only the claimed revision. Discard late results after edits or deletion. [Library status](../lib/collection.ts) moves from queued to processing to hybrid or unavailable. Queued jobs become unavailable after six hours and processing jobs after 15 minutes. Delete temporary PCM on completion or failure. The original file stays in the browser. Previously archived recordings remain available.
+
+## Optional version 2 jobs
+
+The new consumer still reads existing jobs. Roll out the worker before enabling either web flag. New messages add `version: 2` so a previous strict consumer rejects the message instead of treating specialist audio as a whole-recording GPT request. DynamoDB holds route, channel count, exact byte size, GPT consent and billing environment on the job. A job without a browser score also includes the requested settings. These are private and excluded from the summary API. The worker requires read access to order rows and conditional writes to membership slots for recovery.
+
+The optional SAM parameters `PianoInferenceUrl` and `PianoTokenSecretArn` configure the worker only. The secret must resolve to the same random token as the service, at least 32 characters long. Use an authenticated, network-restricted HTTPS origin able to receive at least 53 MB. The [reference server](../inference/README.md) binds to loopback. Hosting it, providing TLS and verifying capacity are separate deployment tasks. The Lambda invocation waits up to 240 seconds for inference and 90 seconds for passage review. The OpenAI reservation covers only the review. Set a separate compute limit before serving traffic.
+
+The same S3 retention and cleanup rules apply to 44.1 kHz signed PCM for specialists and 22.05 kHz mono PCM for GPT alone. No stems are persisted. If no valid local score exists the entry remains pending until the worker publishes a complete revision. Failure exposes a retry message. There is no automatic repeat of a paid provider request. To roll back, turn off both web flags first and drain all version 2 messages before reverting the consumer.
 
 ## Credit alerts
 

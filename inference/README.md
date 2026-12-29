@@ -1,0 +1,51 @@
+# Local piano inference pilot
+
+This CPU service is for evaluation. It runs one request at a time on loopback. No audio is stored by this process. The direct benchmark needs neither AWS nor Stripe nor an OpenAI key. Keep private recordings, manifests, model files and credentials outside the checkout.
+
+## Install
+
+Use Python 3.11 with a dedicated virtual environment. Linux can use the matching CPU wheels for torch and torchaudio. The model files are large. The server verifies the expected SHA-256 digests before loading the piano model and before the first separation.
+
+```sh
+export PIANO_TMP="$HOME/.cache/maipiano-inference"
+mkdir -p "$PIANO_TMP"
+python3.11 -m venv "$PIANO_TMP/env"
+export PY="$PIANO_TMP/env/bin/python"
+export TORCH_HOME="$PIANO_TMP/torch"
+export PIANO_CHECKPOINT="$PIANO_TMP/piano.pth"
+"$PY" -m pip install -r inference/requirements.txt
+curl --fail --location --output "$PIANO_CHECKPOINT" \
+  'https://zenodo.org/api/records/4034264/files/CRNN_note_F1=0.9677_pedal_F1=0.9186.pth/content'
+"$PY" -c "from demucs.pretrained import get_model; get_model('htdemucs_6s')"
+```
+
+The note detector uses Qiuqiang Kong et al., [High-resolution Piano Transcription with Pedals by Regressing Onsets and Offsets Times](https://arxiv.org/abs/2010.01815), [inference implementation](https://github.com/qiuqiangkong/piano_transcription_inference) and [unmodified checkpoint](https://zenodo.org/records/4034264). Separation uses Meta's [Demucs](https://github.com/facebookresearch/demucs) six-source experimental model. Review code, checkpoint, attribution, training data and commercial use separately before rollout. Isolated piano quality can be weak. A detector's activation is a heuristic confidence signal.
+
+## Run the local benchmark
+
+From the same shell with the variables above set, run the following commands. Keep the token private. Stop the service after the evaluation.
+
+```sh
+export PIANO_INFERENCE_TOKEN="$(openssl rand -hex 32)"
+export PIANO_INFERENCE_URL=http://127.0.0.1:8793
+"$PY" inference/server.py &
+piano_pid=$!
+# Wait for startup, then run either command
+npm run benchmark:transcription -- --synthetic
+# npm run benchmark:transcription -- /private/path/manifest.json
+kill "$piano_pid"
+```
+
+The synthetic smoke test uses three isolated decaying tones. Each manifest entry for real evaluation needs explicit authorization, a path relative to the manifest for headerless signed little-endian 16-bit PCM at 44,100 Hz, channel count (1 or 2, interleaved), a route (`piano`, `arrange` or `isolate`) and time-aligned reference notes. A minimal example for one calibration pulse follows.
+
+```json
+[{"authorized":true,"file":"pulse.pcm","channels":1,"route":"piano","notes":[{"pitch":60,"start":0.25,"duration":1}]}]
+```
+
+Both detectors receive the same selection. The Node baseline uses the browser's detector on a simple downsample rather than the browser's Web Audio decoder. Each report includes elapsed seconds, printed note count at Intermediate and raw detector metrics. Exact MIDI pitch and onset within 50 ms match once per reference. Offset F1 additionally requires release within 50 ms or 20% of reference duration, whichever is greater. Empty detections count as misses. Timing includes quantization and loading any lazy model weights. These metrics cannot evaluate the usefulness of an arrangement. For mixed tracks use role-specific references and a blind listening and editing review as described in the [pilot plan](../docs/transcription-architecture.md).
+
+## Optional integration
+
+For a local sandbox with the existing test storage, sign-in and checkout setup, run Next.js with the same endpoint and token plus `TRANSCRIPTION_V2=1` and no queue URL. A separate OpenAI key is needed only if enabling GPT. Use authorized clips. The web flow uses temporary S3 storage even in loopback mode. Direct benchmarks stay local.
+
+The service accepts authenticated POST requests to the three route paths. Required headers are a bearer token, `X-Sample-Rate` (44100 or 22050) and `X-Channels` (1 or 2). The body is PCM. The response contract is in [performance.ts](../lib/performance.ts). The worker imposes a four-minute service deadline. Before exposing this beyond a workstation, provide private authenticated HTTPS ingress, request limits, supervised processes, resource limits and capacity tests. Keep payloads out of access logs. The repository does not provision a model host.

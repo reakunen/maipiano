@@ -28,11 +28,12 @@ export async function queueFixture() {
   return {
     origin,
     url: origin + '/000000000000/maipiano',
-    async deliver(owner) {
+    async deliver(owner, version) {
       assert.equal(messages.length, 1)
       const body = messages.shift()
       const data = JSON.parse(body)
-      assert.deepEqual(Object.keys(data).sort(), ['job', 'owner'])
+      assert.equal(data.version, version)
+      assert.deepEqual(Object.keys(data).sort(), version ? ['job', 'owner', 'version'] : ['job', 'owner'])
       assert.equal(data.owner, owner)
       await handler({ Records: [{ body }] })
     },

@@ -7,7 +7,7 @@ import { ArrowRight, Check, CircleAlert } from 'lucide-react'
 import { useShop } from './shop-context'
 import { checkTranscription, clearDraft, discardProgress, restoreDraft } from '@/lib/transcription-checkout'
 import { prepareAudio, selectedSamples, transcribe } from '@/lib/transcribe'
-import { encodePCM, sampleRate } from '@/lib/notation'
+import { encodePCM, sampleRate, queueRecording, specialistAudio, type ReviewAudio } from '@/lib/notation'
 import { pendingReview, time, title } from '@/lib/library'
 import { referenceURL } from '@/lib/reference'
 import styles from './generation.module.css'
@@ -36,7 +36,7 @@ function Piano() {
 
 export function GenerationView() {
   const router = useRouter()
-  const { store, ready, generate, uploads, syncing, failed } = useShop()
+  const { store, ready, generate, track, uploads, syncing, failed } = useShop()
   const owner = store.user?.id
   const [task, setTask] = useState<Task>()
   const [progress, setProgress] = useState(0)
@@ -44,10 +44,12 @@ export function GenerationView() {
   const [error, setError] = useState('')
   const [elapsed, setElapsed] = useState(0)
   const save = useEffectEvent(generate)
+  const watch = useEffectEvent(track)
   const row = uploads.find((item) => item.id === task?.id)
   const pending = pendingReview(row?.review)
   const busy = !submitted || (!!task && syncing.includes(task.id))
-  const done = !busy && !pending && !!row
+  const awaiting = row && 'remote' in row && row.awaitingScore
+  const done = !busy && !pending && !!row && !awaiting
 
   useEffect(() => {
     if (!owner || !ready) return
@@ -73,7 +75,7 @@ export function GenerationView() {
       signal.throwIfAborted()
       if (!('id' in grant)) throw new Error('We couldn’t verify payment yet. Try again in a moment.')
       const samples = selectedSamples(audio.mono, draft.trim)
-      const hybrid = !!draft.hybrid && !!store.audioReview
+      const hybrid = !!draft.hybrid && !!store.audioReview && (!draft.specialist || !!store.specialist)
       const seconds = samples.length / sampleRate
       setTask({
         id: grant.id,
@@ -81,33 +83,64 @@ export function GenerationView() {
         seconds,
         digest: audio.digest,
         title: draft.title || draft.file.name,
-        hybrid: !!draft.hybrid,
+        hybrid: !!draft.hybrid || !!draft.specialist,
       })
       if (!grant.existing) {
-        const local = await transcribe(draft.file.name, samples, grant.id, setProgress, signal, {
-          sample: draft.sample && draft.trim?.start ? { ...draft.sample, pickupOffset: 0 } : draft.sample,
-          level: draft.level,
-          recordingType: draft.recordingType,
-        })
-        signal.throwIfAborted()
-        const score = {
-          ...local,
-          title: draft.title?.trim() || local.title,
-          composer: draft.composer?.trim() || '',
-          style: draft.style,
-          layout: draft.layout,
+        const specialist = store.specialist ? draft.specialist : undefined
+        let local
+        try {
+          local = await transcribe(draft.file.name, samples, grant.id, setProgress, signal, {
+            sample: draft.sample && draft.trim?.start ? { ...draft.sample, pickupOffset: 0 } : draft.sample,
+            level: draft.level,
+            recordingType: draft.recordingType,
+          })
+        } catch (error) {
+          signal.throwIfAborted()
+          if (!store.recovery || (!hybrid && !specialist)) throw error
         }
-        await save(
-          {
-            id: grant.id,
-            created: Date.now(),
-            score,
-            detectedTempo: local.bpm,
-            review: draft.hybrid && !hybrid ? 'unavailable' : undefined,
-            reference: draft.reference ? referenceURL(draft.reference) : undefined,
-          },
-          hybrid ? encodePCM(samples) : undefined,
-        )
+        signal.throwIfAborted()
+        setProgress(1)
+        let input: ReviewAudio | undefined
+        if (specialist) {
+          try {
+            input = { ...(await specialistAudio(draft.file, draft.trim)), specialist, gpt: hybrid }
+          } catch (error) {
+            if (!local) throw error
+          }
+        } else if (hybrid) input = { pcm: encodePCM(samples), channels: 1, gpt: true }
+        signal.throwIfAborted()
+        if (!local) {
+          if (!input) throw new Error('No notes found. Try another selection.')
+          await queueRecording(grant.id, user, input, {
+            title: draft.title?.trim() || draft.file.name.slice(0, 100),
+            composer: draft.composer?.trim() || '',
+            style: draft.style,
+            layout: draft.layout,
+            level: draft.level,
+            recordingType: draft.recordingType,
+          })
+          signal.throwIfAborted()
+          await watch(grant.id, user)
+        } else {
+          const score = {
+            ...local,
+            title: draft.title?.trim() || local.title,
+            composer: draft.composer?.trim() || '',
+            style: draft.style,
+            layout: draft.layout,
+          }
+          await save(
+            {
+              id: grant.id,
+              created: Date.now(),
+              score,
+              detectedTempo: local.bpm,
+              review: (draft.hybrid || draft.specialist) && !input ? 'unavailable' : undefined,
+              reference: draft.reference ? referenceURL(draft.reference) : undefined,
+            },
+            input,
+          )
+        }
         signal.throwIfAborted()
       }
       history.replaceState(
@@ -122,13 +155,13 @@ export function GenerationView() {
         setError(reason instanceof Error ? reason.message : 'Please try again with the same file.')
     })
     return () => controller.abort()
-  }, [owner, ready, store.audioReview])
+  }, [owner, ready, store.audioReview, store.specialist, store.recovery])
 
   useEffect(() => {
-    if (!submitted || !owner || !task?.digest || !row || failed[row.id]) return
+    if (!submitted || !owner || !task?.digest || !row || awaiting || failed[row.id]) return
     void discardProgress(owner, task.digest).catch(() => {})
     void clearDraft().catch(() => {})
-  }, [submitted, owner, task, row, failed])
+  }, [submitted, owner, task, row, failed, awaiting])
 
   useEffect(() => {
     if (!owner || !busy || error) return
@@ -153,11 +186,13 @@ export function GenerationView() {
     error ||
     (ready && !owner
       ? 'Sign in with the account used for checkout to continue.'
-      : submitted && !row
-        ? 'We couldn’t find this score. Check My Library or select your file again.'
-        : task && failed[task.id]
-          ? 'Your score hasn’t synced yet. Open it in this tab to retry or download a copy.'
-          : '')
+      : submitted && awaiting && !pending
+        ? 'We couldn’t transcribe this selection. Reopen your recording to try again.'
+        : submitted && !row
+          ? 'We couldn’t find this score. Check My Library or select your file again.'
+          : task && failed[task.id]
+            ? 'Your score hasn’t synced yet. Open it in this tab to retry or download a copy.'
+            : '')
   // Only leave a mounted generation page, after the save and any review finish.
   // Back should never replay the checkout return.
   const destination = done && !problem ? '/library/' + encodeURIComponent(row.id) : null
@@ -172,8 +207,8 @@ export function GenerationView() {
       ? 'Opening your score'
       : !busy
         ? row?.review === 'queued'
-          ? 'Waiting for GPT'
-          : 'GPT is writing your score'
+          ? 'Waiting to transcribe'
+          : 'Writing your score'
         : progress < 1
           ? 'Finding the notes'
           : task.hybrid

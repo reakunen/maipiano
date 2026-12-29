@@ -20,6 +20,7 @@ type Props = {
   level: string
   style: string
   layout: string
+  specialist?: import('@/lib/notation').Specialist
   hybrid: boolean
   checking: boolean
   error: string
@@ -38,6 +39,7 @@ export function Checkout({
   style,
   layout,
   hybrid,
+  specialist,
   checking,
   error,
   back,
@@ -96,7 +98,15 @@ export function Checkout({
             </div>
             <div>
               <dt>Transcription</dt>
-              <dd>{hybrid ? 'GPT with Basic Pitch' : 'Basic Pitch in browser'}</dd>
+              <dd>
+                {specialist
+                  ? { piano: 'Solo piano', arrange: 'Full song arrangement', isolate: 'Isolated piano' }[
+                      specialist
+                    ] + (hybrid ? ' with GPT review' : '')
+                  : hybrid
+                    ? 'GPT with Basic Pitch'
+                    : 'Basic Pitch in browser'}
+              </dd>
             </div>
           </dl>
           <p className={styles.saved}>

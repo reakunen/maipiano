@@ -3,7 +3,8 @@ import type { AvatarId } from './avatars'
 import type { Score } from './score'
 import type { Piece } from './catalog'
 
-export type ReviewState = 'queued' | 'processing' | 'hybrid' | 'applied' | 'unavailable'
+export type ReviewState =
+  'queued' | 'processing' | 'hybrid' | 'applied' | 'unavailable' | 'specialist' | 'assisted'
 export function pendingReview(state?: ReviewState) {
   return state === 'queued' || state === 'processing'
 }
@@ -19,6 +20,7 @@ export type Upload = {
 }
 export type Remote = {
   remote: true
+  awaitingScore?: boolean
   revision?: string
   review?: ReviewState
   owner: string
@@ -39,6 +41,8 @@ export type Account = {
   google: boolean
 }
 export type Store = {
+  specialist?: boolean
+  recovery?: boolean
   audioReview?: boolean
   plans?: boolean
   queuedReview?: boolean

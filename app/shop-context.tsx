@@ -16,7 +16,8 @@ type Shop = {
   transcription: ReactNode
   converterDraft?: Draft
   transcribeMP3: (file: File) => void
-  generate: (item: Upload, pcm?: ArrayBuffer) => Promise<void>
+  track: (id: string, owner: string) => Promise<void>
+  generate: (item: Upload, pcm?: import('@/lib/notation').ReviewAudio) => Promise<void>
   openAccount: () => void
   card: (piece: Piece) => ReactNode
   store: Store
