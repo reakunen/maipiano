@@ -13,6 +13,7 @@ const { handler } =
     ? await import('../dist/background/index.mjs')
     : await import('../worker/review.ts')
 
+delete process.env.PIANO_MODEL_ARN
 const owner = 'a'.repeat(64)
 const id = crypto.randomUUID()
 const item = {

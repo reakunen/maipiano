@@ -43,7 +43,7 @@ export async function runTranscription(owner: string, job: string) {
     const authorized = options ? () => jobAuthorized(owner, item.id, job, options) : undefined
     if (options && (pcm.byteLength !== options.size || !(await authorized!()))) return
     const started = Date.now()
-    const result = await runPipeline(pcm, item.score, options).catch(() => undefined)
+    const result = await runPipeline(pcm, item.score, options, key).catch(() => undefined)
     if (!result) {
       console.info('MAIPIANO_TRANSCRIPTION_FALLBACK', options?.specialist ?? 'gpt')
       return

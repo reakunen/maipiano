@@ -79,3 +79,68 @@ test('review must preserve hand assignments, timing and reachable spans', () => 
   assert.ok(!safeRevision(original, edit(72, 1)))
   assert.ok(!safeRevision(original, edit(56)))
 })
+
+test('private inference passes only the job key and audio format with a single attempt', async (t) => {
+  const { LambdaClient } = await import('@aws-sdk/client-lambda')
+  const { infer } = await import('../lib/specialist.ts')
+  const prior = process.env.PIANO_MODEL_ARN
+  t.after(() => {
+    if (prior === undefined) delete process.env.PIANO_MODEL_ARN
+    else process.env.PIANO_MODEL_ARN = prior
+  })
+  process.env.PIANO_MODEL_ARN = 'fixture'
+  const key = 'reviews/' + 'a'.repeat(64) + '/' + crypto.randomUUID() + '/audio.pcm'
+  const pcm = new ArrayBuffer(44100 * 4)
+  const result = events(note(0.25, 60))
+  const mock = t.mock.method(LambdaClient.prototype, 'send', async function (command) {
+    assert.equal(await this.config.maxAttempts(), 1)
+    assert.equal(command.input.FunctionName, 'fixture')
+    assert.equal(command.input.InvocationType, 'RequestResponse')
+    assert.deepEqual(JSON.parse(Buffer.from(command.input.Payload).toString()), {
+      key,
+      size: pcm.byteLength,
+      offset: 0,
+      length: pcm.byteLength,
+      route: 'piano',
+      channels: 2,
+    })
+    return { StatusCode: 200, Payload: Buffer.from(JSON.stringify(result)) }
+  })
+  await assert.rejects(infer(pcm, 'piano', 44100, 2), /Missing job/)
+  assert.deepEqual(await infer(pcm, 'piano', 44100, 2, key), result)
+  mock.mock.mockImplementation(async () => ({ FunctionError: 'Unhandled', StatusCode: 200 }))
+  await assert.rejects(infer(pcm, 'piano', 44100, 2, key), /invocation failed/)
+  assert.equal(mock.mock.callCount(), 2)
+
+  const bytes = 44100 * 4
+  let active = 0,
+    peak = 0
+  mock.mock.mockImplementation(async (command) => {
+    const { offset, length, size } = JSON.parse(Buffer.from(command.input.Payload).toString())
+    assert.equal(size, 100 * bytes)
+    assert.ok(length <= 30 * bytes && offset + length <= size)
+    peak = Math.max(peak, ++active)
+    await new Promise((resolve) => setImmediate(resolve))
+    active--
+    const beats = [0, 25, 50, 75, 99]
+      .map((t) => t - offset / bytes)
+      .filter((t) => t >= 0 && t < length / bytes)
+    const section = {
+      ...events(...beats.map((t) => note(t, 60))),
+      beats,
+      pedals: beats.map((t) => [t, t + 0.5]),
+    }
+    return { StatusCode: 200, Payload: Buffer.from(JSON.stringify(section)) }
+  })
+  const joined = await infer(new ArrayBuffer(100 * bytes), 'arrange', 44100, 2, key)
+  assert.equal(peak, 3)
+  assert.deepEqual(joined.beats, [0, 25, 50, 75, 99])
+  assert.deepEqual(
+    joined.notes.map((n) => n.start),
+    joined.beats,
+  )
+  assert.deepEqual(
+    joined.pedals,
+    joined.beats.map((t) => [t, t + 0.5]),
+  )
+})

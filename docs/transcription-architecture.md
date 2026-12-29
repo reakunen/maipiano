@@ -1,6 +1,6 @@
 # MaiPiano transcription architecture
 
-**Local evaluation pilot, December 2026.** No production changes. See [the current workflow](architecture.md#audio-transcription-and-review) and [deployed worker design](background-jobs.md).
+**Opt-in transcription pilot, December 2026.** The AWS runtime uses a private model Lambda. See [the current workflow](architecture.md#audio-transcription-and-review) and [deployed worker design](background-jobs.md).
 
 ## Implementation status
 
@@ -67,7 +67,7 @@ Apply level-specific constraints after transcription. For an arrangement, protec
 
 ## Deployment proposal
 
-Reuse the existing Next.js app, private S3 storage, DynamoDB records, SQS and Lambda in us-west-2. Start with an offline evaluation runner. Profile the local service before provisioning a production host.
+Reuse the existing Next.js app, private S3 storage, DynamoDB records, SQS and Lambda in us-west-2. Start with an offline evaluation runner. The on-demand CPU Lambda is the initial deployment. Profile full-length recordings before expanding capacity.
 
 | Component | Responsibility |
 | --- | --- |

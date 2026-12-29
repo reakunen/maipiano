@@ -48,4 +48,27 @@ Both detectors receive the same selection. The Node baseline uses the browser's 
 
 For a local sandbox with the existing test storage, sign-in and checkout setup, run Next.js with the same endpoint and token plus `TRANSCRIPTION_V2=1` and no queue URL. A separate OpenAI key is needed only if enabling GPT. Use authorized clips. The web flow uses temporary S3 storage even in loopback mode. Direct benchmarks stay local.
 
-The service accepts authenticated POST requests to the three route paths. Required headers are a bearer token, `X-Sample-Rate` (44100 or 22050) and `X-Channels` (1 or 2). The body is PCM. The response contract is in [performance.ts](../lib/performance.ts). The worker imposes a four-minute service deadline. Before exposing this beyond a workstation, provide private authenticated HTTPS ingress, request limits, supervised processes, resource limits and capacity tests. Keep payloads out of access logs. The repository does not provision a model host.
+The service accepts authenticated POST requests to the three route paths. Required headers are a bearer token, `X-Sample-Rate` (44100 or 22050) and `X-Channels` (1 or 2). The body is PCM. The response contract is in [performance.ts](../lib/performance.ts). The worker imposes a four-minute service deadline. Before exposing this beyond a workstation, provide private authenticated HTTPS ingress, request limits, supervised processes, resource limits and capacity tests. Keep payloads out of access logs. For AWS, use the private Lambda instead of exposing this HTTP server.
+
+## Private AWS runtime
+
+The AWS path runs this detector on demand in a separate ARM64 Python 3.12 Lambda. It has no public URL. Only the queue worker needs invoke permission. The worker sends the validated temporary object key, route, channel count and byte size. The model reads the selection from S3 and returns timed events synchronously. Only packaged libraries and weights are cached in local storage. A new execution environment downloads the pinned archive, verifies its SHA-256 digest before extraction and loads the model. No OpenAI key is present in the model function.
+
+To reproduce the package, populate the verified model cache above and install uv. From the repository root use a fresh directory outside the checkout. Set `PRIVATE_BUCKET` to the existing private bucket. Keep the published archive for rollback while the corresponding model revision can be invoked.
+
+```sh
+out="$(mktemp -d)/inference"
+bash scripts/package-inference.sh "$out"
+digest="$(cat "$out/digest")"
+aws --profile maipiano --region us-west-2 s3 cp "$out/model.tar.gz" \
+  "s3://$PRIVATE_BUCKET/infra/maipiano-inference/$digest.tar.gz" --sse AES256
+aws --profile maipiano --region us-west-2 cloudformation package \
+  --template-file infra/inference.yaml --output-template-file "$out/template.yaml" \
+  --s3-bucket "$PRIVATE_BUCKET" --s3-prefix infra/maipiano-inference
+aws --profile maipiano --region us-west-2 cloudformation deploy \
+  --stack-name maipiano-inference --template-file "$out/template.yaml" \
+  --parameter-overrides PrivateBucket="$PRIVATE_BUCKET" RuntimeDigest="$digest" \
+  --capabilities CAPABILITY_IAM
+```
+
+Pass the stack's `ModelArn` output as `PianoModelArn` when deploying the background stack. The worker invokes this function only when the user selects a specialist. It reads aligned PCM byte ranges of up to 30 seconds. The worker merges overlapping sections before optional review. Disable the Vercel web flags and redeploy the web app to stop accepting new jobs before reverting the worker. Keep active jobs and their artifacts until they finish. Monitor the latency, memory and failure rates of both functions, especially on the longest permitted clips.

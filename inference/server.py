@@ -52,7 +52,7 @@ class Detector:
         if np.mean(mono**2) < .01 * power.max():
             mono = samples[power.argmax()]
         if not np.any(np.abs(mono) > .0001):
-            raise ValueError('Silent recording')
+            return dict(version=1, beats=[], notes=[], pedals=[])
         notes = []
         piano = resample_poly(mono, 16000, rate)
         # Preserve timing evidence from the full mix even when separating stems.

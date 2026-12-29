@@ -11,6 +11,10 @@ Parameters:
     Type: String
     Description: Secrets Manager ARN for the OpenAI key stored as a plain SecretString.
     AllowedPattern: 'arn:aws:secretsmanager:us-west-2:[0-9]{12}:secret:[a-zA-Z0-9/_+=.@-]+'
+  PianoModelArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '(^$|arn:aws:lambda:us-west-2:[0-9]{12}:function:maipiano-inference-PianoModel-[a-zA-Z0-9]+)'
   PianoInferenceUrl:
     Type: String
     Default: ''
@@ -27,6 +31,7 @@ Parameters:
     Description: Shared monthly review budget in USD. Match OPENAI_MONTHLY_BUDGET_USD in the web app.
 
 Conditions:
+  UsePrivateModel: !Not [!Equals [!Ref PianoModelArn, '']]
   UsePianoService: !And
     - !Not [!Equals [!Ref PianoInferenceUrl, '']]
     - !Not [!Equals [!Ref PianoTokenSecretArn, '']]
@@ -112,6 +117,12 @@ Resources:
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
+              - !If
+                - UsePrivateModel
+                - Effect: Allow
+                  Action: lambda:InvokeFunction
+                  Resource: !Ref PianoModelArn
+                - !Ref AWS::NoValue
               - Effect: Allow
                 Action: [sqs:ReceiveMessage, sqs:DeleteMessage, sqs:GetQueueAttributes]
                 Resource: !GetAtt ReviewQueue.Arn
@@ -159,6 +170,7 @@ Resources:
         LogGroup: !Ref WorkerLogs
       Environment:
         Variables:
+          PIANO_MODEL_ARN: !Ref PianoModelArn
           PIANO_INFERENCE_URL: !If [UsePianoService, !Ref PianoInferenceUrl, '']
           PIANO_INFERENCE_TOKEN: !If [UsePianoService, !Sub '{{resolve:secretsmanager:${PianoTokenSecretArn}:SecretString}}', '']
           S3_BUCKET: !Ref PrivateBucket

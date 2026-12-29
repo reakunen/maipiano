@@ -34,9 +34,9 @@ function mono22(pcm: ArrayBuffer, channels: 1 | 2) {
   return output.buffer
 }
 
-export async function runPipeline(pcm: ArrayBuffer, draft: Score, opts?: JobOptions) {
+export async function runPipeline(pcm: ArrayBuffer, draft: Score, opts?: JobOptions, key?: string) {
   if (opts?.specialist) {
-    const performance = await infer(pcm, opts.specialist, 44100, opts.channels)
+    const performance = await infer(pcm, opts.specialist, 44100, opts.channels, key)
     const mix = opts.specialist === 'arrange'
     const score = scorePerformance(draft, performance, mix)
     // The isolated piano can legitimately cover just part of a recording.

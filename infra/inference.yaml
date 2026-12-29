@@ -1,0 +1,59 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: MaiPiano private CPU inference for paid recording jobs
+Parameters:
+  PrivateBucket:
+    Type: String
+    AllowedPattern: '[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]'
+  RuntimeDigest:
+    Type: String
+    AllowedPattern: '[0-9a-f]{64}'
+Resources:
+  ModelLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 14
+  ModelRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ReadTemporarySelections
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt ModelLogs.Arn
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}/infra/maipiano-inference/${RuntimeDigest}.tar.gz'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}/app/reviews/*/*/audio.pcm'
+  PianoModel:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../dist/inference/
+      Handler: handler.handler
+      Runtime: python3.12
+      Architectures: [arm64]
+      Role: !GetAtt ModelRole.Arn
+      MemorySize: 3008
+      EphemeralStorage:
+        Size: 3072
+      Timeout: 540
+      LoggingConfig:
+        LogGroup: !Ref ModelLogs
+      Environment:
+        Variables:
+          S3_BUCKET: !Ref PrivateBucket
+          RUNTIME_SHA256: !Ref RuntimeDigest
+Outputs:
+  ModelArn:
+    Value: !GetAtt PianoModel.Arn
