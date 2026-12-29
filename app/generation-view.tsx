@@ -104,7 +104,7 @@ export function GenerationView() {
             score,
             detectedTempo: local.bpm,
             review: draft.hybrid && !hybrid ? 'unavailable' : undefined,
-            reference: referenceURL(draft.reference),
+            reference: draft.reference ? referenceURL(draft.reference) : undefined,
           },
           hybrid ? encodePCM(samples) : undefined,
         )

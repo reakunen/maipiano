@@ -5,9 +5,7 @@
 .heading,
 .heading > span,
 .file,
-.field,
-.bottom,
-.export {
+.field {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -20,16 +18,12 @@
   font-size: 14px;
   font-weight: 600;
 }
-.back:hover,
-.reference a {
+.back:hover {
   text-decoration: underline;
 }
-.heading,
-.bottom {
+.heading {
   justify-content: space-between;
   gap: 24px;
-}
-.heading {
   align-items: end;
   margin-bottom: 24px;
 }
@@ -178,21 +172,10 @@
   right: 12px;
   pointer-events: none;
 }
-.bottom {
+.export {
   border-top: 1px solid var(--line);
   padding-top: 24px;
-  align-items: flex-start;
-}
-.reference {
-  width: min(48%, 480px);
-}
-.reference .field {
-  margin: 0 0 8px;
-}
-.reference a {
-  color: var(--violet);
-}
-.export {
+  justify-content: end;
   display: grid;
   grid-template-columns: auto minmax(230px, 280px);
   gap: 12px 24px;
@@ -224,14 +207,10 @@
     grid-template-columns: 1fr 1fr;
     gap: 16px;
   }
-  .heading,
-  .bottom {
+  .heading {
     flex-direction: column;
     align-items: stretch;
     gap: 12px;
-  }
-  .reference {
-    width: 100%;
   }
   .export {
     justify-content: space-between;
@@ -283,10 +262,8 @@
   .fields label:nth-child(-n + 2) {
     grid-column: 1/-1;
   }
-  .bottom {
-    padding-top: 16px;
-  }
   .export {
+    padding-top: 16px;
     grid-template-columns: 100%;
     gap: 8px;
   }

@@ -28,15 +28,13 @@ Use this as the product brief. [Architecture](architecture.md) tracks implemente
 - Offer visual MusicXML corrections from personal scores and a local file picker in My Library. Keep import, engraving, edits, undo, redo and export in the browser. Keep the original unchanged. Only sync a new copy to an account after the user chooses to save it.
 - Select a note on the page or with the keyboard. Correct pitch, timing, staff and duration or remove a detection. Keep the engraved preview, MusicXML and PDF consistent. Explain input and notation limits before import.
 
-## P1 · Paste a YouTube or Spotify link
+## Recording sources
 
-The requested experience starts with a pasted track or video link and ends with a score. Save the link as a reference and ask for a matching recording the customer can supply or access through an authorized file library. Keep the link out of model input. A URL alone cannot start transcription. No MP3 conversion is required for supported uploads.
-
-Do not download, extract, record or send streaming content to GPT. [YouTube API policies, III.I.7](https://developers.google.com/youtube/terms/developer-policies) restrict audio separation. [Spotify Developer Policy, III.13–14](https://developer.spotify.com/policy) prohibits analysis and AI ingestion. Link-only processing depends on a separately authorized audio source and provider permissions. Future file-library matching must confirm the selected recording before submission.
+Transcribe and the MP3 converter use uploaded files. Neither form offers a Spotify or YouTube link field. Keep existing bookmarks on older scores private and out of model input. Do not fetch streaming audio.
 
 ## P1 · MP3 converter
 
-Offer a standalone `/mp3-converter` linked from Transcribe and storefront footers outside Home. Keep it out of the navbar. Accept local audio or video, including MP3, up to ten minutes and 100 MB. Support loop preview, fades, output filename and bitrate selection. Preview a waveform, trim by dragging or entering times and convert the selection or the full recording locally to MP3. Offer downloads for all selections. Allow a handoff to the playing-level prompt for selections up to five minutes, carrying through any optional Spotify or YouTube bookmark. Conversion must work without sign-in, uploads to third parties or paid AI calls. No URL-only media extraction. Verify mono, stereo, duration, invalid files and privacy.
+Offer a standalone `/mp3-converter` linked from Transcribe and storefront footers outside Home. Keep it out of the navbar. Accept local audio or video, including MP3, up to ten minutes and 100 MB. Support loop preview, fades, output filename and bitrate selection. Preview a waveform, trim by dragging or entering times and convert the selection or the full recording locally to MP3. Offer downloads for all selections. Allow a handoff to the playing-level prompt for selections up to five minutes. Conversion must work without sign-in, uploads to third parties or paid AI calls. No URL-only media extraction. Verify mono, stereo, duration, invalid files and privacy.
 
 ## P1 · Discovery and pricing
 

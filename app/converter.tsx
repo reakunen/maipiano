@@ -9,11 +9,9 @@ import {
   CloudUpload,
   Download,
   FileMusic,
-  Link2,
   LockKeyhole,
   Music2,
 } from 'lucide-react'
-import { referenceURL } from '@/lib/reference'
 import {
   bitrates,
   convertMP3,
@@ -56,7 +54,6 @@ export function Converter() {
   const [url, setURL] = useState('')
   const [progress, setProgress] = useState<number>()
   const [error, setError] = useState('')
-  const [link, setLink] = useState(converterDraft?.reference ?? '')
   const [drag, setDrag] = useState(false)
   const ref = useRef<HTMLInputElement>(null)
   const abort = useRef<AbortController>(null)
@@ -115,9 +112,6 @@ export function Converter() {
       setProgress(undefined)
     }
   }
-  const reference = referenceURL(link.trim())
-  const invalid = !!link.trim() && !reference
-  const spotify = reference && /(^|\.)spotify\.(com|link)$/.test(new URL(reference).hostname)
   const seconds = trim ? trim.end - trim.start : (audio?.duration ?? 0)
   const downloadOnly = seconds > 5 * 60
   const suggested = (file?.name.replace(/\.[^.]+$/, '') || 'Audio') + (trim ? '-clip' : '')
@@ -264,85 +258,48 @@ export function Converter() {
           {setting('fadeOut', 'Fade out', fades)}
         </div>
       </fieldset>
-      <div className={styles.bottom}>
-        <div className={styles.reference}>
-          <label className={styles.field}>
-            <Link2 size={17} />
-            <input
-              type="url"
-              aria-label="Optional reference link"
-              placeholder="Spotify or YouTube link (optional)"
-              value={link}
-              onChange={(e) => setLink(e.target.value)}
-            />
-          </label>
-          <small aria-live="polite">
-            {invalid ? (
-              'Enter a valid HTTPS link to Spotify or YouTube.'
-            ) : !reference ? (
-              'Links are bookmarks for sheet music. Conversion uses your file.'
-            ) : file ? (
-              <>
-                The {spotify ? 'Spotify' : 'YouTube'} link is a bookmark. Conversion uses the selected file.
-              </>
-            ) : spotify ? (
-              'Spotify links are bookmarks only. Choose your original recording above to make an MP3.'
-            ) : (
-              <>
-                Your own upload? Download the MP4 from{' '}
-                <a href="https://studio.youtube.com/" target="_blank" rel="noopener noreferrer">
-                  YouTube Studio
-                </a>{' '}
-                and choose it above.
-              </>
-            )}
-          </small>
-        </div>
-        <div className={styles.export}>
-          {seconds > 0 && (
-            <div className={styles.summary}>
-              <strong>{timestamp(seconds)}</strong>
-              <small>{result ? mb(result.size) : '≈ ' + mb(seconds * options.bitrate * 125)}</small>
-            </div>
-          )}
-          <div className={styles.buttons}>
-            {busy ? (
-              <>
-                <small role="status">Converting · {Math.round(progress * 100)}%</small>
-                <progress value={progress} max={1} />
-                <button className="inline-link" onClick={() => abort.current?.abort()}>
-                  Cancel conversion
-                </button>
-              </>
-            ) : result && url ? (
-              <>
-                <a className="btn primary full" href={url} download={filename}>
-                  <Download size={18} /> Download MP3
-                </a>
-                {!downloadOnly && (
-                  <button
-                    className="inline-link"
-                    disabled={invalid || !ready}
-                    onClick={() =>
-                      transcribeMP3(new File([result], filename, { type: result.type }), link.trim())
-                    }
-                  >
-                    <Music2 size={16} /> Use MP3 for sheet music
-                  </button>
-                )}
-              </>
-            ) : (
-              <button className="btn primary full" disabled={!audio} onClick={convert}>
-                {trim ? 'Convert clip to MP3' : 'Convert to MP3'}
-              </button>
-            )}
+      <div className={styles.export}>
+        {seconds > 0 && (
+          <div className={styles.summary}>
+            <strong>{timestamp(seconds)}</strong>
+            <small>{result ? mb(result.size) : '≈ ' + mb(seconds * options.bitrate * 125)}</small>
           </div>
-          {downloadOnly && (
-            <small className={styles.limit}>
-              For sheet music, trim to 5 minutes or less. You can download the full selection.
-            </small>
+        )}
+        <div className={styles.buttons}>
+          {busy ? (
+            <>
+              <small role="status">Converting · {Math.round(progress * 100)}%</small>
+              <progress value={progress} max={1} />
+              <button className="inline-link" onClick={() => abort.current?.abort()}>
+                Cancel conversion
+              </button>
+            </>
+          ) : result && url ? (
+            <>
+              <a className="btn primary full" href={url} download={filename}>
+                <Download size={18} /> Download MP3
+              </a>
+              {!downloadOnly && (
+                <button
+                  className="inline-link"
+                  disabled={!ready}
+                  onClick={() => transcribeMP3(new File([result], filename, { type: result.type }))}
+                >
+                  <Music2 size={16} /> Use MP3 for sheet music
+                </button>
+              )}
+            </>
+          ) : (
+            <button className="btn primary full" disabled={!audio} onClick={convert}>
+              {trim ? 'Convert clip to MP3' : 'Convert to MP3'}
+            </button>
           )}
         </div>
+        {downloadOnly && (
+          <small className={styles.limit}>
+            For sheet music, trim to 5 minutes or less. You can download the full selection.
+          </small>
+        )}
       </div>
     </section>
   )

@@ -15,7 +15,7 @@ type Shop = {
   libraryUnavailable: boolean
   transcription: ReactNode
   converterDraft?: Draft
-  transcribeMP3: (file: File, reference: string) => void
+  transcribeMP3: (file: File) => void
   generate: (item: Upload, pcm?: ArrayBuffer) => Promise<void>
   openAccount: () => void
   card: (piece: Piece) => ReactNode

@@ -247,14 +247,10 @@
 }
 .labels {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: end;
   gap: 12px 20px;
   margin-top: 16px;
-}
-.labels :global(.inline-link) {
-  min-height: 44px;
-  font-size: 14px;
 }
 .labels label,
 .option {
@@ -263,7 +259,6 @@
   font-weight: 600;
   font-size: 14px;
 }
-.recording :global(.ref) input,
 .labels input,
 .option select {
   display: block;
@@ -294,13 +289,11 @@
   pointer-events: none;
 }
 .labels input:hover,
-.option select:hover,
-.recording :global(.ref) input:hover {
+.option select:hover {
   border-color: var(--muted);
 }
 .labels input:focus-visible,
-.option select:focus-visible,
-.recording :global(.ref) input:focus-visible {
+.option select:focus-visible {
   outline: 2px solid var(--violet);
   outline-offset: 2px;
 }
@@ -506,12 +499,7 @@
     grid-column: 1 / -1;
   }
   .labels {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 4px 16px;
-  }
-  .labels :global(.inline-link) {
-    grid-column: 1 / -1;
-    justify-self: start;
   }
   .tools {
     column-gap: 16px;
@@ -539,12 +527,6 @@
   .tools {
     justify-content: space-between;
     row-gap: 0;
-  }
-  .sample {
-    width: 100%;
-    justify-content: center;
-    border-bottom: 1px solid var(--line);
-    margin-bottom: 4px;
   }
   .tools :global(.inline-link) {
     font-size: 13px;
@@ -608,12 +590,6 @@
   .settings,
   .labels {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .tools {
-    flex-direction: column;
-  }
-  .tools :global(.inline-link) {
-    justify-content: center;
   }
 }
 @media (prefers-reduced-motion: reduce) {

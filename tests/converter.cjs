@@ -36,7 +36,6 @@ async function openConverter(page) {
 exports.verifyConverterHandoff = async function verifyConverterHandoff(page) {
   const button = (name) => page.getByRole('button', { name, exact: true })
   await openConverter(page)
-  await page.getByLabel('Optional reference link').fill('https://open.spotify.com/track/example')
   await page.locator('main input[type=file]').setInputFiles({
     name: 'Silent.wav',
     mimeType: 'audio/wav',
@@ -44,12 +43,10 @@ exports.verifyConverterHandoff = async function verifyConverterHandoff(page) {
   })
   await button('Convert to MP3').click()
   await button('Use MP3 for sheet music').click()
-  await expect(page.getByRole('textbox', { name: 'Reference link', exact: true })).toHaveValue(
-    'https://open.spotify.com/track/example',
-  )
   await expect(page.locator('.drop strong')).toContainText('.mp3')
   await expect(page.getByRole('radio')).toHaveCount(3)
   await expect(page).toHaveURL(/\/transcribe$/)
+  await expect(page.locator('main input[type=url]')).toHaveCount(0)
   await page.locator('.logo').click()
 }
 
@@ -68,16 +65,7 @@ async function run() {
     })
     await openConverter(page)
     const input = page.locator('input[type=file]')
-    const reference = page.getByLabel('Optional reference link')
-    await reference.fill('https://youtu.be/example')
-    await expect(page.getByRole('link', { name: 'YouTube Studio' })).toHaveAttribute(
-      'href',
-      'https://studio.youtube.com/',
-    )
-    await expect(button('Convert to MP3')).toBeDisabled()
-    await reference.fill('https://open.spotify.com/track/example')
-    await expect(page.getByText(/Spotify links are bookmarks only/)).toBeVisible()
-    await expect(page.getByRole('link', { name: 'YouTube Studio' })).toHaveCount(0)
+    await expect(page.locator('main input[type=url]')).toHaveCount(0)
     await expect(button('Convert to MP3')).toBeDisabled()
     await input.setInputFiles({
       name: 'Unreadable.wav',

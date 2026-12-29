@@ -5,7 +5,6 @@ import {
   AudioLines,
   CircleHelp,
   Check,
-  Link2,
   Music2,
   Download,
   LockKeyhole,
@@ -159,8 +158,6 @@ function RecordingForm({
   const [sample, setSample] = useState<SampleSettings | undefined>(draft?.sample)
   const sampleRequest = useRef(0)
   const [drag, setDrag] = useState(false)
-  const [link, setLink] = useState(draft?.reference ?? '')
-  const [showLink, setShowLink] = useState(!!draft?.reference)
   const [error, setError] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const abort = useRef<AbortController | null>(null)
@@ -243,7 +240,6 @@ function RecordingForm({
     setComposer('')
     setError('')
   }
-  const reference = showLink ? link.trim() : ''
   const settings = useMemo(
     () => ({
       file,
@@ -251,7 +247,6 @@ function RecordingForm({
       recordingType,
       level,
       hybrid: review && !!audioReview,
-      reference,
       sample,
       title: name,
       composer,
@@ -266,7 +261,6 @@ function RecordingForm({
       level,
       review,
       audioReview,
-      reference,
       sample,
       name,
       composer,
@@ -305,8 +299,6 @@ function RecordingForm({
   async function run(usePlan = false) {
     if (!owner) return signIn(settings)
     if (!file || !audio || !recordingType || !level || checking) return
-    if (reference && !referenceURL(reference))
-      return setError('Enter a valid HTTPS link to Spotify or YouTube.')
     setError('')
     const controller = new AbortController()
     abort.current = controller
@@ -508,18 +500,6 @@ function RecordingForm({
               {loadingSample ? 'Preparing…' : 'Try a sample'}
             </button>
           )}
-          <button
-            className="inline-link"
-            aria-expanded={showLink}
-            aria-label={showLink ? 'Remove reference link' : 'Add Spotify or YouTube link'}
-            onClick={() => {
-              setShowLink(!showLink)
-              setError('')
-            }}
-          >
-            <Link2 size={16} />
-            {showLink ? 'Remove reference link' : 'Add Spotify or YouTube link'}
-          </button>
           {!file && (
             <Link
               className="inline-link"
@@ -531,24 +511,6 @@ function RecordingForm({
             </Link>
           )}
         </div>
-        {showLink && (
-          <div className="ref">
-            <input
-              type="url"
-              value={link}
-              onChange={(e) => setLink(e.target.value)}
-              placeholder="Paste a Spotify or YouTube link"
-              aria-label="Reference link"
-            />
-            <small>
-              {link.trim() && !referenceURL(link.trim())
-                ? 'Enter a valid HTTPS link to Spotify or YouTube.'
-                : file
-                  ? 'The link is saved with your score. Only the uploaded file is transcribed.'
-                  : 'Add your own recording above. The link is saved as a reference.'}
-            </small>
-          </div>
-        )}
       </div>
       {audio && (
         <fieldset className={offer.sources}>
@@ -712,12 +674,7 @@ function RecordingForm({
         )}
         <button
           className="btn primary full"
-          disabled={
-            checking ||
-            (!!file && !audio) ||
-            (!!owner && (!file || !recordingType || !level)) ||
-            !!(showLink && link.trim() && !referenceURL(link.trim()))
-          }
+          disabled={checking || (!!file && !audio) || (!!owner && (!file || !recordingType || !level))}
           onClick={() => run()}
         >
           <FileMusic size={18} aria-hidden="true" />

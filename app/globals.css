@@ -277,8 +277,7 @@ nav a.active:after,
 .clear-recent:hover {
   text-decoration: underline;
 }
-.search:focus-within,
-.ref input:focus {
+.search:focus-within {
   outline: 2px solid var(--violet);
   background: var(--panel);
 }
@@ -1142,17 +1141,6 @@ dialog small {
 dialog .inline-link {
   font-size: 14px;
 }
-.ref {
-  margin-top: 16px;
-}
-.ref input {
-  width: 100%;
-  border: 1px solid var(--line);
-  padding: 12px 12px;
-  border-radius: 10px;
-  font-size: 15px;
-  margin-bottom: 8px;
-}
 .note {
   font-size: 13px;
   gap: 8px;
@@ -1539,9 +1527,6 @@ dialog h3 {
   }
   .downloads {
     gap: 4px;
-  }
-  .ref input {
-    font-size: 16px;
   }
 }
 @media (max-width: 375px) {

@@ -619,8 +619,8 @@ export function Storefront({
             card,
             generate: (item, pcm) => save(item, pcm, true),
             converterDraft,
-            transcribeMP3: (file, reference) => {
-              const next = { file, reference, hybrid: false }
+            transcribeMP3: (file) => {
+              const next = { file, hybrid: false }
               if (!owner) return void signInToTranscribe(next)
               setDraft(next)
               resetForm((key) => key + 1)

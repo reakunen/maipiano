@@ -13,7 +13,7 @@ export type Draft = {
   title?: string
   composer?: string
   hybrid: boolean
-  reference: string
+  reference?: string // Older checkout snapshots may still include a bookmark.
   sample?: SampleSettings
 }
 
