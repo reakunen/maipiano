@@ -21,6 +21,7 @@ globalThis.fetch = async (input, init) => {
   assert.ok(!JSON.stringify(payload).includes('My test.mp3'))
   assert.equal(payload.text.format.strict, true)
   assert.equal(payload.text.format.schema.additionalProperties, false)
+  assert.match(payload.instructions, calls === 0 ? /Reduce the mix/ : /One instrument plays alone/)
   if (++calls > 1) return Response.json({ error: { code: 'credit_balance_exhausted' } }, { status: 429 })
   assert.ok(!JSON.stringify(payload).includes('Test pianist'))
   assert.match(payload.input[0].content[1].text, /Hints .*: \[\[/)

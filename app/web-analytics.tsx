@@ -1,6 +1,7 @@
 'use client'
 
 import { Analytics, type BeforeSendEvent } from '@vercel/analytics/next'
+import { isSheetId } from '@/lib/sheets'
 import { siteOrigin } from '@/lib/site'
 
 export function sanitizePageview(event: BeforeSendEvent) {
@@ -9,6 +10,8 @@ export function sanitizePageview(event: BeforeSendEvent) {
   url.search = ''
   url.hash = ''
   if (url.pathname.startsWith('/library/')) url.pathname = '/library/[id]'
+  if (url.pathname.startsWith('/scores/') && isSheetId(url.pathname.split('/')[2]))
+    url.pathname = '/scores/[id]'
   return { ...event, url: url.href }
 }
 

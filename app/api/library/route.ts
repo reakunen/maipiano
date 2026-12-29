@@ -5,32 +5,10 @@ import { account, failure, json, sameSite } from '@/lib/account'
 import { collection } from '@/lib/collection'
 import { likeCounts } from '@/lib/likes'
 import { catalog } from '@/lib/catalog'
-
-import { playingLevels, pianoStyles, scoreLayouts } from '@/lib/score'
+import { scoreSchema as score } from '@/lib/score-schema'
 import { referenceURL } from '@/lib/reference'
+
 const id = z.uuid()
-const note = z.object({
-  pitch: z.number().int().min(0).max(127),
-  start: z.number().min(0).max(1800),
-  duration: z.number().positive().max(1800),
-  velocity: z.number().min(0).max(1),
-  staff: z.union([z.literal(1), z.literal(2)]).optional(),
-})
-const score = z
-  .object({
-    title: z.string().trim().min(1).max(100),
-    level: z.enum(playingLevels).optional(),
-    style: z.enum(pianoStyles).optional(),
-    layout: z.enum(scoreLayouts).optional(),
-    pickup: z.boolean().optional(),
-    composer: z.string().max(100),
-    beats: z.number().int().min(2).max(12),
-    denominator: z.union([z.literal(4), z.literal(8)]).optional(),
-    fifths: z.number().int().min(-7).max(7).optional(),
-    bpm: z.number().min(25).max(350),
-    notes: z.array(note).min(1).max(24000),
-  })
-  .refine((s) => s.notes.every((n) => ((n.start + n.duration) * 60) / s.bpm <= 310))
 const document = z.object({
   id,
   review: z.literal('unavailable').optional(),

@@ -180,3 +180,25 @@ export async function readPCM(key: string, limit: number) {
   if (bytes.length !== ContentLength) throw new Error('Incomplete audio')
   return new Uint8Array(bytes).buffer
 }
+
+type SheetAsset = 'cover' | 'pdf'
+export function sheetKey(owner: string, id: string, asset: SheetAsset) {
+  if (!/^[a-f0-9-]{36}$/i.test(id)) throw new Error('Invalid sheet')
+  return namespace(owner) + '/exports/' + id + '/sheet/' + (asset === 'pdf' ? 'score.pdf' : 'cover.jpg')
+}
+export async function writeSheetAsset(owner: string, id: string, asset: SheetAsset, body: Buffer) {
+  await client().send(
+    new PutObjectCommand({
+      ...object(sheetKey(owner, id, asset)),
+      Body: body,
+      ContentType: asset === 'pdf' ? 'application/pdf' : 'image/jpeg',
+      CacheControl: 'private, no-store',
+      IfNoneMatch: '*',
+    }),
+  )
+}
+export async function readSheetAsset(owner: string, id: string, asset: SheetAsset) {
+  const { Body } = await client().send(new GetObjectCommand(object(sheetKey(owner, id, asset))))
+  if (!Body) throw new Error('Missing sheet')
+  return Body.transformToByteArray()
+}

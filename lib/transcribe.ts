@@ -1,5 +1,6 @@
 import { sampleRate } from './notation'
-import type { PlayingLevel, Score } from './score'
+import { pianoReduction } from './recording-type'
+import type { PlayingLevel, Score, RecordingType } from './score'
 
 type Recognition = Pick<Score, 'bpm' | 'notes' | 'fifths'>
 export type SampleSettings = Pick<Score, 'bpm' | 'beats' | 'denominator' | 'composer' | 'fifths'> & {
@@ -115,7 +116,12 @@ export async function transcribe(
   order: string,
   onProgress: (fraction: number) => void,
   signal?: AbortSignal,
-  options?: { capture?: (mono: Float32Array) => void; sample?: SampleSettings; level?: PlayingLevel },
+  options?: {
+    capture?: (mono: Float32Array) => void
+    sample?: SampleSettings
+    level?: PlayingLevel
+    recordingType?: RecordingType
+  },
 ): Promise<Score> {
   signal?.throwIfAborted()
   onProgress(0.01)
@@ -156,6 +162,8 @@ export async function transcribe(
       beats: options?.sample?.beats ?? 4,
       denominator: options?.sample?.denominator ?? 4,
       ...transcription,
+      recordingType: options?.recordingType,
+      notes: options?.recordingType === 'mix' ? pianoReduction(transcription.notes) : transcription.notes,
       fifths: options?.sample?.fifths ?? transcription.fifths,
     }
   } finally {

@@ -1,11 +1,12 @@
 import { del, get, set, keys, createStore, promisifyRequest } from 'idb-keyval'
-import type { PlayingLevel, ScoreLayout, PianoStyle } from './score'
+import type { RecordingType, PlayingLevel, ScoreLayout, PianoStyle } from './score'
 import type { SampleSettings, Trim } from './transcribe'
 
 export type Draft = {
   file?: File
   trim?: Trim
   digest?: string
+  recordingType?: RecordingType
   level?: PlayingLevel
   style?: PianoStyle
   layout?: ScoreLayout

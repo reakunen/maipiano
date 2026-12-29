@@ -77,7 +77,7 @@ test('reject incomplete responses, refusals, and unexpected model output', async
     { type: 'message', content: [{ type: 'output_text', text: JSON.stringify(value) }] },
   ]
   let data
-  t.mock.method(globalThis, 'fetch', async () => Response.json(data))
+  const request = t.mock.method(globalThis, 'fetch', async () => Response.json(data))
   for (data of [
     { status: 'incomplete', output: output(valid) },
     { status: 'completed', output: [{ type: 'message', content: [{ type: 'refusal' }] }] },
@@ -92,6 +92,15 @@ test('reject incomplete responses, refusals, and unexpected model output', async
     await analyzeAudio(pcm, draft, new AbortController().signal),
     hybridScore(draft, valid, pcm.byteLength),
   )
+  for (const [recordingType, match] of [
+    ['solo', /One instrument plays alone/],
+    ['mix', /Reduce the mix/],
+    ['unsure', /Listen for a solo performance or a mix/],
+  ]) {
+    const result = await analyzeAudio(pcm, { ...draft, recordingType }, new AbortController().signal)
+    assert.equal(result.recordingType, recordingType)
+    assert.match(JSON.parse(request.mock.calls.at(-1).arguments[1].body).instructions, match)
+  }
 })
 
 test('OpenAI credit and rate failures are classified without exposing provider details', async (t) => {

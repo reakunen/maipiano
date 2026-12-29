@@ -1,6 +1,7 @@
 // Run against a fresh production build. These HTTP stand-ins are test processes only.
 import { checkoutFixture } from './checkout-fixture.mjs'
 import { verifyTranscription } from './flows.cjs'
+import { sheetUploads } from './sheet-uploads.mjs'
 import { passwordFlows } from './password-flows.mjs'
 import { fixture } from './s3-fixture.mjs'
 import { createHash, randomBytes } from 'node:crypto'
@@ -242,6 +243,7 @@ try {
     403,
   )
   console.log('Firebase Google popup, token checks, session and account boundaries passed')
+  await sheetUploads(page, origin, browser, user)
   await page.getByRole('link', { name: 'MaiPiano.com home' }).click()
   const save = button('Save to favorites: Clair de Lune')
   const remove = button('Remove from favorites: Clair de Lune')
@@ -307,6 +309,15 @@ try {
     await expect(trimEnd).toHaveAttribute('aria-valuetext', '0:04.1')
   }
   await checkClip()
+  const mix = page.getByRole('radio', { name: 'Multiple instruments' })
+  await expect(mix).not.toBeChecked()
+  await mix.check()
+  await page.screenshot({ path: 'test-results/workbench/sources.png', fullPage: true })
+  await page.setViewportSize({ width: 375, height: 812 })
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+  await page.getByRole('group', { name: 'What’s in your recording?' }).scrollIntoViewIfNeeded()
+  await page.screenshot({ path: 'test-results/workbench/sources-mobile.png' })
+  await page.setViewportSize({ width: 1280, height: 800 })
   const sendAudio = page.getByLabel(/Send audio to OpenAI/)
   await expect(sendAudio).not.toBeChecked()
   await sendAudio.check()
@@ -325,6 +336,7 @@ try {
     await expect(pay).toBeVisible()
     if (cancelFirst) {
       await page.screenshot({ path: 'test-results/paywall.png' })
+      await expect(page.getByText('Multiple instruments', { exact: true })).toBeVisible()
       await expect(page.getByText('0:01.0 to 0:04.1')).toBeVisible()
       await button('Play selection').click()
       await button('Pause selection').click()
@@ -338,6 +350,7 @@ try {
       await page.reload()
       await checkClip()
       await expect(page.getByLabel('Composer / Artist', { exact: true })).toHaveValue('Test pianist')
+      await expect(mix).toBeChecked()
       await expect(sendAudio).toBeChecked()
       const otherTab = await page.context().newPage()
       await otherTab.goto(origin + '/transcribe')
@@ -357,6 +370,7 @@ try {
       await page.getByText('Cancel', { exact: true }).click()
       await checkClip()
       await expect(sendAudio).toBeChecked()
+      await expect(mix).toBeChecked()
       await expect(page.getByLabel('Piano style')).toHaveValue('Jazz piano')
       await expect(page.getByLabel('PDF spacing')).toHaveValue('Spacious')
       assert.equal((await model(checkout.sessions.get('cs_test_0').metadata.order)).status(), 403)
@@ -422,6 +436,8 @@ try {
     buffer: bytes,
   })
   await page.getByRole('radio', { name: 'Advanced' }).check()
+  await expect(button('Create sheet music')).toBeDisabled()
+  await page.getByRole('radio', { name: 'I’m not sure' }).check()
   await button('Create sheet music').click()
   await expect(page).toHaveURL(scoreURL)
   await expect(details).toContainText('Intermediate')
@@ -464,6 +480,7 @@ try {
   const originalId = (await items())[0].id
   assert.equal(originalId, checkout.sessions.get('cs_test_0').metadata.order)
   const originalScore = (await library.get(originalId)).score
+  assert.equal(originalScore.recordingType, 'mix')
   assert.equal(originalScore.style, 'Jazz piano')
   assert.equal(originalScore.bpm, 96)
   assert.equal(originalScore.notes[0].staff, 2)
@@ -532,6 +549,7 @@ try {
     buffer: bytes,
   })
   await sendAudio.check()
+  await page.getByRole('radio', { name: 'One instrument' }).check()
   await page.getByRole('radio', { name: 'Intermediate' }).check()
   await button('Create sheet music').click()
   if (queue) {

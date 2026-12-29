@@ -1,6 +1,10 @@
 import { useMemo, useState, useRef, useEffect, type ReactNode } from 'react'
 import {
   X,
+  Piano,
+  AudioLines,
+  CircleHelp,
+  Check,
   Link2,
   Music2,
   Download,
@@ -18,6 +22,9 @@ import { WaveformSkeleton } from './skeletons'
 import Link from 'next/link'
 import { referenceURL } from '@/lib/reference'
 import {
+  recordingTypes,
+  recordingLabels,
+  type RecordingType,
   playingLevels,
   type PlayingLevel,
   pianoStyles,
@@ -116,6 +123,12 @@ export function UploadForm(props: UploadProps) {
   return <RecordingForm {...props} draft={initial} />
 }
 
+const sources = {
+  solo: { icon: Piano, hint: 'Keep the notes and chords of a solo performance.' },
+  mix: { icon: AudioLines, hint: 'Simplify a band or song with vocals into one piano part.' },
+  unsure: { icon: CircleHelp, hint: 'Use standard note detection in your browser.' },
+}
+
 function RecordingForm({
   draft,
   prepareConversion,
@@ -135,6 +148,7 @@ function RecordingForm({
   const [audio, setAudio] = useState<PreparedAudio>()
   const [trim, setTrim] = useState<Trim | undefined>(draft?.trim)
   const [decodeError, setDecodeError] = useState('')
+  const [recordingType, setRecordingType] = useState<RecordingType | undefined>(draft?.recordingType)
   const [level, setLevel] = useState<PlayingLevel | undefined>(draft?.level)
   const [review, setReview] = useState(!!draft?.hybrid && !!audioReview)
   const [storageError, setStorageError] = useState(false)
@@ -181,6 +195,7 @@ function RecordingForm({
       if (request === sampleRequest.current) {
         choose(new File([audio], 'Für Elise (excerpt).mp3', { type: audio.type }))
         const { composer, bpm, beats, denominator } = score
+        setRecordingType('solo')
         setComposer(composer)
         setName(piece.title)
         setSample({
@@ -204,6 +219,7 @@ function RecordingForm({
     sampleRequest.current++
     setLoadingSample(false)
     setSample(undefined)
+    setRecordingType(undefined)
     if (file) {
       setLevel(undefined)
       setReview(false)
@@ -230,6 +246,7 @@ function RecordingForm({
     () => ({
       file,
       trim,
+      recordingType,
       level,
       hybrid: review && !!audioReview,
       reference,
@@ -240,7 +257,21 @@ function RecordingForm({
       layout,
       digest: audio?.digest,
     }),
-    [file, trim, level, review, audioReview, reference, sample, name, composer, style, layout, audio?.digest],
+    [
+      file,
+      trim,
+      recordingType,
+      level,
+      review,
+      audioReview,
+      reference,
+      sample,
+      name,
+      composer,
+      style,
+      layout,
+      audio?.digest,
+    ],
   )
 
   useEffect(() => {
@@ -271,7 +302,7 @@ function RecordingForm({
 
   async function run() {
     if (!owner) return signIn(settings)
-    if (!file || !audio || !level || checking) return
+    if (!file || !audio || !recordingType || !level || checking) return
     if (reference && !referenceURL(reference))
       return setError('Enter a valid HTTPS link to Spotify or YouTube.')
     setError('')
@@ -322,13 +353,14 @@ function RecordingForm({
       setChecking(false)
     }
   }
-  if (quote && file && level && audio)
+  if (quote && file && recordingType && level && audio)
     return (
       <Checkout
         audio={audio}
         trim={trim}
         title={name.trim() || file.name}
         composer={composer.trim()}
+        recordingType={recordingType}
         level={level}
         style={style}
         layout={layout}
@@ -512,6 +544,42 @@ function RecordingForm({
           </div>
         )}
       </div>
+      {audio && (
+        <fieldset className={offer.sources}>
+          <legend>What’s in your recording?</legend>
+          <div>
+            {recordingTypes.map((value) => {
+              const { icon: Icon, hint } = sources[value]
+              return (
+                <label key={value}>
+                  <input
+                    type="radio"
+                    name="recording-type"
+                    value={value}
+                    required
+                    checked={recordingType === value}
+                    onChange={() => setRecordingType(value)}
+                    aria-label={recordingLabels[value]}
+                    aria-describedby={'source-' + value}
+                  />
+                  <Icon size={24} strokeWidth={1.7} aria-hidden="true" />
+                  <span>
+                    <strong>{recordingLabels[value]}</strong>
+                    <small id={'source-' + value}>
+                      {value === 'unsure' && settings.hybrid
+                        ? 'Let GPT listen for a solo instrument or a mix.'
+                        : hint}
+                    </small>
+                  </span>
+                  <i>
+                    <Check size={13} strokeWidth={3} aria-hidden="true" />
+                  </i>
+                </label>
+              )
+            })}
+          </div>
+        </fieldset>
+      )}
       <div className={offer.settings}>
         <h2>Score settings</h2>
         <fieldset className="playing-level">
@@ -543,7 +611,9 @@ function RecordingForm({
               : level === 'Intermediate'
                 ? 'More rhythmic detail and smaller chords.'
                 : level === 'Advanced'
-                  ? 'All detected notes and chords.'
+                  ? recordingType === 'mix'
+                    ? 'Keep the full piano arrangement.'
+                    : 'All detected notes and chords.'
                   : 'Choose a playing level for this score.'}
           </small>
         </fieldset>
@@ -626,7 +696,7 @@ function RecordingForm({
           disabled={
             checking ||
             (!!file && !audio) ||
-            (!!owner && (!file || !level)) ||
+            (!!owner && (!file || !recordingType || !level)) ||
             !!(showLink && link.trim() && !referenceURL(link.trim()))
           }
           onClick={run}

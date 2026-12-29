@@ -1,5 +1,3 @@
-import type { Piece } from './catalog'
-
 function words(value: string) {
   return (
     value
@@ -42,10 +40,10 @@ function matchCost(term: string, candidates: string[]) {
   return best
 }
 
-export function searchCatalog(catalog: Piece[], query: string) {
+export function searchCatalog<T extends { title: string; composer: string }>(catalog: T[], query: string) {
   const terms = words(query)
   if (!terms.length) return []
-  const matches: { piece: Piece; cost: number }[] = []
+  const matches: { piece: T; cost: number }[] = []
   for (const piece of catalog) {
     const candidates = words(piece.title + ' ' + piece.composer)
     let cost = 0

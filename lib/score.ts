@@ -24,6 +24,13 @@ export const pianoStyleGuide: Record<PianoStyle, string> = {
   Minimalist: 'Even out the dynamics and give each note a short, clear release.',
 }
 export type ScoreLayout = (typeof scoreLayouts)[number]
+export const recordingTypes = ['solo', 'mix', 'unsure'] as const
+export type RecordingType = (typeof recordingTypes)[number]
+export const recordingLabels: Record<RecordingType, string> = {
+  solo: 'One instrument',
+  mix: 'Multiple instruments',
+  unsure: 'I’m not sure',
+}
 export const playingLevels = ['Beginner', 'Intermediate', 'Advanced'] as const
 export type PlayingLevel = (typeof playingLevels)[number]
 
@@ -31,7 +38,8 @@ export type PlayingLevel = (typeof playingLevels)[number]
 export type Score = {
   title: string
   composer: string
-  /** Keep the source notes intact. Reduce them only for playback and export. */
+  recordingType?: RecordingType
+  /** Level reduction applies only to playback and export. */
   level?: PlayingLevel
   style?: PianoStyle
   layout?: ScoreLayout

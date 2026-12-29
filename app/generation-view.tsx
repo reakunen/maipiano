@@ -85,6 +85,7 @@ export function GenerationView() {
         const local = await transcribe(draft.file.name, samples, grant.id, setProgress, signal, {
           sample: draft.sample && draft.trim?.start ? { ...draft.sample, pickupOffset: 0 } : draft.sample,
           level: draft.level,
+          recordingType: draft.recordingType,
         })
         signal.throwIfAborted()
         const score = {

@@ -1,6 +1,10 @@
 'use client'
 
 import Link from 'next/link'
+import { useState } from 'react'
+import { searchCatalog } from '@/lib/catalog-search'
+import { SheetCard, SheetCards, SheetUpload, useSheetList } from './sheet-uploads'
+import styles from './sheet-uploads.module.css'
 import {
   ArrowRight,
   AudioLines,
@@ -93,8 +97,10 @@ export function CollectionView(props: CollectionProps) {
     setSort,
     clear,
   } = useShop()
+  const [adding, setAdding] = useState(false)
   const library = props.view === 'library'
   const liked = props.view === 'favorites'
+  const sheets = useSheetList(library ? store.user?.id : liked ? undefined : 'public')
   if ((library || liked) && !ready) return <LibrarySkeleton library={library} />
   if ((library || liked) && (accountStatus || libraryUnavailable)) {
     return (
@@ -129,13 +135,19 @@ export function CollectionView(props: CollectionProps) {
       </section>
     )
   }
-  const pieces = (props.search?.results ?? catalog).filter((p) => {
+  if (library && !sheets.items) return <LibrarySkeleton />
+  const shared = props.view === 'browse' ? (sheets.items ?? []) : []
+  const matches = props.search ? searchCatalog(shared, props.search.query) : shared
+  const pieces = [...(props.search?.results ?? catalog), ...matches].filter((p) => {
     if (library && !store.owned.includes(p.id)) return false
     if (liked && !favorites.includes(p.id)) return false
     return level === levels[0] || p.level === level
   })
-  if (sort === 'Bundle: low to high') pieces.sort((a, b) => a.price - b.price)
-  if (sort === 'Bundle: high to low') pieces.sort((a, b) => b.price - a.price)
+  const total = pieces.length
+  if (sort === 'Bundle: low to high' || sort === 'Bundle: high to low') {
+    const direction = sort === 'Bundle: low to high' ? 1 : -1
+    pieces.sort((a, b) => direction * (('price' in a ? a.price : 0) - ('price' in b ? b.price : 0)))
+  }
   if (sort === 'Title A–Z') pieces.sort((a, b) => a.title.localeCompare(b.title))
 
   return (
@@ -150,8 +162,7 @@ export function CollectionView(props: CollectionProps) {
       {props.search && (
         <div className="search-summary">
           <span role="status">
-            {pieces.length} {pieces.length === 1 ? 'piece' : 'pieces'} for{' '}
-            <strong>“{props.search.query}”</strong>
+            {total} {total === 1 ? 'piece' : 'pieces'} for <strong>“{props.search.query}”</strong>
           </span>
           <Link href="/browse" onClick={clear}>
             Clear search
@@ -164,11 +175,28 @@ export function CollectionView(props: CollectionProps) {
             <p className="identity">
               Signed in as {store.user?.email} <button onClick={openAccount}>Manage account</button>
             </p>
-            <a className="inline-link" href="/editor">
-              <FileMusic size={17} />
-              Open MusicXML editor
-            </a>
+            <div className={styles.tools}>
+              <a className="inline-link" href="/editor">
+                <FileMusic size={17} /> Open MusicXML editor
+              </a>
+              <button className="btn secondary" aria-expanded={adding} onClick={() => setAdding(!adding)}>
+                <UploadIcon size={16} />
+                Upload sheet music
+              </button>
+            </div>
           </div>
+          {adding && store.user && (
+            <SheetUpload key={store.user.id} owner={store.user.id} close={() => setAdding(false)} />
+          )}
+          {sheets.error}
+          {!!sheets.items?.length && (
+            <>
+              <h2>Uploaded sheet music</h2>
+              <div className="grid">
+                <SheetCards items={sheets.items} library />
+              </div>
+            </>
+          )}
           <h2>Transcriptions</h2>
           {uploads.length ? (
             <div className="grid personal">
@@ -207,8 +235,15 @@ export function CollectionView(props: CollectionProps) {
           </label>
         </div>
       )}
+      {props.view === 'browse' && sheets.error}
       {pieces.length ? (
-        <div className="grid">{pieces.map(card)}</div>
+        <div className="grid">
+          {pieces.map((piece) =>
+            'price' in piece ? card(piece) : <SheetCard key={piece.id} item={piece} />,
+          )}
+        </div>
+      ) : props.view === 'browse' && !sheets.items ? (
+        <CardSkeletons />
       ) : (
         <div className="empty">
           {liked ? <Heart /> : <Music2 />}

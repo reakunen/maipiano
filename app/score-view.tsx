@@ -52,13 +52,15 @@ export function Bars({ playback, page }: { playback: Playback; page: number }) {
   })
 }
 
-function Pages({
+export function Pages({
   piece,
+  title,
   pdf,
   onReady,
   playback,
 }: {
-  piece: Piece
+  piece?: Piece
+  title: string
   pdf?: string
   onReady: (edition: { url: string; ratio: number }) => void
   playback: Playback
@@ -90,7 +92,7 @@ function Pages({
         canvas.height = Math.ceil(viewport.height)
         if (n === 1) ratio = canvas.width / canvas.height
         canvas.setAttribute('role', 'img')
-        canvas.setAttribute('aria-label', piece.title + ', page ' + n + ' of ' + doc.numPages)
+        canvas.setAttribute('aria-label', title + ', page ' + n + ' of ' + doc.numPages)
         await page.render({ canvas, viewport }).promise
         if (canceled) return
         const target = document.createElement('div')
@@ -113,10 +115,10 @@ function Pages({
       root.replaceChildren()
       void task?.destroy()
     }
-  }, [pdf, piece.title, onReady])
+  }, [pdf, title, onReady])
   return (
     <>
-      {status !== 'ready' && (
+      {piece && status !== 'ready' && (
         <div className={styles.page}>
           <img src={sheetPreview(piece)} alt={'Sheet music preview of ' + piece.title} />
           {!pdf && <Bars playback={playback} page={0} />}
@@ -131,7 +133,7 @@ function Pages({
           <SheetSkeleton continuation />
         </div>
       ) : status === 'failed' ? (
-        <p role="alert">The full score couldn’t load. Showing an excerpt.</p>
+        <p role="alert">The full score couldn’t load.</p>
       ) : null}
     </>
   )
@@ -172,7 +174,14 @@ export function ScoreView({ piece }: { piece: Piece }) {
       timeline={timeline}
       ratio={printable?.url === pdf ? printable?.ratio : undefined}
       renderPages={(playback) => (
-        <Pages key={pdf} piece={piece} pdf={pdf} onReady={setPrintable} playback={playback} />
+        <Pages
+          key={pdf}
+          title={piece.title}
+          piece={piece}
+          pdf={pdf}
+          onReady={setPrintable}
+          playback={playback}
+        />
       )}
     >
       {(midi, roll) => (
@@ -203,7 +212,7 @@ export function ScoreView({ piece }: { piece: Piece }) {
             {roll
               ? access
                 ? 'Follow the falling notes as they reach the keys.'
-                : 'Piano roll preview · First 30 seconds. Full playback is included with the digital files.'
+                : 'The piano roll previews the first 30 seconds.'
               : source === 'excerpt'
                 ? 'Select a measure in the first 30 seconds to hear it on piano.'
                 : 'Select a measure to hear it on piano.'}
@@ -229,15 +238,17 @@ export function ScoreView({ piece }: { piece: Piece }) {
               <Download size={17} /> Download free {piece.freeLetterPdf ? 'A4 ' : ''}PDF
             </a>
           )}
-          <div className={styles.files}>
-            {ready || access ? (
-              <ScoreActions item={piece} store={store} signIn={() => signInToBuy(piece)} />
-            ) : (
-              <div role="status" aria-label="Loading downloads" aria-busy="true">
-                <Skeleton height={44} />
-              </div>
-            )}
-          </div>
+          {(access || !piece.freePdf) && (
+            <div className={styles.files}>
+              {ready || access ? (
+                <ScoreActions item={piece} store={store} signIn={() => signInToBuy(piece)} />
+              ) : (
+                <div role="status" aria-label="Loading downloads" aria-busy="true">
+                  <Skeleton height={44} />
+                </div>
+              )}
+            </div>
+          )}
           {!midi && piece.preview && (
             <small>
               {piece.preview.kind} · {piece.preview.credit}
@@ -323,7 +334,7 @@ export function ScoreReader({
   renderPages,
   children,
 }: {
-  piece: Item
+  piece?: Item
   source: PlaybackSource
   excerptOnly?: boolean
   duration: number
@@ -338,7 +349,7 @@ export function ScoreReader({
   const pairZoom = useState(100)
   const [paired, setPaired] = useState(false)
   const [singleExpanded, setSingleExpanded] = useState(false)
-  const selected = player.current?.id === piece.id
+  const selected = !!piece && player.current?.id === piece.id
   const stage = useRef<HTMLDivElement>(null)
   const [midi, setMidi] = useState(true)
   const [roll, setRoll] = useState(false)
@@ -392,6 +403,7 @@ export function ScoreReader({
         ? 30
         : duration
   function toggleRoll() {
+    if (!piece) return
     if (!midi) {
       player.stop()
       setMidi(true)
@@ -407,7 +419,7 @@ export function ScoreReader({
     setRoll(!roll)
   }
   function playFrom(seconds: number) {
-    void player.toggle(piece, playbackSource, seconds)
+    if (piece) void player.toggle(piece, playbackSource, seconds)
   }
   const index = selected && midi ? timeline.findLastIndex((event) => event.start <= player.position) : -1
   const active = timeline[index]?.bar
@@ -437,7 +449,7 @@ export function ScoreReader({
     active,
     play(start) {
       setMidi(true)
-      void player.toggle(piece, source, start)
+      if (piece) void player.toggle(piece, source, start)
     },
   }
   const [loop, setLoop] = useState(false)
@@ -466,48 +478,56 @@ export function ScoreReader({
         aria-label="Score viewer"
       >
         <div className={styles.toolbar}>
-          <button
-            aria-label="Restart preview"
-            onClick={() => player.seek(0)}
-            disabled={!selected || player.loading}
-          >
-            <SkipBack size={18} fill="currentColor" />
-          </button>
-          {player.button(piece, playbackSource)}
-          <button aria-label="Loop preview" aria-pressed={loop} onClick={() => setLoop(!loop)}>
-            <Repeat size={18} />
-          </button>
-          <span className={styles.time}>
-            <strong>{time(selected ? player.position : 0)}</strong> / {time(length)}
-          </span>
-          {'preview' in piece && piece.preview && (
-            <div className={styles.source} role="group" aria-label="Playback source">
-              {['MIDI', piece.preview.kind].map((label) => (
-                <button
-                  key={label}
-                  aria-pressed={midi === (label === 'MIDI')}
-                  onClick={() => {
-                    if (midi !== (label === 'MIDI')) {
-                      player.stop()
-                      setRoll(false)
-                      setMidi(label === 'MIDI')
-                    }
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+          {piece ? (
+            <>
+              <button
+                aria-label="Restart preview"
+                onClick={() => player.seek(0)}
+                disabled={!selected || player.loading}
+              >
+                <SkipBack size={18} fill="currentColor" />
+              </button>
+              {player.button(piece, playbackSource)}
+              <button aria-label="Loop preview" aria-pressed={loop} onClick={() => setLoop(!loop)}>
+                <Repeat size={18} />
+              </button>
+              <span className={styles.time}>
+                <strong>{time(selected ? player.position : 0)}</strong> / {time(length)}
+              </span>
+              {'preview' in piece && piece.preview && (
+                <div className={styles.source} role="group" aria-label="Playback source">
+                  {['MIDI', piece.preview.kind].map((label) => (
+                    <button
+                      key={label}
+                      aria-pressed={midi === (label === 'MIDI')}
+                      onClick={() => {
+                        if (midi !== (label === 'MIDI')) {
+                          player.stop()
+                          setRoll(false)
+                          setMidi(label === 'MIDI')
+                        }
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <button
+                className={styles.rollToggle}
+                onClick={toggleRoll}
+                aria-label={roll ? 'Show sheet music' : 'Piano roll'}
+                title={roll ? 'Show sheet music' : 'Show falling notes on the piano'}
+              >
+                {roll ? <Music2 size={18} /> : <Piano size={18} />}
+                <span>{roll ? 'Sheet music' : 'Piano roll'}</span>
+              </button>
+            </>
+          ) : (
+            <span>
+              {pages.length} {pages.length === 1 ? 'page' : 'pages'}
+            </span>
           )}
-          <button
-            className={styles.rollToggle}
-            onClick={toggleRoll}
-            aria-label={roll ? 'Show sheet music' : 'Piano roll'}
-            title={roll ? 'Show sheet music' : 'Show falling notes on the piano'}
-          >
-            {roll ? <Music2 size={18} /> : <Piano size={18} />}
-            <span>{roll ? 'Sheet music' : 'Piano roll'}</span>
-          </button>
           {!roll && (
             <div className={styles.zoom}>
               <button aria-label="Zoom out" disabled={zoom <= 50} onClick={() => setZoom(zoom - 25)}>
@@ -540,27 +560,29 @@ export function ScoreReader({
           >
             {expanded ? <Minimize size={18} /> : <Maximize size={18} />}
           </button>
-          <input
-            type="range"
-            style={
-              {
-                '--progress': (selected && length ? (100 * player.position) / length : 0) + '%',
-              } as React.CSSProperties
-            }
-            min={0}
-            max={length}
-            step={0.1}
-            value={selected ? player.position : 0}
-            aria-label="Preview position"
-            aria-valuetext={time(selected ? player.position : 0) + ' of ' + time(length)}
-            onChange={(event) => playFrom(event.currentTarget.valueAsNumber)}
-            onClick={(event) => {
-              // Clicking the thumb at its current time doesn't fire a change event.
-              if (!player.playing && !player.loading) playFrom(event.currentTarget.valueAsNumber)
-            }}
-          />
+          {piece && (
+            <input
+              type="range"
+              style={
+                {
+                  '--progress': (selected && length ? (100 * player.position) / length : 0) + '%',
+                } as React.CSSProperties
+              }
+              min={0}
+              max={length}
+              step={0.1}
+              value={selected ? player.position : 0}
+              aria-label="Preview position"
+              aria-valuetext={time(selected ? player.position : 0) + ' of ' + time(length)}
+              onChange={(event) => playFrom(event.currentTarget.valueAsNumber)}
+              onClick={(event) => {
+                // Clicking the thumb at its current time doesn't fire a change event.
+                if (!player.playing && !player.loading) playFrom(event.currentTarget.valueAsNumber)
+              }}
+            />
+          )}
         </div>
-        {roll && <RollView key={source} piece={piece} preview={source !== 'full'} />}
+        {roll && piece && <RollView key={source} piece={piece} preview={source !== 'full'} />}
         <div ref={stage} className={styles.stage} tabIndex={0} aria-label="Sheet music">
           <div
             className={styles.paper}

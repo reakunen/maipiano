@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { ArrowLeft, FileMusic, FileText, Headphones, LoaderCircle, LockKeyhole, History } from 'lucide-react'
 import { transcriptionPrice } from '@/lib/transcription-price'
 import { selectedSamples, type PreparedAudio, type Trim } from '@/lib/transcribe'
+import { recordingLabels, type RecordingType } from '@/lib/score'
 import { sampleRate } from '@/lib/notation'
 import { AudioTrimmer, timestamp } from './audio-trimmer'
 import styles from './transcription-offer.module.css'
@@ -11,6 +12,7 @@ type Props = {
   composer: string
   audio: PreparedAudio
   trim?: Trim
+  recordingType: RecordingType
   level: string
   style: string
   layout: string
@@ -26,6 +28,7 @@ export function Checkout({
   composer,
   audio,
   trim,
+  recordingType,
   level,
   style,
   layout,
@@ -65,6 +68,10 @@ export function Checkout({
               <dd>
                 {timestamp(trim?.start ?? 0)} to {timestamp(trim?.end ?? audio.duration)}
               </dd>
+            </div>
+            <div>
+              <dt>Recording</dt>
+              <dd>{recordingLabels[recordingType]}</dd>
             </div>
             <div>
               <dt>Playing level</dt>
