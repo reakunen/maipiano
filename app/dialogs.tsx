@@ -18,6 +18,7 @@ import {
   CloudUpload,
   ChevronDown,
 } from 'lucide-react'
+import { useShop } from './shop-context'
 import { WaveformSkeleton } from './skeletons'
 import Link from 'next/link'
 import { referenceURL } from '@/lib/reference'
@@ -139,6 +140,7 @@ function RecordingForm({
   notify,
   reset,
 }: UploadProps) {
+  const { store } = useShop()
   const [quote, setQuote] = useState(false)
   const [checking, setChecking] = useState(false)
   const [name, setName] = useState(draft?.title ?? '')
@@ -300,7 +302,7 @@ function RecordingForm({
     }
   }
 
-  async function run() {
+  async function run(usePlan = false) {
     if (!owner) return signIn(settings)
     if (!file || !audio || !recordingType || !level || checking) return
     if (reference && !referenceURL(reference))
@@ -313,7 +315,7 @@ function RecordingForm({
       selectedSamples(audio.mono, trim)
       const digest = audio.digest
       controller.signal.throwIfAborted()
-      const grant = await checkTranscription(owner, digest, quote, controller.signal)
+      const grant = await checkTranscription(owner, digest, quote, controller.signal, usePlan)
       if ('paymentRequired' in grant) {
         await saveProgress(owner, settings).catch(() => {
           throw new Error('Allow browser storage to keep your clip and settings during checkout.')
@@ -367,7 +369,8 @@ function RecordingForm({
         hybrid={settings.hybrid}
         checking={checking}
         error={error}
-        pay={run}
+        pay={() => run()}
+        usePlan={() => run(true)}
         back={() => {
           setQuote(false)
           setError('')
@@ -686,10 +689,21 @@ function RecordingForm({
           )}
         </div>
         <div className={offer.price}>
-          <div>
-            <strong>{transcriptionPrice}</strong> per file
-          </div>
-          <span>One playing level</span>
+          {store.plans ? (
+            <>
+              <Link href="/pricing" className="inline-link">
+                View plans
+              </Link>
+              <span>{transcriptionPrice} once or use your plan</span>
+            </>
+          ) : (
+            <>
+              <div>
+                <strong>{transcriptionPrice}</strong> per file
+              </div>
+              <span>One playing level</span>
+            </>
+          )}
         </div>
         <button
           className="btn primary full"
@@ -699,7 +713,7 @@ function RecordingForm({
             (!!owner && (!file || !recordingType || !level)) ||
             !!(showLink && link.trim() && !referenceURL(link.trim()))
           }
-          onClick={run}
+          onClick={() => run()}
         >
           <FileMusic size={18} aria-hidden="true" />
           {owner ? 'Create sheet music' : 'Sign in to transcribe'}

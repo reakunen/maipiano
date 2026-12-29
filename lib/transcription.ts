@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { planAccess } from './membership'
 import { paidOrders } from './orders'
 import { storeMode } from './store'
 import { transcriptionCents } from './transcription-price'
@@ -28,6 +29,12 @@ export async function paidTranscription(owner: string, digest: string) {
   const product = transcriptionProduct(owner, digest)
   return (await grants(owner)).find((o) => o.piece === product.id)
 }
-export async function paidScore(owner: string, id: string) {
-  return (await grants(owner)).some((o) => o.id === id)
+export async function paidScore(
+  owner: string,
+  id: string,
+  action: 'model' | 'save' | 'prepare' | 'submit' = 'model',
+  job?: string,
+) {
+  if ((await grants(owner)).some((o) => o.id === id)) return true
+  return storeMode() === 'stripe' && planAccess(owner, id, action, job)
 }

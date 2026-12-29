@@ -682,6 +682,7 @@ export function Storefront({
             <Link href="/library" onClick={clear}>
               My Library
             </Link>
+            {store.plans && <Link href="/pricing">Pricing</Link>}
             {!home && pathname !== '/mp3-converter' && <Link href="/mp3-converter">MP3 converter</Link>}
             {theme.selector}
           </div>

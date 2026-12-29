@@ -1,3 +1,4 @@
+import { plansEnabled } from '@/lib/membership'
 import { get } from '@/lib/records'
 import { firebaseConfig } from '@/lib/firebase-config'
 import { openStore } from '@/lib/store'
@@ -25,6 +26,7 @@ export async function GET() {
     const { mode, owned, user, authEnabled } = await openStore()
     return json({
       mode,
+      plans: mode === 'stripe' && plansEnabled(),
       owned,
       user,
       authEnabled,

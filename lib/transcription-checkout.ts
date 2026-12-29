@@ -112,17 +112,19 @@ export async function restoreDraft(owner: string, keep = false) {
   return stored.draft
 }
 
-type Entitlement = { id: string; existing: boolean } | { paymentRequired: true } | { url: string }
+type Entitlement =
+  { id: string; existing: boolean; monthly?: boolean } | { paymentRequired: true } | { url: string }
 export async function checkTranscription(
   owner: string,
   digest: string,
   checkout: boolean,
   signal?: AbortSignal,
+  usePlan = false,
 ): Promise<Entitlement> {
   const response = await fetch('/api/transcribe', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Piano-User': owner },
-    body: JSON.stringify({ digest, checkout }),
+    body: JSON.stringify({ digest, checkout, usePlan }),
     signal,
   })
   const result = await response.json()

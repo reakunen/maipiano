@@ -52,6 +52,8 @@ export async function passwordFlows(browser, origin, secret) {
   try {
     await page.goto(origin, { waitUntil: 'networkidle' })
     await page.getByRole('link', { name: 'Clair de Lune', exact: true }).click()
+    // A route change closes the mobile menu. Open it after the reader mounts.
+    await expect(page.getByRole('heading', { name: 'Clair de Lune', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: /Sign in to buy/ })).toHaveCount(0)
     await showSignIn()
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()

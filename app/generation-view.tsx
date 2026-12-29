@@ -17,6 +17,7 @@ type Task = {
   seconds: number
   hybrid: boolean
   title: string
+  monthly?: boolean
   resumed?: boolean
   digest?: string
 }
@@ -76,6 +77,7 @@ export function GenerationView() {
       const seconds = samples.length / sampleRate
       setTask({
         id: grant.id,
+        monthly: grant.monthly,
         seconds,
         digest: audio.digest,
         title: draft.title || draft.file.name,
@@ -200,7 +202,9 @@ export function GenerationView() {
           : task?.resumed
             ? 'My Library'
             : task
-              ? 'Payment confirmed'
+              ? task.monthly
+                ? 'Included in your plan'
+                : 'Payment confirmed'
               : 'Piano transcription'}
       </div>
       <h1>{problem ? 'Let’s get you back on track' : done ? stage : 'Creating your sheet music'}</h1>

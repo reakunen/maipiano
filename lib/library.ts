@@ -40,6 +40,7 @@ export type Account = {
 }
 export type Store = {
   audioReview?: boolean
+  plans?: boolean
   queuedReview?: boolean
   firebase?: WebConfig | null
   authEnabled: boolean

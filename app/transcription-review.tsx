@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { ArrowLeft, FileMusic, FileText, Headphones, LoaderCircle, LockKeyhole, History } from 'lucide-react'
-import { transcriptionPrice } from '@/lib/transcription-price'
+import Link from 'next/link'
+import { useShop } from './shop-context'
+import { useMembership } from './pricing'
+import { Skeleton } from './skeletons'
+import { monthlyLimit, monthlyPrice, transcriptionPrice } from '@/lib/transcription-price'
 import { selectedSamples, type PreparedAudio, type Trim } from '@/lib/transcribe'
 import { recordingLabels, type RecordingType } from '@/lib/score'
 import { sampleRate } from '@/lib/notation'
@@ -21,6 +25,7 @@ type Props = {
   error: string
   back: () => void
   pay: () => void
+  usePlan: () => void
 }
 
 export function Checkout({
@@ -37,7 +42,11 @@ export function Checkout({
   error,
   back,
   pay,
+  usePlan: redeem,
 }: Props) {
+  const { store } = useShop()
+  const { info, loading, unavailable } = useMembership()
+  const covered = info?.active && info.remaining > 0
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     heading.current?.focus({ preventScroll: true })
@@ -121,24 +130,57 @@ export function Checkout({
               </div>
             </li>
           </ul>
-          <div className={styles.total}>
-            One-time payment
-            <div>
-              USD <strong>{transcriptionPrice}</strong>
+          {!loading && !unavailable && (
+            <div className={styles.total}>
+              {covered ? (
+                <>
+                  {info.remaining} of {monthlyLimit} recordings left{' '}
+                  <div>
+                    <strong>Included</strong>
+                  </div>
+                </>
+              ) : (
+                <>
+                  One-time payment
+                  <div>
+                    USD <strong>{transcriptionPrice}</strong>
+                  </div>
+                </>
+              )}
             </div>
-          </div>
+          )}
           {error && (
             <p className="error" role="alert">
               {error}
             </p>
           )}
-          <button className="btn primary full" disabled={checking} onClick={pay}>
-            {checking ? <LoaderCircle className="spin" size={18} /> : <LockKeyhole size={18} />}
-            Pay {transcriptionPrice} with Stripe
-          </button>
-          <p className={styles.after}>
-            Transcription starts after payment. Keep this tab open while we prepare your recording.
-          </p>
+          {loading ? (
+            <Skeleton height={48} />
+          ) : (
+            unavailable || (
+              <>
+                {info?.active && !covered && (
+                  <p>You’ve used this month’s recordings. This purchase is separate.</p>
+                )}
+                <button className="btn primary full" disabled={checking} onClick={covered ? redeem : pay}>
+                  {checking ? <LoaderCircle className="spin" size={18} /> : <LockKeyhole size={18} />}
+                  {covered ? 'Use 1 recording' : 'Pay ' + transcriptionPrice + ' with Stripe'}
+                </button>
+                <p className={styles.after}>
+                  {covered
+                    ? 'No additional charge. Keep this tab open while we prepare your recording.'
+                    : 'Transcription starts after payment. Keep this tab open while we prepare your recording.'}
+                </p>
+                {store.plans && (
+                  <Link className="inline-link" href="/pricing">
+                    {info?.subscribed
+                      ? 'Manage subscription'
+                      : monthlyLimit + ' recordings for ' + monthlyPrice + ' / month'}
+                  </Link>
+                )}
+              </>
+            )
+          )}
         </aside>
       </div>
     </div>

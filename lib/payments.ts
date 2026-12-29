@@ -1,5 +1,6 @@
 import Stripe from 'stripe'
 import type { Piece } from './catalog'
+import { syncPlanEvent } from './membership'
 import { changeOrders, type Order } from './orders'
 
 function stripeId(value: string | { id: string } | null) {
@@ -119,6 +120,7 @@ export function payments(origin: string, stripe = new Stripe(process.env.STRIPE_
   }
   async function processEvent(event: Stripe.Event) {
     if (event.livemode !== live) return
+    await syncPlanEvent(stripe, event)
     switch (event.type) {
       case 'checkout.session.completed':
       case 'checkout.session.async_payment_succeeded':

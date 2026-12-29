@@ -51,7 +51,7 @@ async function queued(request: Request) {
     const library = collection(owner)
     const input = parsed.data
     if (input.action === 'prepare') {
-      if (!(await paidScore(owner, input.id))) return failure('Payment required.', 402)
+      if (!(await paidScore(owner, input.id, 'prepare'))) return failure('Payment required.', 402)
       if (!admitted(owner)) return failure('Please try again later.', 429)
       const job = await library.prepare(input.id)
       const url = await signAudio(reviewAudioKey(owner, job), 'pcm', input.size)
@@ -59,10 +59,11 @@ async function queued(request: Request) {
     }
     const { job } = input
     const entry = await library.jobEntry(job)
-    if (!entry || !(await paidScore(owner, entry.id))) return failure('Paid score required.', 402)
+    if (!entry) return failure('Paid score required.', 402)
     const key = reviewAudioKey(owner, job)
     const size = await existingAudio(key, 'pcm')
     if (!size || size % 2 || size > maxAudioBytes) return failure('Invalid recording.', 400)
+    if (!(await paidScore(owner, entry.id, 'submit', job))) return failure('Paid score required.', 402)
     if (!(await library.transition(job, 'uploading', 'queued'))) return failure('Job unavailable.', 409)
     try {
       if (queueEnabled()) await enqueueReview(owner, job)

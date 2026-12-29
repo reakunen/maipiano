@@ -912,3 +912,10 @@
     font-size: 29px;
   }
 }
+
+.order > :global(.inline-link) {
+  display: block;
+  margin-top: 12px;
+  text-align: center;
+  font-size: 14px;
+}

@@ -91,6 +91,7 @@ const server = spawn(
       AWS_ENDPOINT_URL_SQS: queue?.origin ?? '',
       OPENAI_MONTHLY_BUDGET_USD: '90',
       STRIPE_SECRET_KEY: 'sk_test_local',
+      STRIPE_MONTHLY_PRICE_ID: 'price_monthly',
       STRIPE_WEBHOOK_SECRET: secret,
     },
   },
@@ -643,6 +644,50 @@ try {
   assert.equal(await hook(complete, session), 200)
   assert.equal((await api.get(origin + '/api/scores/' + order.piece)).status(), 403)
   console.log('Stripe signatures, amount, replay, purchase access and full refund passed')
+  const singlePurchases = checkout.sessions.size
+  assert.equal(
+    (await api.get(origin + '/api/membership', { headers: { 'x-piano-user': 'another-user' } })).status(),
+    401,
+  )
+  assert.equal((await transcribe({ digest: 'a'.repeat(64), usePlan: true })).status(), 409)
+  await page.goto(origin + '/pricing')
+  const subscribe = button('Subscribe for $14.99 / month')
+  await expect(subscribe).toBeVisible()
+  await page.screenshot({ path: 'test-results/workbench/pricing.png', fullPage: true })
+  await page.setViewportSize({ width: 375, height: 1500 })
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+  await page.screenshot({ path: 'test-results/workbench/pricing-mobile.png', fullPage: true })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await subscribe.click()
+  await page.getByText('Subscribe in test mode').click()
+  await expect(page.getByText('4 of 4 recordings left')).toBeVisible()
+  assert.equal(await hook('invoice.paid', { customer: 'cus_plan' }), 200)
+  await page.getByRole('link', { name: 'Use my plan' }).click()
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'Monthly.mp3',
+    mimeType: 'audio/mpeg',
+    buffer: Buffer.concat([bytes, Buffer.alloc(8)]),
+  })
+  await page.getByRole('radio', { name: 'One instrument' }).check()
+  await page.getByRole('radio', { name: 'Intermediate' }).check()
+  await button('Create sheet music').click()
+  await button('Use 1 recording').click()
+  await page.waitForURL(/\/library\/[a-f0-9-]+/, { timeout: 40000 })
+  await page.goto(origin + '/pricing')
+  await expect(page.getByText('3 of 4 recordings left')).toBeVisible()
+  assert.equal(await hook('invoice.paid', { customer: 'cus_plan' }), 200)
+  for (const digit of ['1', '2', '3']) {
+    const granted = await transcribe({ digest: digit.repeat(64), usePlan: true })
+    assert.equal((await granted.json()).monthly, true)
+  }
+  assert.equal((await transcribe({ digest: '4'.repeat(64), usePlan: true })).status(), 409)
+  assert.deepEqual(await (await transcribe({ digest: '4'.repeat(64) })).json(), { paymentRequired: true })
+  await page.reload()
+  await expect(page.getByText('0 of 4 recordings left')).toBeVisible()
+  await button('Manage subscription').click()
+  await page.waitForURL('**/pricing?portal=1')
+  assert.equal(checkout.sessions.size, singlePurchases)
+  console.log('Monthly checkout, recording use and Stripe portal passed')
   await button('Your account').click()
   await button('Sign out').click()
   await expect(button('Sign in')).toBeEnabled()

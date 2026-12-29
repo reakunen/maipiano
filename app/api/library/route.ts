@@ -1,3 +1,4 @@
+import { finishPlanScore } from '@/lib/membership'
 import { isDeepStrictEqual } from 'node:util'
 import { paidScore } from '@/lib/transcription'
 import { z } from 'zod'
@@ -79,7 +80,7 @@ export async function POST(request: Request) {
       case 'save':
       case 'import':
         // Imported notation and editor copies don't initiate audio detection or AI review.
-        if (input.action === 'save' && !(await paidScore(session.user.id, input.item.id)))
+        if (input.action === 'save' && !(await paidScore(session.user.id, input.item.id, 'save')))
           return failure('Payment required.', 402)
         if (input.action === 'import') input.item.review = undefined
         if (input.item.reference && !referenceURL(input.item.reference))
@@ -90,6 +91,7 @@ export async function POST(request: Request) {
           if (!saved || !isDeepStrictEqual(saved.score, input.item.score))
             return failure('This score is read-only. Save a copy instead.', 409)
         }
+        if (input.action === 'save') await finishPlanScore(session.user.id, input.item.id)
         break
       case 'delete':
         await library.remove(input.id)

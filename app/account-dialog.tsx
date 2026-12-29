@@ -209,7 +209,9 @@ export function AccountDialog({
         ? '/library?upload=1'
         : piece
           ? '/scores/' + encodeURIComponent(piece.id)
-          : '/library?signed_in=1',
+          : location.pathname === '/pricing'
+            ? '/pricing'
+            : '/library?signed_in=1',
     )
   }
   async function send() {
@@ -460,6 +462,11 @@ export function AccountDialog({
                 </div>
               </div>
               {appearance}
+              {store.plans && (
+                <a className="inline-link" href="/pricing">
+                  Plans and billing
+                </a>
+              )}
               <div className="auth-list">
                 {action(<UserRound />, 'Edit display name', () => go('name'))}
                 {user.password && action(<KeyRound />, 'Change password', () => go('password'))}
