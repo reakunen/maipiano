@@ -506,7 +506,9 @@ export function Storefront({
           <strong>
             {store.owned.includes(piece.id) ? (
               <Check size={18} aria-label="Purchased" />
-            ) : piece.freePdf && piece.price ? (
+            ) : !piece.price ? (
+              <span title="Free PDF, MusicXML and MP3">All free</span>
+            ) : piece.freePdf ? (
               'Free PDF'
             ) : (
               price(piece)

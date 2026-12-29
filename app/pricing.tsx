@@ -61,6 +61,7 @@ const monthlySavings = ((transcriptionCents * monthlyLimit - monthlyCents) / 100
 export function Pricing() {
   const { store, openAccount } = useShop()
   const { info, loading, unavailable } = useMembership()
+  const highlightSingle = !loading && (!store.plans || !!unavailable)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [returning, setReturning] = useState(false)
@@ -88,7 +89,7 @@ export function Pricing() {
       <h1>Transcription plans</h1>
       <p>Turn recordings of up to five minutes into piano sheet music.</p>
       <div className={styles.grid}>
-        <article>
+        <article data-featured={highlightSingle}>
           <h2>
             <FileMusic /> Single score
           </h2>
@@ -103,11 +104,11 @@ export function Pricing() {
               <Check /> One payment, no subscription
             </li>
           </ul>
-          <Link href="/transcribe" className="btn secondary full">
+          <Link href="/transcribe" className={highlightSingle ? 'btn primary full' : 'btn secondary full'}>
             Transcribe a recording <ArrowRight size={17} />
           </Link>
         </article>
-        <article>
+        <article data-featured={!loading && !highlightSingle}>
           <h2>
             <CalendarDays /> Monthly
           </h2>
@@ -180,16 +181,18 @@ export function Pricing() {
           {error && <p role="alert">{error}</p>}
         </article>
       </div>
-      <h2>Included with both options</h2>
+      <h2>{store.plans ? 'Included with both options' : 'Included with your score'}</h2>
       <p>
         Get a printable PDF, editable MusicXML and a piano MP3. GPT review is optional and subject to
         availability. If it’s unavailable, your browser transcription is saved.
       </p>
-      <p>
-        Monthly plans renew automatically. Unused recordings expire at renewal. Extra scores cost{' '}
-        {transcriptionPrice} each and require a separate purchase. Cancel through Manage subscription. Your
-        saved scores stay in My Library.
-      </p>
+      {store.plans && (
+        <p>
+          Monthly plans renew automatically. Unused recordings expire at renewal. Extra scores cost{' '}
+          {transcriptionPrice} each and require a separate purchase. Cancel through Manage subscription. Your
+          saved scores stay in My Library.
+        </p>
+      )}
     </section>
   )
 }

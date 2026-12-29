@@ -480,39 +480,41 @@ export function ScoreReader({
         <div className={styles.toolbar}>
           {piece ? (
             <>
-              <button
-                aria-label="Restart preview"
-                onClick={() => player.seek(0)}
-                disabled={!selected || player.loading}
-              >
-                <SkipBack size={18} fill="currentColor" />
-              </button>
-              {player.button(piece, playbackSource)}
-              <button aria-label="Loop preview" aria-pressed={loop} onClick={() => setLoop(!loop)}>
-                <Repeat size={18} />
-              </button>
-              <span className={styles.time}>
-                <strong>{time(selected ? player.position : 0)}</strong> / {time(length)}
-              </span>
-              {'preview' in piece && piece.preview && (
-                <div className={styles.source} role="group" aria-label="Playback source">
-                  {['MIDI', piece.preview.kind].map((label) => (
-                    <button
-                      key={label}
-                      aria-pressed={midi === (label === 'MIDI')}
-                      onClick={() => {
-                        if (midi !== (label === 'MIDI')) {
-                          player.stop()
-                          setRoll(false)
-                          setMidi(label === 'MIDI')
-                        }
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              )}
+              <div className={styles.transport}>
+                <button
+                  aria-label="Restart preview"
+                  onClick={() => player.seek(0)}
+                  disabled={!selected || player.loading}
+                >
+                  <SkipBack size={18} fill="currentColor" />
+                </button>
+                {player.button(piece, playbackSource)}
+                <button aria-label="Loop preview" aria-pressed={loop} onClick={() => setLoop(!loop)}>
+                  <Repeat size={18} />
+                </button>
+                <span className={styles.time}>
+                  <strong>{time(selected ? player.position : 0)}</strong> / {time(length)}
+                </span>
+                {'preview' in piece && piece.preview && (
+                  <div className={styles.source} role="group" aria-label="Playback source">
+                    {['MIDI', piece.preview.kind].map((label) => (
+                      <button
+                        key={label}
+                        aria-pressed={midi === (label === 'MIDI')}
+                        onClick={() => {
+                          if (midi !== (label === 'MIDI')) {
+                            player.stop()
+                            setRoll(false)
+                            setMidi(label === 'MIDI')
+                          }
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
               <button
                 className={styles.rollToggle}
                 onClick={toggleRoll}

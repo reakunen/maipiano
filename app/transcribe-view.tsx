@@ -11,7 +11,7 @@ export function TranscribeView() {
       <div className={styles.intro}>
         <div>
           <h1>Transcribe audio</h1>
-          <p>Turn a solo recording or a full song into sheet music for piano.</p>
+          <p>Turn a solo recording or full song into piano sheet music.</p>
         </div>
         <ul className={styles.formats} aria-label="Included formats">
           <li>

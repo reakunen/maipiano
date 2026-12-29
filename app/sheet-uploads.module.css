@@ -6,7 +6,7 @@
 .choices {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 .tools,
 .choices {
@@ -16,17 +16,17 @@
 .tools button {
   font-size: 14px;
   height: 42px;
-  padding: 0 14px;
+  padding: 0 16px;
 }
 .strip {
   height: 46px;
   color: var(--muted);
   font-size: 13px;
-  gap: 6px;
+  gap: 4px;
 }
 .strip span {
   margin-left: auto;
-  gap: 6px;
+  gap: 4px;
 }
 .strip > svg {
   color: var(--violet);
@@ -37,7 +37,7 @@
   aspect-ratio: 1.6;
 }
 .upload {
-  padding: clamp(18px, 3vw, 32px);
+  padding: clamp(16px, 3vw, 32px);
   margin: 24px 0;
   background: var(--panel);
   border: 1px solid var(--line);
@@ -56,7 +56,7 @@
   padding: 36px 12px;
   display: grid;
   justify-items: center;
-  gap: 6px;
+  gap: 8px;
   line-height: 1.5;
   font-size: 14px;
   background: var(--soft);
@@ -101,7 +101,7 @@
 }
 .form label:not(.check) {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   font-size: 14px;
   font-weight: 600;
   min-width: 0;
@@ -123,7 +123,7 @@
 }
 .pair select {
   appearance: none;
-  padding-right: 38px;
+  padding-right: 40px;
 }
 .pair svg {
   position: absolute;
@@ -159,7 +159,7 @@
 }
 .manage {
   display: grid;
-  gap: 14px;
+  gap: 16px;
   margin-top: 24px;
   padding-top: 20px;
   border-top: 1px solid var(--line);

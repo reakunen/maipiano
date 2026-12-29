@@ -197,7 +197,7 @@
 }
 .times input {
   width: 4.5em;
-  padding: 5px 2px;
+  padding: 4px 0;
   border: 1px solid var(--line);
   border-radius: 5px;
   background: var(--page);
@@ -328,7 +328,7 @@
   .editor[data-converter='true'] .transport {
     grid-template-columns: 1fr;
     justify-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .editor[data-converter='true'] .selection {
     justify-self: center;

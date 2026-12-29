@@ -79,7 +79,7 @@
 }
 .drop strong {
   display: block;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 .drop small {
   color: var(--hero-muted);
@@ -94,7 +94,7 @@
   width: 100%;
   height: clamp(72px, 10vw, 144px);
   fill: var(--violet);
-  mask-image: linear-gradient(to right, transparent, #000b 62%, #0002);
+  mask-image: linear-gradient(to right, transparent, var(--wave-mask-strong) 62%, var(--wave-mask-soft));
 }
 .wave:last-child {
   transform: scaleX(-1);
@@ -188,7 +188,6 @@
 }
 .reference .field {
   margin: 0 0 8px;
-  border-color: var(--control);
 }
 .reference a {
   color: var(--violet);

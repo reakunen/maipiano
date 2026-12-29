@@ -34,6 +34,9 @@
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
+.transport {
+  display: contents;
+}
 .toolbar button {
   display: grid;
   place-items: center;
@@ -100,8 +103,8 @@
 .toolbar .rollToggle {
   margin-left: auto;
   display: flex;
-  gap: 7px;
-  padding: 0 10px;
+  gap: 8px;
+  padding: 0 8px;
   width: auto;
   font-size: 13px;
   font-weight: 600;
@@ -276,7 +279,7 @@
 .libraryHeader span {
   color: var(--violet);
   font-size: 13px;
-  gap: 6px;
+  gap: 8px;
 }
 .libraryHeader a,
 .details > a:first-child {
@@ -438,6 +441,7 @@
     font-size: 12px;
   }
   .toolbar > button,
+  .transport > button,
   .zoom button {
     width: 32px;
     height: 32px;
@@ -472,57 +476,68 @@
     display: none;
   }
 }
-@media (max-width: 560px), (min-width: 821px) and (max-width: 970px) {
-  .toolbar:has(.source) {
-    height: 96px;
-    padding-bottom: 44px;
+/* Keep playback and view controls in distinct rows when the reader narrows. */
+@media (max-width: 600px), (min-width: 821px) and (max-width: 970px) {
+  .toolbar:has(.transport) {
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px 8px 12px;
+    height: auto;
   }
-  .source {
-    position: absolute;
-    bottom: 12px;
-    left: calc(50% - 60px);
-    transform: translateX(-50%);
+  .transport {
+    flex: 0 0 100%;
+    display: flex;
+    align-items: center;
+    gap: 4px;
   }
-  .toolbar:has(.source) .rollToggle {
-    position: absolute;
-    bottom: 12px;
-    right: calc(50% - 134px);
-    width: 116px;
-    height: 30px;
-    padding: 0;
-    font-size: 12px;
+  .transport > button,
+  .toolbar > button,
+  .zoom button {
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
   }
-  .toolbar:has(.source) .rollToggle span {
-    display: inline;
-  }
-  .toolbar:has(.source) .rollToggle + * {
-    margin-left: auto;
+  .zoom button:nth-child(2) {
+    width: 48px;
   }
   .source button {
-    height: 24px;
-    width: auto;
-    padding: 0 16px;
+    height: 36px;
   }
-  .reader[data-excerpt='true'][data-expanded='false']:has(.source) {
-    height: min(70dvh, calc(70vw + 193px));
+  .toolbar .rollToggle {
+    width: auto;
+    min-width: 40px;
+    padding-inline: 8px;
+    margin-left: 0;
+  }
+  .toolbar .rollToggle span {
+    display: inline;
+  }
+  .toolbar .rollToggle + :is(.zoom, button) {
+    margin-left: auto;
+  }
+  .reader[data-excerpt='true'][data-expanded='false']:has(.transport) {
+    height: min(70dvh, calc(70vw + 204px));
   }
 }
-@media (max-width: 379px) {
-  .toolbar {
-    gap: 0;
-    padding-inline: 4px;
+@media (max-width: 359px) {
+  .toolbar .rollToggle {
+    width: 40px;
+    padding: 0;
   }
-  .toolbar > button:not(:global(.play)),
-  .zoom button {
-    width: 28px;
+  .toolbar .rollToggle span {
+    display: none;
   }
   .time {
     margin-left: 0;
-    font-size: 11px;
-    white-space: nowrap;
   }
   .details {
     padding-inline: 16px;
+  }
+  .transport {
+    gap: 0;
+  }
+  .source button {
+    padding-inline: 4px;
   }
 }
 @media print {

@@ -451,6 +451,9 @@ function RecordingForm({
                 <CloudUpload size={19} aria-hidden="true" />
                 Choose a file
               </button>
+              <span className={offer.uploadPrice}>
+                {transcriptionPrice} per score{store.plans && ' or use your plan'}
+              </span>
             </>
           )}
         </div>
@@ -688,23 +691,25 @@ function RecordingForm({
             </p>
           )}
         </div>
-        <div className={offer.price}>
-          {store.plans ? (
-            <>
-              <Link href="/pricing" className="inline-link">
-                View plans
-              </Link>
-              <span>{transcriptionPrice} once or use your plan</span>
-            </>
-          ) : (
-            <>
-              <div>
-                <strong>{transcriptionPrice}</strong> per file
-              </div>
-              <span>One playing level</span>
-            </>
-          )}
-        </div>
+        {(file || store.plans) && (
+          <div className={offer.price}>
+            {store.plans ? (
+              <>
+                <Link href="/pricing" className="inline-link">
+                  View plans
+                </Link>
+                {file && <span>{transcriptionPrice} once or use your plan</span>}
+              </>
+            ) : (
+              <>
+                <div>
+                  <strong>{transcriptionPrice}</strong> per file
+                </div>
+                <span>One playing level</span>
+              </>
+            )}
+          </div>
+        )}
         <button
           className="btn primary full"
           disabled={

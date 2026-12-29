@@ -3,7 +3,7 @@
   width: 100%;
   height: 100%;
   min-height: 0;
-  background: linear-gradient(#11101c, #1a172a 68%, #2c2542);
+  background: linear-gradient(var(--roll-top), var(--roll-middle) 68%, var(--roll-bottom));
   overflow: hidden;
 }
 .roll canvas {
@@ -20,9 +20,9 @@
   justify-content: center;
   gap: 24px;
   padding: 16px 0 36px;
-  background: linear-gradient(#11101c, #11101cca 44%, transparent);
+  background: linear-gradient(var(--roll-top), var(--roll-fade) 44%, transparent);
   pointer-events: none;
-  color: #e3dfef;
+  color: var(--roll-label);
   font-size: 13px;
   font-weight: 500;
 }
@@ -36,10 +36,10 @@
   width: 9px;
   height: 9px;
   border-radius: 3px;
-  background: #52dec9;
+  background: var(--roll-left);
 }
 .legend span + span::before {
-  background: #b293ff;
+  background: var(--roll-right);
 }
 @media (max-height: 480px) {
   .legend {

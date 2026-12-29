@@ -67,8 +67,26 @@ async function run() {
     await expect(button('Pause Prelude in C Major')).toBeVisible()
     await expect(score.locator('[aria-current]')).toHaveCount(1)
     await button('Pause Prelude in C Major').click()
-    for (const width of [320, 390, 850, 1100, 1280]) {
+    for (const width of [320, 360, 375, 390, 600, 601, 850, 970, 971, 1100, 1280]) {
       await page.setViewportSize({ width, height: 780 })
+      const viewer = await page.getByLabel('Score viewer', { exact: true }).boundingBox()
+      const play = await button('Play Prelude in C Major').boundingBox()
+      const zoom = await button('Zoom in').boundingBox()
+      const full = await button('Full screen').boundingBox()
+      const recording = await button('Recording').boundingBox()
+      for (const control of [play, zoom, full, recording]) {
+        assert(
+          control.x >= viewer.x && control.x + control.width <= viewer.x + viewer.width,
+          'Clipped control at ' + width,
+        )
+      }
+      if (width <= 600) {
+        assert(zoom.y >= play.y + play.height, 'Playback and zoom should have separate rows')
+        for (const control of [play, zoom, full]) {
+          assert(control.width >= 40 && control.height >= 40, 'Small tap target at ' + width)
+        }
+        assert(viewer.x + viewer.width - full.x - full.width <= 12, 'Misaligned toolbar at ' + width)
+      }
       await button('Piano roll').click()
       await expect(roll).toBeVisible()
       const rect = await roll.boundingBox()

@@ -1,9 +1,9 @@
 .pricing {
   max-width: 940px;
-  margin: clamp(28px, 5vw, 70px) auto;
+  margin: clamp(28px, 5vw, 72px) auto;
 }
 .pricing p {
-  margin: 10px 0;
+  margin: 12px 0;
   color: var(--muted);
   line-height: 1.55;
 }
@@ -11,7 +11,7 @@
   margin: 32px 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 22px;
+  gap: 24px;
 }
 .grid article {
   display: flex;
@@ -21,7 +21,7 @@
   border: 1px solid var(--control);
   gap: 16px;
 }
-.grid article:last-child {
+.grid article[data-featured='true'] {
   border-color: var(--violet);
   background: color-mix(in srgb, var(--soft) 45%, var(--page));
 }
@@ -43,14 +43,14 @@
   display: grid;
   list-style: none;
   padding: 20px 0;
-  gap: 14px;
+  gap: 16px;
   border-top: 1px solid var(--line);
   margin: 0 0 auto;
 }
 .grid li {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   font-size: 15px;
 }
 .grid li svg {
