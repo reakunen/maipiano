@@ -37,7 +37,7 @@ async function download(id: string, cwd: string) {
   if (code !== 0) throw new Error(`yt-dlp failed (${signal ?? 'exit ' + code}).`)
 }
 
-/** Local CLI only. Use a video you have permission to download. */
+/** Local CLI only. The website uses the browser's audio decoder. */
 export async function extractYouTubeAudio(url: string): Promise<string> {
   const video = youtubeVideo(url)
   if (!video) throw new Error('Supply a single YouTube video URL.')

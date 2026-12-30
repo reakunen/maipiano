@@ -13,6 +13,8 @@ from yt_dlp.extractor.youtube import YoutubeIE
 from yt_dlp.postprocessor import FFmpegExtractAudioPP
 from yt_dlp.utils import ExtractorError, PostProcessingError
 
+original_types = {".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime"}
+
 
 def duration(path):
     probe = subprocess.run(
@@ -54,6 +56,9 @@ def main():
     target.add_argument("--owner", help="Stable MaiPiano owner ID for private import")
     target.add_argument("--publish-for-download", action="store_true",
                         help="Make this recording available for anyone to download and transcribe")
+    parser.add_argument("--original-video", action="store_true",
+                        help="Link the full original for browser extraction. With --publish-for-download "
+                             "anyone can download the entire video, including its metadata.")
     parser.add_argument("--video", help="YouTube link or 11-character video ID for matching")
     parser.add_argument("--bucket", help="Private MaiPiano S3 bucket")
     args = parser.parse_args()
@@ -67,21 +72,38 @@ def main():
             video_id = YoutubeIE.extract_id(args.video or "")
         except ExtractorError:
             parser.error("Supply a valid YouTube video link or ID.")
-    elif args.bucket or args.video or args.output.suffix.lower() != ".mp3":
+    elif args.bucket or args.video or args.original_video or args.output.suffix.lower() != ".mp3":
         parser.error("Local extraction requires only a new .mp3 output path.")
     with tempfile.TemporaryDirectory() as folder:
-        audio = extract(args.source, Path(folder))
+        if args.original_video:
+            media = args.source.resolve()
+            content_type = original_types.get(media.suffix.lower())
+            if not content_type or not media.is_file() or not 0 < media.stat().st_size <= 100 * 1024 * 1024:
+                parser.error("Supply a local MP4, WebM or MOV up to 100 MB.")
+            if not 0 < duration(media) <= 600.1:
+                parser.error("Supply a video up to ten minutes long.")
+            probe = subprocess.run([
+                "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-select_streams", "a:0",
+                "-show_entries", "stream=channels", "-of", "json", str(media),
+            ], check=True, capture_output=True, text=True, timeout=30)
+            tracks = json.loads(probe.stdout)["streams"]
+            if not tracks or tracks[0].get("channels") not in {1, 2}:
+                parser.error("Supply a video with mono or stereo audio.")
+        else:
+            media = extract(args.source, Path(folder))
+            content_type = "audio/mpeg"
         if args.output:
-            with args.output.open("xb") as dest, audio.open("rb") as src:
+            with args.output.open("xb") as dest, media.open("rb") as src:
                 shutil.copyfileobj(src, dest)
             return
         digest = hashlib.sha256(video_id.encode("ascii")).hexdigest()
         destination = "catalog" if args.publish_for_download else args.owner
-        key = f"app/users/{destination}/audio/youtube/{digest}.mp3"
+        suffix = "video" if args.original_video else "mp3"
+        key = f"app/users/{destination}/audio/youtube/{digest}.{suffix}"
         subprocess.run([
             "aws", "--profile", "maipiano", "--region", "us-west-2", "s3api", "put-object",
-            "--bucket", args.bucket, "--key", key, "--body", str(audio), "--if-none-match", "*",
-            "--content-type", "audio/mpeg", "--cache-control", "private, no-store",
+            "--bucket", args.bucket, "--key", key, "--body", str(media), "--if-none-match", "*",
+            "--content-type", content_type, "--cache-control", "private, no-store",
         ], check=True, stdout=subprocess.DEVNULL, timeout=120)
         print("Published for download." if args.publish_for_download else "Private recording linked.")
 

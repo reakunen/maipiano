@@ -174,7 +174,7 @@ export function Converter() {
       <div className={styles.heading}>
         <div>
           <h1>MP3 converter</h1>
-          <p>Trim audio, add fades or extract a soundtrack from a video.</p>
+          <p>Convert a file or a linked YouTube recording to MP3. No sign-in required.</p>
         </div>
         <span>
           <LockKeyhole size={15} /> Converted on this device.

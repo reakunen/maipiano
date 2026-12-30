@@ -35,6 +35,11 @@ class VideoImport(unittest.TestCase):
                 self.assertEqual(command[command.index('--region') + 1], 'us-west-2')
                 self.assertEqual(command[command.index('--bucket') + 1], 'fixture-bucket')
                 audio = Path(command[command.index('--body') + 1])
+                if '--original-video' in sys.argv:
+                    self.assertEqual(audio.read_bytes(), original)
+                    self.assertEqual(command[command.index('--content-type') + 1], 'video/mp4')
+                else:
+                    self.assertEqual(command[command.index('--content-type') + 1], 'audio/mpeg')
                 self.assertAlmostEqual(importer['duration'](audio), 2, delta=0.1)
                 uploads.append(command[command.index('--key') + 1])
 
@@ -46,6 +51,14 @@ class VideoImport(unittest.TestCase):
             with patch.object(sys, 'argv', args), patch.object(subprocess, 'run', local_only):
                 importer['main']()
             self.assertEqual(uploads[-1], f'app/users/catalog/audio/youtube/{digest}.mp3')
+            args.append('--original-video')
+            with patch.object(sys, 'argv', args), patch.object(subprocess, 'run', local_only):
+                importer['main']()
+            self.assertEqual(uploads[-1], f'app/users/catalog/audio/youtube/{digest}.video')
+            args[2:3] = ['--owner', owner]
+            with patch.object(sys, 'argv', args), patch.object(subprocess, 'run', local_only):
+                importer['main']()
+            self.assertEqual(uploads[-1], f'app/users/{owner}/audio/youtube/{digest}.video')
             self.assertEqual(video.read_bytes(), original)
             self.assertEqual(list(Path(directory).iterdir()), [video])
 

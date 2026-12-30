@@ -1,4 +1,5 @@
 import type { Trim } from './transcribe'
+import type { MP3Block, MP3Result } from './mp3.worker'
 
 const rate = 44100
 export const maxConverterMinutes = 10
@@ -72,34 +73,42 @@ export async function convertMP3(
   const end = trim ? Math.round(trim.end * source.sampleRate) : source.length
   if (!(start >= 0 && start < end && end <= source.length))
     throw new Error('Choose a valid section of the recording.')
-  const { Mp3Encoder } = await import('@breezystack/lamejs')
   signal.throwIfAborted()
-  const channels = Array.from({ length: source.numberOfChannels }, (_, i) =>
-    source.getChannelData(i).subarray(start, end),
-  )
-  const encoder = new Mp3Encoder(channels.length, rate, options.bitrate)
-  const { attack, release } = fadeTimes(end - start, options.fadeIn * rate, options.fadeOut * rate)
-  const chunks: BlobPart[] = []
-  const block = 1152 * 12
-  let last = performance.now()
-  for (let offset = 0; offset < end - start; offset += block) {
-    signal.throwIfAborted()
-    const [left, right] = channels.map((samples) =>
-      Int16Array.from(samples.subarray(offset, offset + block), (sample, i) => {
-        const index = offset + i
-        const remaining = samples.length - 1 - index
-        const gain = index < attack ? index / attack : remaining < release ? remaining / release : 1
-        return Math.round(Math.max(-32768, Math.min(32767, sample * gain * 32768)))
-      }),
-    )
-    chunks.push(new Uint8Array(encoder.encodeBuffer(left, right)))
-    if (performance.now() - last > 35) {
-      progress(offset / (end - start))
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      last = performance.now()
-    }
+  const worker = new Worker(new URL('./mp3.worker.ts', import.meta.url))
+  const length = end - start
+  const { attack, release } = fadeTimes(length, options.fadeIn * rate, options.fadeOut * rate)
+  let cancel: (() => void) | undefined
+  try {
+    return await new Promise<Blob>((resolve, reject) => {
+      cancel = () => reject(signal.reason)
+      signal.addEventListener('abort', cancel, { once: true })
+      worker.onerror = worker.onmessageerror = () =>
+        reject(new Error('Could not encode this MP3. Please retry.'))
+      let offset = 0
+      // Transfer one chunk at a time so the full waveform remains available for editing.
+      function sendBlock() {
+        const count = Math.min(1152 * 96, length - offset)
+        const channels = Array.from({ length: source.numberOfChannels }, (_, index) => {
+          const channel = new Float32Array(count)
+          source.copyFromChannel(channel, index, start + offset)
+          return channel
+        })
+        worker.postMessage(
+          { channels, offset, length, attack, release, rate, bitrate: options.bitrate } satisfies MP3Block,
+          channels.map((channel) => channel.buffer),
+        )
+        offset += count
+      }
+      worker.onmessage = ({ data }: MessageEvent<MP3Result>) => {
+        if (data === 'next') {
+          progress(offset / length)
+          sendBlock()
+        } else resolve(data)
+      }
+      sendBlock()
+    })
+  } finally {
+    if (cancel) signal.removeEventListener('abort', cancel)
+    worker.terminate()
   }
-  signal.throwIfAborted()
-  chunks.push(new Uint8Array(encoder.flush()))
-  return new Blob(chunks, { type: 'audio/mpeg' })
 }

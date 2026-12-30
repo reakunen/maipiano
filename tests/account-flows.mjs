@@ -157,12 +157,24 @@ try {
       data: { action: 'catalog', digest },
     })
   const sourcePath = (owner) => '/fixture-bucket/app/users/' + owner + '/audio/youtube/' + digest + '.mp3'
+  const videoPath = (owner) => sourcePath(owner).replace(/\.mp3$/, '.video')
   const catalogMP3 = { type: 'audio/mpeg', body: Buffer.from('published'), etag: '"fixture"' }
+  const original = { type: 'video/mp4', body: Buffer.from('original'), etag: '"fixture"' }
   assert.equal((await published()).status(), 404)
+  mock.objects.set(videoPath(user.id), original)
+  assert.equal((await published()).status(), 404)
+  mock.objects.set(videoPath('catalog'), original)
+  const publicVideo = await published()
+  assert.equal(publicVideo.status(), 200)
+  assert.equal(publicVideo.headers()['content-type'], 'video/mp4')
+  assert.match(publicVideo.headers()['cache-control'], /no-store/)
+  assert.deepEqual(await publicVideo.body(), original.body)
   mock.objects.set(sourcePath('catalog'), catalogMP3)
   assert.deepEqual(await (await published()).body(), catalogMP3.body)
   assert.equal((await linked('read')).status(), 401)
   mock.objects.delete(sourcePath('catalog'))
+  mock.objects.delete(videoPath('catalog'))
+  mock.objects.delete(videoPath(user.id))
   const transcribe = (data, owner = user.id) =>
     api.post(origin + '/api/transcribe', { headers: { origin, 'x-piano-user': owner }, data })
   assert.equal((await transcribe({ digest: 'a'.repeat(64) })).status(), 401)
@@ -281,6 +293,11 @@ try {
     mock.objects.delete(sourcePath(other))
     mock.objects.set(sourcePath('catalog'), catalogMP3)
     assert.deepEqual(await (await linked('read')).body(), catalogMP3.body)
+    mock.objects.set(videoPath(user.id), original)
+    assert.deepEqual(await (await linked('read')).body(), original.body)
+    assert.deepEqual(await (await published()).body(), catalogMP3.body)
+    assert.deepEqual(await (await linked('check')).json(), { available: true })
+    mock.objects.delete(videoPath(user.id))
     mock.objects.set(sourcePath(user.id), { type: 'audio/mpeg', body: bytes, etag: '"fixture"' })
     assert.deepEqual(await (await published()).body(), catalogMP3.body)
     assert.deepEqual(await (await linked('read')).body(), bytes)

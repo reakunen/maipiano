@@ -34,9 +34,9 @@ Use this as the product brief. [Architecture](architecture.md) tracks implemente
 
 ## Recording sources
 
-On Transcribe and the MP3 converter, let a visitor paste a YouTube link, optionally select a clip and continue without a file or folder picker. Look up the recording in the signed-in owner's private imports first, then in the catalog of recordings explicitly published for download and transcription. Guests can convert catalog audio to MP3. If neither source is available, say so before sign-in for transcription, checkout or model processing. Keep the link out of drafts, checkout and model input. Use the embedded player for preview only. The website must never fetch streaming audio. Keep older bookmarks private.
+On Transcribe and the MP3 converter, let a visitor paste a YouTube link, optionally select a clip and continue without a file or folder picker. Look up the recording in the signed-in owner's private imports first, then in the catalog of recordings explicitly published for download and transcription. Everyone, including signed-out visitors, can download MP3s from catalog recordings. Support both audio and original video. Extract and encode in the browser without uploading the converted result. If neither source is available, say so before sign-in for transcription, checkout or model processing. Keep the link out of drafts, checkout and model input. Use the embedded player for preview only. The website must never fetch streaming audio. Keep older bookmarks private.
 
-Provide a separate local command for extracting an MP3 from a single YouTube video the operator has permission to download. Keep the output local and outside the public site. Running the command must never start an import, transcription or payment.
+Provide a separate local command for extracting an MP3 from one authorized YouTube video. Keep the output local and outside the public site. Running the command must never start an import, transcription or payment.
 
 ## P1 · MP3 converter
 

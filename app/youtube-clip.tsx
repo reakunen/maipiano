@@ -10,6 +10,14 @@ import { loadPlayer, type Player } from './youtube-player'
 import styles from './youtube-clip.module.css'
 import offer from './transcription-offer.module.css'
 
+const extensions: Record<string, string> = {
+  'audio/mpeg': 'mp3',
+  'audio/wav': 'wav',
+  'video/mp4': 'mp4',
+  'video/quicktime': 'mov',
+  'video/webm': 'webm',
+}
+
 async function linkedSource(owner: string | undefined, video: string, signal: AbortSignal) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(video))
   const digest = Array.from(new Uint8Array(bytes), (n) => n.toString(16).padStart(2, '0')).join('')
@@ -22,8 +30,17 @@ async function linkedSource(owner: string | undefined, video: string, signal: Ab
   if (response.status === 404) return
   if (response.status === 401) throw new Error('Sign in again to use your recordings.')
   if (!response.ok) throw new Error('Could not load this recording. Please try again.')
+  const type = response.headers.get('Content-Type')?.split(';')[0]
+  const ext = type && extensions[type]
+  const bytesExpected = Number(response.headers.get('Content-Length'))
+  if (!ext || bytesExpected > 100 * 1024 * 1024) {
+    await response.body?.cancel()
+    throw new Error('This recording format or size is unsupported.')
+  }
   const blob = await response.blob()
-  return new File([blob], 'YouTube recording.mp3', { type: blob.type })
+  if (!blob.size || (bytesExpected && blob.size !== bytesExpected))
+    throw new Error('Incomplete recording. Please try again.')
+  return new File([blob], 'YouTube recording.' + ext, { type })
 }
 
 export function YouTubeLink({ onSelect }: { onSelect: (video: YouTubeVideo) => void }) {
@@ -178,7 +195,8 @@ export function YouTubeClip({ video, owner, onBack, onChoose, onConvert }: ClipP
     const controller = new AbortController()
     task.current = controller
     const { signal } = controller
-    setBusy('Finding recording…')
+    setBusy('Loading recording…')
+    setMissing(false)
     setError('')
     try {
       const file = await linkedSource(owner, video.id, signal)
@@ -187,8 +205,7 @@ export function YouTubeClip({ video, owner, onBack, onChoose, onConvert }: ClipP
         setMissing(true)
         return
       }
-      setMissing(false)
-      setBusy('Reading audio…')
+      setBusy(file.type.startsWith('video/') ? 'Extracting audio on this device…' : 'Reading audio…')
       const source = await decodeForMP3(file, signal)
       const expectedEnd = duration ? end : initialClip(video, source.duration, limit).end
       if (start >= source.duration) throw new Error('The selection starts after the recording ends.')
@@ -200,7 +217,7 @@ export function YouTubeClip({ video, owner, onBack, onChoose, onConvert }: ClipP
       }
       // Keep the original samples for trimming and encode once at the chosen export settings.
       if (onConvert) return onConvert(file, range, source)
-      if (/\.(mp3|m4a|wav)$/i.test(file.name) && file.size <= 30 * 1024 * 1024 && source.duration <= 300) {
+      if (file.type.startsWith('audio/') && file.size <= 30 * 1024 * 1024 && source.duration <= 300) {
         onChoose(file, range, kind, review)
         return
       }
@@ -208,7 +225,7 @@ export function YouTubeClip({ video, owner, onBack, onChoose, onConvert }: ClipP
       const blob = await convertMP3(
         source,
         range,
-        { bitrate: 192, fadeIn: 0, fadeOut: 0 },
+        { bitrate: 320, fadeIn: 0, fadeOut: 0 },
         (n) => setBusy('Preparing clip ' + Math.round(n * 100) + '%'),
         controller.signal,
       )
@@ -320,7 +337,10 @@ export function YouTubeClip({ video, owner, onBack, onChoose, onConvert }: ClipP
           )}
           {missing && !tooLate && !busy && (
             <div className={styles.missing} role="status">
-              <p>Audio for this video isn’t available on MaiPiano.</p>
+              <p>This link has no recording in MaiPiano’s library.</p>
+              <button className="inline-link" onClick={onBack}>
+                Try another link
+              </button>
               {!owner && (
                 <button className="inline-link" onClick={openAccount}>
                   Sign in to check your private recordings

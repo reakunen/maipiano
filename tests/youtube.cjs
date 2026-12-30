@@ -1,6 +1,7 @@
 const { chromium, expect } = require('@playwright/test')
 const assert = require('node:assert/strict')
 const { createHash } = require('node:crypto')
+const { readFile } = require('node:fs/promises')
 const origin = process.env.TEST_ORIGIN || 'http://localhost:3000'
 
 // Exercise the embed lifecycle without loading external media or touching checkout.
@@ -33,6 +34,10 @@ async function run() {
     const digest = createHash('sha256').update('Test_ID-123').digest('hex')
     let available = 0
     let reads = 0
+    const video = process.env.TEST_TONE_VIDEO && (await readFile(process.env.TEST_TONE_VIDEO))
+    let useVideo = false
+    let workers = 0
+    page.on('worker', () => workers++)
     function wav(seconds) {
       const buffer = Buffer.alloc(44 + seconds * 16000)
       buffer.write('RIFF')
@@ -56,6 +61,7 @@ async function run() {
       assert.equal(request.headers()['x-piano-user'], undefined)
       assert.deepEqual(request.postDataJSON(), { digest, action: 'catalog' })
       reads++
+      if (available === 6 && useVideo) return route.fulfill({ contentType: 'video/mp4', body: video })
       return available
         ? route.fulfill({ contentType: 'audio/wav', body: wav(available) })
         : route.fulfill({ status: 404 })
@@ -76,6 +82,7 @@ async function run() {
     const link = page.getByLabel('YouTube link')
     const button = (name) => page.getByRole('button', { name, exact: true })
     for (const width of [1440, 375]) {
+      useVideo = width === 375 && !!video
       await page.setViewportSize({ width, height: 900 })
       await page.goto(origin + '/transcribe')
       const before = requests
@@ -134,7 +141,7 @@ async function run() {
       await expect(page.locator('main')).not.toContainText('matching file')
       assert.equal(reads, lookups)
       await button('Transcribe audio').click()
-      await expect(page.getByText('Audio for this video isn’t available on MaiPiano.')).toBeVisible()
+      await expect(page.getByText('This link has no recording in MaiPiano’s library.')).toBeVisible()
       await expect(page.getByRole('heading', { name: 'Sign in to transcribe' })).toHaveCount(0)
       await expect(page.locator('main input[type=file]')).toHaveCount(0)
       available = 1
@@ -147,8 +154,14 @@ async function run() {
       await button('Transcribe audio').click()
       await expect(page.getByRole('heading', { name: 'Sign in to transcribe' })).toBeVisible()
       await button('Close window').click()
-      await expect(slider('Trim start')).toHaveAttribute('aria-valuetext', '0:02.1')
-      await expect(slider('Trim end')).toHaveAttribute('aria-valuetext', '0:05.0')
+      if (useVideo) {
+        await expect(page.locator('main')).toContainText('YouTube clip.mp3')
+        await expect(slider('Trim start')).toHaveAttribute('aria-valuetext', '0:00.0')
+        await expect(slider('Trim end')).toHaveAttribute('aria-valuetext', /0:0[23]\.[90]/)
+      } else {
+        await expect(slider('Trim start')).toHaveAttribute('aria-valuetext', '0:02.1')
+        await expect(slider('Trim end')).toHaveAttribute('aria-valuetext', '0:05.0')
+      }
       assert.equal(reads, lookups + 4)
       assert.equal(await page.evaluate(() => window.preview), null)
       assert.equal(requests, before + 1)
@@ -182,12 +195,14 @@ async function run() {
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       if (process.env.TEST_SCREENSHOTS)
         await page.screenshot({ path: process.env.TEST_SCREENSHOTS + '/converter-clip-' + width + '.png' })
+      const encoders = workers
       await button('Convert to MP3').click()
       await expect(slider('Trim start')).toHaveAttribute('aria-valuetext', '0:01.0')
       await expect(slider('Trim end')).toHaveAttribute('aria-valuetext', '0:04.0')
       assert.equal(await page.evaluate(() => window.preview), null)
       const download = page.getByRole('link', { name: 'Download MP3' })
       await expect(download).toHaveAttribute('download', 'My clip.mp3')
+      assert(workers > encoders, 'MP3 encoding must run in the browser worker')
       assert.equal(reads, lookups + 5)
       const clip = await download.evaluate(async (anchor) => {
         const bytes = await (await fetch(anchor.href)).arrayBuffer()
