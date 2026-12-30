@@ -183,8 +183,8 @@ export function Pricing() {
       </div>
       <h2>{store.plans ? 'Included with both options' : 'Included with your score'}</h2>
       <p>
-        Get a printable PDF, editable MusicXML and a piano MP3. GPT review is optional and subject to
-        availability. If it’s unavailable, your browser transcription is saved.
+        Get a printable PDF, editable MusicXML and a piano MP3. When GPT is available, it helps create the
+        score. If GPT is unavailable, your browser transcription is saved.
       </p>
       {store.plans && (
         <p>

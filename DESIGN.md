@@ -19,6 +19,7 @@ The homepage pairs the upload action with an open copy of *Clair de Lune* and a 
 - Keep the navigation on the page background. Use text links, a violet underline for the current section and an outlined desktop sign-in button. At widths up to 1024px, keep search and the menu toggle in the header. Show Sign in or the signed-in avatar and Your account inside the menu.
 - Center the open score below the upload button on phones. Keep both outer page edges visible and crop the spread at the bottom of the banner.
 - Give the waveform the full form width. Show playing levels below it in one row, or two rows on phones.
+- On Transcribe, keep one decision on screen at a time after a file is loaded: Recording, Sound, then Score. Use the same numbered step markers as generation progress.
 - Let the reader fill the viewport. Keep transport controls above the score and score details beside it on large screens.
 - Use a 4px spacing rhythm. Give the artwork room for a visible page edge and binding. Keep card borders thin and reserve strong shadows for physical pages and overlays.
 

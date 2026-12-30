@@ -84,7 +84,7 @@ export function Checkout({
                 {specialist
                   ? { piano: 'Solo piano', arrange: 'Full song arrangement', isolate: 'Isolated piano' }[
                       specialist
-                    ] + (hybrid ? ' with GPT review' : '')
+                    ]
                   : hybrid
                     ? 'GPT with Basic Pitch'
                     : 'Basic Pitch in browser'}

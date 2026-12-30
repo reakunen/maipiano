@@ -37,6 +37,12 @@ function controls(page) {
   return { button, close, shot, file }
 }
 
+async function continueForm(page) {
+  const next = page.getByRole('button', { name: 'Continue', exact: true })
+  await expect(next).toBeEnabled()
+  await next.click()
+}
+
 async function verifyTrimmer(page) {
   const { button, shot } = controls(page)
   const upload = page.locator('input[type=file]')
@@ -118,17 +124,18 @@ exports.verifyTranscription = async function verifyTranscription(page, mp3, payI
       mimeType: 'audio/mpeg',
       buffer: Buffer.from('invalid'),
     })
-    await expect(button('Create sheet music')).toBeDisabled()
     await expect(page.locator('main [role=alert]')).toContainText('could not be decoded')
-    await expect(button('Create sheet music')).toBeDisabled()
+    await expect(button('Create sheet music')).toHaveCount(0)
     // A longer clip exercises paging in a saved score.
     await upload.setInputFiles({
       name: 'Bach excerpt 前奏曲.mp3',
       mimeType: 'audio/mpeg',
       buffer: mp3.subarray(0, 1280000),
     })
-    await expect(button('Create sheet music')).toBeDisabled()
+    await continueForm(page)
+    await expect(button('Continue')).toBeDisabled()
     await page.getByRole('radio', { name: 'I’m not sure' }).check()
+    await continueForm(page)
     await button('Create sheet music').click()
     await payIfNeeded()
     await expectReader()
@@ -156,8 +163,10 @@ exports.verifyTranscription = async function verifyTranscription(page, mp3, payI
     await expect(button('Add Spotify link')).toHaveCount(0)
     await button('Try a 30-second sample of Für Elise').click()
     await expect(page.locator('.sample-credit')).toContainText('3/8')
+    await continueForm(page)
     await expect(page.getByRole('radio', { name: 'One instrument' })).toBeChecked()
     await shot('recording-options')
+    await continueForm(page)
     await button('Create sheet music').click()
     await payIfNeeded()
     await expectReader()

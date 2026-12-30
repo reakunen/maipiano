@@ -11,6 +11,8 @@ import {
   LockKeyhole,
   FileMusic,
   ArrowLeftRight,
+  ArrowLeft,
+  ArrowRight,
   FileText,
   LoaderCircle,
   Headphones,
@@ -127,6 +129,12 @@ const methods = {
 
 const soloMethods = ['browser', 'piano'] as const
 const mixMethods = ['browser', 'arrange', 'isolate'] as const
+const formSteps = [
+  { id: 'recording', label: 'Recording' },
+  { id: 'sound', label: 'Sound' },
+  { id: 'score', label: 'Score' },
+] as const
+type FormStep = (typeof formSteps)[number]['id']
 
 function RecordingChoice({
   group,
@@ -192,11 +200,13 @@ function RecordingForm({
   const [specialist, setSpecialist] = useState<Draft['specialist']>(
     store.specialist ? draft?.specialist : undefined,
   )
-  const [review, setReview] = useState(
-    !!draft?.hybrid && !!audioReview && (!draft.specialist || !!store.specialist),
-  )
   const [discarding, setDiscarding] = useState(false)
   const [file, setFile] = useState<File | undefined>(draft?.file)
+  const [step, setStep] = useState<FormStep>(draft?.file && draft.recordingType ? 'score' : 'recording')
+  const stepHeading = useRef<HTMLElement | null>(null)
+  const setStepHeading = (node: HTMLElement | null) => {
+    stepHeading.current = node
+  }
   const [loadingSample, setLoadingSample] = useState(false)
   const [sample, setSample] = useState<SampleSettings | undefined>(draft?.sample)
   const sampleRequest = useRef(0)
@@ -238,7 +248,6 @@ function RecordingForm({
       if (request === sampleRequest.current) {
         choose(new File([audio], 'Für Elise (excerpt).mp3', { type: audio.type }))
         const { composer, bpm, beats, denominator } = score
-        setReview(false)
         setSpecialist(undefined)
         setRecordingType('solo')
         setComposer(composer)
@@ -265,13 +274,13 @@ function RecordingForm({
     sampleRequest.current++
     setLoadingSample(false)
     setSample(undefined)
-    setReview(false)
     setSpecialist(undefined)
     setRecordingType(undefined)
     setFile(undefined)
     setAudio(undefined)
     setDecodeError('')
     setTrim(range)
+    setStep('recording')
     if (!f.size || !/\.(wav|mp3|m4a)$/i.test(f.name))
       return setError('Choose a non-empty MP3, WAV or M4A file.')
     if (f.size > 30 * 1024 * 1024) return setError('Choose a file under 30 MB.')
@@ -290,14 +299,14 @@ function RecordingForm({
       file,
       trim,
       recordingType,
-      hybrid: review && !!audioReview,
+      hybrid: !!audioReview && !specialist,
       specialist,
       sample,
       title: name,
       composer,
       digest: audio?.digest,
     }),
-    [file, trim, recordingType, review, specialist, audioReview, sample, name, composer, audio?.digest],
+    [file, trim, recordingType, specialist, audioReview, sample, name, composer, audio?.digest],
   )
 
   const savedDigest = useRef(draft?.digest)
@@ -420,8 +429,39 @@ function RecordingForm({
         <p>{file?.name}</p>
       </div>
     )
+  const stepIndex = formSteps.findIndex((item) => item.id === step)
+  const showMethods = !!(store.specialist && recordingType && recordingType !== 'unsure')
+  function go(next: FormStep) {
+    setStep(next)
+    queueMicrotask(() => stepHeading.current?.focus())
+  }
   return (
     <>
+      {file && audio && (
+        <ol className={offer.steps} aria-label="Transcription steps">
+          {formSteps.map((item, index) => {
+            const complete = index < stepIndex
+            const active = item.id === step
+            const enabled =
+              item.id === 'recording' || (item.id === 'sound' && !!audio) || (item.id === 'score' && !!recordingType)
+            return (
+              <li key={item.id} data-complete={complete || undefined} aria-current={active ? 'step' : undefined}>
+                <button type="button" disabled={!enabled} onClick={() => !active && go(item.id)}>
+                  <span className={offer.marker} aria-hidden="true">
+                    {complete ? <Check size={16} strokeWidth={2.6} /> : index + 1}
+                  </span>
+                  {item.label}
+                </button>
+              </li>
+            )
+          })}
+        </ol>
+      )}
+      {file && step === 'recording' && audio && (
+        <h2 ref={setStepHeading} tabIndex={-1} className={offer.stepTitle}>
+          Your recording
+        </h2>
+      )}
       <div className={offer.recording}>
         <input
           ref={input}
@@ -493,6 +533,7 @@ function RecordingForm({
           )}
         </div>
         {file &&
+          step === 'recording' &&
           (decodeError ? (
             <p role="alert" className="error">
               {decodeError}
@@ -509,29 +550,29 @@ function RecordingForm({
           ) : (
             <WaveformSkeleton />
           ))}
-        <div className={file ? offer.labels : offer.tools}>
-          {file ? (
-            <>
-              <label>
-                Score title
-                <input
-                  maxLength={100}
-                  value={name}
-                  placeholder="Use file name"
-                  onChange={(e) => setName(e.target.value)}
-                />
-              </label>
-              <label>
-                Composer / Artist
-                <input
-                  maxLength={72}
-                  value={composer}
-                  placeholder="Optional"
-                  onChange={(e) => setComposer(e.target.value)}
-                />
-              </label>
-            </>
-          ) : (
+        {file && step === 'recording' ? (
+          <div className={offer.labels}>
+            <label>
+              Score title
+              <input
+                maxLength={100}
+                value={name}
+                placeholder="Use file name"
+                onChange={(e) => setName(e.target.value)}
+              />
+            </label>
+            <label>
+              Composer / Artist
+              <input
+                maxLength={72}
+                value={composer}
+                placeholder="Optional"
+                onChange={(e) => setComposer(e.target.value)}
+              />
+            </label>
+          </div>
+        ) : !file ? (
+          <div className={offer.tools}>
             <button
               className={offer.sample}
               disabled={loadingSample}
@@ -542,8 +583,6 @@ function RecordingForm({
               {loadingSample ? <LoaderCircle size={16} className="spin" /> : <Music2 size={16} />}
               {loadingSample ? 'Preparing…' : 'Try a sample'}
             </button>
-          )}
-          {!file && (
             <Link
               className="inline-link"
               href="/mp3-converter"
@@ -552,12 +591,15 @@ function RecordingForm({
               <Headphones size={16} />
               Convert a file to MP3
             </Link>
-          )}
-        </div>
+          </div>
+        ) : null}
       </div>
-      {audio && (
+      {audio && step === 'sound' && (
         <fieldset className={offer.sources}>
-          <legend>What’s in your recording?</legend>
+          <legend ref={setStepHeading} tabIndex={-1}>
+            What’s in your recording?
+          </legend>
+          <p className={offer.stepHint}>Choose the closest match. This decides how the piano part is arranged.</p>
           <div>
             {recordingTypes.map((value) => (
               <RecordingChoice
@@ -567,13 +609,12 @@ function RecordingForm({
                 label={recordingLabels[value]}
                 icon={sources[value].icon}
                 hint={
-                  value === 'unsure' && settings.hybrid
+                  value === 'unsure' && audioReview
                     ? 'Let GPT listen for a solo instrument or a mix.'
                     : sources[value].hint
                 }
                 checked={recordingType === value}
                 onChange={() => {
-                  if (specialist) setReview(false)
                   setSpecialist(undefined)
                   setRecordingType(value)
                 }}
@@ -582,9 +623,12 @@ function RecordingForm({
           </div>
         </fieldset>
       )}
-      {store.specialist && audio && recordingType && recordingType !== 'unsure' && (
+      {audio && step === 'score' && showMethods && (
         <fieldset className={offer.sources}>
-          <legend>Transcription method</legend>
+          <legend ref={setStepHeading} tabIndex={-1}>
+            Transcription method
+          </legend>
+          <p className={offer.stepHint}>Pick how MaiPiano should turn this recording into a piano score.</p>
           <div>
             {(recordingType === 'solo' ? soloMethods : mixMethods).map((value) => (
               <RecordingChoice
@@ -594,7 +638,6 @@ function RecordingForm({
                 {...methods[value]}
                 checked={(specialist ?? 'browser') === value}
                 onChange={() => {
-                  setReview(false)
                   setSpecialist(value === 'browser' ? undefined : value)
                 }}
               />
@@ -602,14 +645,72 @@ function RecordingForm({
           </div>
         </fieldset>
       )}
-      {audio && audioReview && (
-        <label className={offer.preferences}>
-          <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} />
-          {specialist
-            ? 'Send one uncertain passage to OpenAI for GPT review'
-            : 'Send audio to OpenAI for GPT piano transcription'}
-        </label>
+      {audio && step === 'score' && !showMethods && (
+        <div className={offer.sources}>
+          <h2 ref={setStepHeading} tabIndex={-1}>
+            Create your score
+          </h2>
+          <p className={offer.stepHint}>Create a piano score from this recording.</p>
+        </div>
       )}
+      {audio && step === 'score' && recordingType && (
+        <dl className={offer.summary}>
+          <div>
+            <dt>Recording</dt>
+            <dd>{name.trim() || file?.name}</dd>
+          </div>
+          <div>
+            <dt>Sound</dt>
+            <dd>{recordingLabels[recordingType]}</dd>
+          </div>
+          {showMethods && (
+            <div>
+              <dt>Method</dt>
+              <dd>{methods[specialist ?? 'browser'].label}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+      {file && audio && step !== 'score' && (
+        <div className={offer.stepNav}>
+          {step === 'sound' && (
+            <button type="button" className="btn" onClick={() => go('recording')}>
+              <ArrowLeft size={18} aria-hidden="true" />
+              Back
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn primary"
+            disabled={step === 'sound' && !recordingType}
+            onClick={() => go(step === 'recording' ? 'sound' : 'score')}
+          >
+            Continue
+            <ArrowRight size={18} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+      {file && audio && step === 'score' && (
+        <div className={offer.stepNav}>
+          <button type="button" className="btn" onClick={() => go('sound')}>
+            <ArrowLeft size={18} aria-hidden="true" />
+            Back
+          </button>
+        </div>
+      )}
+      {owner && file && audio && step !== 'score' && (
+        <div className={offer.draft}>
+          {saveResult?.settings !== settings
+            ? 'Saving draft…'
+            : saveResult?.ok
+              ? 'Draft saved in this browser for 24 hours.'
+              : 'Browser storage unavailable. Your draft isn’t saved.'}
+          <button type="button" onClick={discard}>
+            Discard draft
+          </button>
+        </div>
+      )}
+      {(!file || (audio && step === 'score')) && (
       <div className={offer.submit}>
         <div className={offer.privacy}>
           <p className="note">
@@ -618,10 +719,9 @@ function RecordingForm({
               {!owner
                 ? 'Sign in to generate and save your score.'
                 : specialist
-                  ? 'MaiPiano processes your clip on its server, then deletes it.' +
-                    (settings.hybrid ? ' OpenAI can receive up to 12 seconds for note corrections.' : '')
+                  ? 'MaiPiano processes your clip on its server, then deletes it.'
                   : settings.hybrid
-                    ? 'OpenAI receives only your selection. If GPT is unavailable, we’ll keep the score created in your browser.'
+                    ? 'OpenAI receives only your selection to create the score. If GPT is unavailable, we’ll keep the score created in your browser.'
                     : 'Audio stays in this browser. Your score and piano MP3 go to My Library.'}
             </span>
           </p>
@@ -671,6 +771,7 @@ function RecordingForm({
           {owner ? 'Create sheet music' : 'Sign in to transcribe'}
         </button>
       </div>
+      )}
     </>
   )
 }

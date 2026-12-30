@@ -4,7 +4,7 @@ Reviewed December 23, 2026 against the Stripe MCP implementation planner's accep
 
 ## What customers pay for
 
-The app sells individually priced MusicXML and piano MP3 bundles. All current catalog PDFs and the digital files for Bach’s Prelude in C Major are free. Personal transcription now requires verified sign-in and a one-time payment of $4.99 per recording. The server checks payment before serving the detection model, accepting the generated score and starting optional GPT review. Settings, edits and repeat downloads are included. See [paid transcription and score files](architecture.md#paid-transcription-and-score-files).
+The app sells individually priced MusicXML and piano MP3 bundles. All current catalog PDFs and the digital files for Bach’s Prelude in C Major are free. Personal transcription now requires verified sign-in and a one-time payment of $4.99 per recording. The server checks payment before serving the detection model, accepting the generated score and starting GPT transcription when it is configured. Settings, edits and repeat downloads are included. See [paid transcription and score files](architecture.md#paid-transcription-and-score-files).
 
 This implementation gates access to the service. Once a paid browser receives the Basic Pitch model, it can retain a copy. The account and payment checks on the server protect cloud work. A future service that must enforce strict per-file processing could run detection in the SQS worker. The local Checkout fixture covers the new flow. A real sandbox payment is still a launch check.
 

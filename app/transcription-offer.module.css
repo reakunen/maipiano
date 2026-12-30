@@ -293,25 +293,6 @@
 .tools :global(.inline-link):hover {
   color: var(--violet);
 }
-.preferences {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: fit-content;
-  margin-top: 16px;
-  min-height: 44px;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.preferences input {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  accent-color: var(--action);
-  cursor: pointer;
-}
 .submit {
   margin-top: var(--section-gap);
   gap: 28px;
@@ -780,4 +761,138 @@
   margin-top: 12px;
   text-align: center;
   font-size: 14px;
+}
+
+.steps {
+  --size: 32px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0 0 28px;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.steps li {
+  position: relative;
+  text-align: center;
+}
+.steps li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--size) / 2 - 1px);
+  left: calc(50% + var(--size) / 2 + 6px);
+  width: calc(100% - var(--size) - 12px);
+  height: 2px;
+  background: var(--control);
+}
+.steps li[data-complete]::after {
+  background: var(--violet);
+}
+.steps button {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+}
+.steps button:disabled {
+  cursor: default;
+}
+.marker {
+  display: grid;
+  place-items: center;
+  width: var(--size);
+  height: var(--size);
+  border: 2px solid var(--control);
+  border-radius: 50%;
+  font-size: 14px;
+}
+.steps li[data-complete] .marker {
+  color: var(--page);
+  background: var(--violet);
+  border-color: var(--violet);
+}
+.steps li[data-complete],
+.steps [aria-current] {
+  color: var(--violet);
+}
+.steps [aria-current] .marker {
+  color: var(--violet);
+  border-color: var(--violet);
+  box-shadow: 0 0 0 5px var(--soft);
+}
+.stepTitle,
+.sources h2 {
+  margin: 0 0 12px;
+  font: 400 32px/1.08 var(--display);
+  letter-spacing: -0.025em;
+}
+.stepTitle:focus,
+.sources legend:focus,
+.sources h2:focus {
+  outline: none;
+}
+.stepHint {
+  margin: -4px 0 16px;
+}
+.stepNav {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: var(--section-gap);
+}
+.stepNav:has(:global(.btn):not(:global(.primary))) {
+  justify-content: space-between;
+}
+.stepNav :global(.btn) {
+  min-width: 132px;
+}
+.stepNav :global(.btn):not(:global(.primary)) {
+  border: 1px solid var(--line);
+}
+.summary {
+  display: grid;
+  gap: 0;
+  margin: 20px 0 0;
+}
+.summary > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+}
+.summary dt {
+  color: var(--muted);
+}
+.summary dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+@media (max-width: 650px) {
+  .steps {
+    margin-bottom: 20px;
+    font-size: 13px;
+  }
+  .stepTitle,
+  .sources h2 {
+    font-size: 29px;
+  }
+  .stepNav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .stepNav :global(.btn) {
+    width: 100%;
+    min-width: 0;
+  }
+  .stepNav :global(.btn):only-child {
+    grid-column: 1 / -1;
+  }
 }

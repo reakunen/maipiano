@@ -122,9 +122,9 @@ export function GenerationView() {
       signal.throwIfAborted()
       if (!('id' in grant)) throw new Error('We couldn’t verify payment yet. Try again in a moment.')
       const samples = selectedSamples(audio.mono, draft.trim)
-      const hybrid = !!draft.hybrid && !!store.audioReview && (!draft.specialist || !!store.specialist)
-      const seconds = samples.length / sampleRate
       const specialist = store.specialist ? draft.specialist : undefined
+      const hybrid = !!store.audioReview && !specialist
+      const seconds = samples.length / sampleRate
       const minutes = grant.existing ? undefined : reviewMinutes(seconds, specialist, hybrid)
       setTask({
         id: grant.id,
@@ -133,7 +133,7 @@ export function GenerationView() {
         minutes,
         digest: audio.digest,
         title: draft.title || draft.file.name,
-        hybrid: !!draft.hybrid || !!draft.specialist,
+        hybrid: hybrid || !!specialist,
       })
       if (grant.existing) {
         await watch(grant.id, user)
@@ -155,7 +155,7 @@ export function GenerationView() {
         let input: ReviewAudio | undefined
         if (specialist) {
           try {
-            input = { ...(await specialistAudio(draft.file, draft.trim)), specialist, gpt: hybrid }
+            input = { ...(await specialistAudio(draft.file, draft.trim)), specialist, gpt: false }
           } catch (error) {
             if (!local) throw error
           }
@@ -184,7 +184,7 @@ export function GenerationView() {
               created: Date.now(),
               score,
               detectedTempo: local.bpm,
-              review: (draft.hybrid || draft.specialist) && !input ? 'unavailable' : undefined,
+              review: (hybrid || specialist) && !input ? 'unavailable' : undefined,
               reference: savedReference(draft.reference),
             },
             input,
