@@ -1,0 +1,148 @@
+.prompt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin: 0 0 16px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  font-weight: 600;
+}
+.prompt [role='status']:not(:empty) {
+  width: 100%;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.edit,
+.filled {
+  color: var(--violet);
+}
+.filled {
+  fill: currentColor;
+}
+.stars {
+  display: flex;
+}
+.stars button {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  width: 32px;
+  height: 42px;
+  border-radius: 5px;
+}
+.form h2 {
+  font-size: 25px;
+  margin: 0 28px 6px 0;
+}
+.form fieldset {
+  margin: 14px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.form .stars {
+  margin-left: -7px;
+}
+.form .stars button {
+  width: 44px;
+  height: 44px;
+}
+.topics {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 12px 0 20px;
+}
+.topics button {
+  border: 1px solid var(--control);
+  border-radius: 20px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.topics button[aria-pressed='true'],
+.topics button:hover {
+  background: var(--soft);
+  color: var(--violet);
+  border-color: var(--violet);
+}
+.comment {
+  display: block;
+  font-size: 15px;
+  font-weight: 650;
+}
+.comment span {
+  font-weight: 400;
+  color: var(--muted);
+}
+.comment textarea {
+  display: block;
+  width: 100%;
+  margin: 8px 0 16px;
+  padding: 12px;
+  font: 400 16px/1.45 var(--sans);
+  color: var(--ink);
+  background: var(--page);
+  border: 1px solid var(--field-edge);
+  border-radius: var(--radius);
+  resize: vertical;
+}
+.consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.consent input {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  margin: 2px 0;
+  accent-color: var(--action);
+}
+.consent small {
+  display: block;
+  margin-top: 3px;
+}
+.form [role='alert'],
+.remove {
+  color: var(--error);
+  font-size: 13px;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
+  flex-wrap: wrap;
+}
+.actions :global(.btn) {
+  height: 44px;
+  padding: 0 16px;
+}
+.remove {
+  margin-right: auto;
+  height: 40px;
+}
+@media (max-width: 480px) {
+  .remove {
+    order: 1;
+    width: 100%;
+  }
+  .actions :global(.btn) {
+    flex: auto;
+    padding: 0 10px;
+    font-size: 14px;
+  }
+  .prompt .stars button {
+    width: 38px;
+  }
+}

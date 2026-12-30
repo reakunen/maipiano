@@ -1,3 +1,4 @@
+import type { Feedback } from './feedback'
 import type { Processing, Seed } from './notation'
 import { type Write, accountKey, records, change, get as getRow } from './records'
 import { loadScore, storeScore, deleteScore } from './score-records'
@@ -14,7 +15,11 @@ import {
   signAudio,
   type AudioExt,
 } from './storage'
-export type JobOptions = Processing & { size: number; live: boolean; seed?: Seed }
+export type JobOptions = Processing & {
+  size: number
+  live: boolean
+  seed?: Seed
+}
 type Job = {
   recipient?: string
   options?: JobOptions
@@ -23,6 +28,8 @@ type Job = {
   at: number
 }
 type Entry = {
+  transcription?: boolean
+  feedback?: Feedback & { updatedAt: number; consentVersion: 1 }
   noticeClaimed?: boolean
   job?: Job
   review?: ReviewState
@@ -66,6 +73,12 @@ export function libraryRows(user: string) {
       ),
   }
 }
+function ratingFor(entry?: Entry) {
+  // Older worker results have a review state but no explicit source marker.
+  if (!entry?.file || !entry.revision || entry.job || !(entry.transcription || entry.review)) return
+  return { revision: entry.revision, feedback: entry.feedback }
+}
+
 function reviewState(entry: Entry) {
   const job = entry.job
   if (job?.state === 'uploading' && !entry.file && Date.now() - job.at >= 300000) return 'unavailable'
@@ -86,24 +99,43 @@ export function collection(user: string) {
       (row) => row.file || reviewState(row) === 'unavailable' || (row.job && row.job.state !== 'uploading'),
     )
     return {
-      items: visible.slice(offset, offset + 100).map(({ file, job, noticeClaimed: _private, ...item }) => ({
-        ...item,
-        ...(!file ? { awaitingScore: true } : {}),
-        review: reviewState({ ...item, job, file }),
-        owner: user,
-        remote: true,
-      })),
+      items: visible
+        .slice(offset, offset + 100)
+        .map(
+          ({ file, job, noticeClaimed: _private, feedback: _feedback, transcription: _source, ...item }) => ({
+            ...item,
+            ...(!file ? { awaitingScore: true } : {}),
+            review: reviewState({ ...item, job, file }),
+            owner: user,
+            remote: true,
+          }),
+        ),
       favorites: saved?.favorites,
       more: visible.length > offset + 100,
     }
   }
-  async function get(id: string) {
+  async function rate(id: string, revision: string, feedback: Feedback | null) {
+    return update(({ items }) => {
+      const entry = items.find((row) => row.id === id)
+      if (!entry || ratingFor(entry)?.revision !== revision) return false
+      if (feedback)
+        entry.feedback = {
+          ...feedback,
+          updatedAt: Date.now(),
+          consentVersion: 1,
+        }
+      else delete entry.feedback
+      return true
+    })
+  }
+  async function get(id: string, includeRating = false) {
     const entry = await find(id)
     if (!entry?.file) return
     const full = await loadScore(user, entry.file)
     if (!full) throw new Error('Missing score')
     return {
       ...full,
+      ...(includeRating ? { rating: ratingFor(entry) } : {}),
       review: reviewState(entry) ?? full.review,
       audioExt: entry.audioExt,
       owner: user,
@@ -135,7 +167,7 @@ export function collection(user: string) {
   async function publish(
     item: Upload,
     job?: string,
-    createOnly = false,
+    createOnly: false | 'save' | 'import' = false,
     outcome: ReviewState = 'hybrid',
     authorized?: () => Promise<boolean>,
     extra?: () => Promise<Write[]>,
@@ -188,6 +220,7 @@ export function collection(user: string) {
             revision,
             audioExt: old?.audioExt,
             noticeClaimed: old?.noticeClaimed,
+            transcription: !!job || createOnly === 'save',
           }
           data.items = [entry, ...data.items.filter((row) => row.id !== id)]
           return true
@@ -245,7 +278,13 @@ export function collection(user: string) {
       if (options?.seed) {
         if (row?.file) throw new Error('Score already exists')
         if (!row) {
-          row = { id, created: Date.now(), file: '', title: options.seed.title, bpm: 0 }
+          row = {
+            id,
+            created: Date.now(),
+            file: '',
+            title: options.seed.title,
+            bpm: 0,
+          }
           items.push(row)
         }
       } else if (!row?.file) throw new Error('No draft')
@@ -325,7 +364,9 @@ export function collection(user: string) {
     list,
     get,
     save,
-    create: (item: Upload) => publish(item, undefined, true),
+    create: (item: Upload, source: 'save' | 'import' = 'import') => publish(item, undefined, source),
+    rating: async (id: string) => ratingFor(await find(id)),
+    rate,
     remove,
     favorite,
     recording,

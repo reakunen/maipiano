@@ -1,3 +1,4 @@
+import type { Rating } from './feedback'
 import type { WebConfig } from './firebase-config'
 import type { AvatarId } from './avatars'
 import type { Score } from './score'
@@ -9,6 +10,7 @@ export function pendingReview(state?: ReviewState) {
   return state === 'queued' || state === 'processing'
 }
 export type Upload = {
+  rating?: Rating
   review?: ReviewState
   owner?: string
   audioExt?: string
@@ -96,12 +98,17 @@ async function libraryRequest<T>(owner: string, path = '', body?: object): Promi
   if (!response.ok) throw new Error('Could not sync this library.')
   return response.json()
 }
-export const changeLibrary = (owner: string, body: object) => libraryRequest<{ url: string }>(owner, '', body)
+export const changeLibrary = (owner: string, body: object) =>
+  libraryRequest<{ url: string; rating?: Rating }>(owner, '', body)
 export const setFavorite = (owner: string, piece: string, active: boolean) =>
-  libraryRequest<{ count?: number }>(owner, '', { action: 'favorite', piece, active })
-export async function resolveRecording(item: Recording): Promise<Upload> {
+  libraryRequest<{ count?: number }>(owner, '', {
+    action: 'favorite',
+    piece,
+    active,
+  })
+export async function resolveRecording(item: Recording, includeRating = false): Promise<Upload> {
   if (!('remote' in item)) return item
-  return libraryRequest(item.owner, '?id=' + encodeURIComponent(item.id))
+  return libraryRequest(item.owner, '?id=' + encodeURIComponent(item.id) + (includeRating ? '&rating=1' : ''))
 }
 export async function accountLibrary(owner: string) {
   const items: Remote[] = []

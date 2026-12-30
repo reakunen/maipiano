@@ -11,6 +11,7 @@ import { RecordingFiles, ReviewInfo } from './dialogs'
 import { Bars, ScoreReader } from './score-view'
 import { LibraryAccess, LibraryItem } from './library-access'
 import { SheetSkeleton } from './skeletons'
+import { TranscriptionFeedback } from './transcription-feedback'
 import { Difficulty } from './difficulty'
 import styles from './score-view.module.css'
 
@@ -134,6 +135,14 @@ export function Transcription({ item, sidebar }: { item: Upload; sidebar?: (shee
                   ? 'Press play to hear your score on piano.'
                   : 'Select a measure to hear it on piano.'}
             </p>
+            {item.owner && item.rating && !syncing && !retry && (
+              <TranscriptionFeedback
+                key={item.rating.revision}
+                owner={item.owner}
+                id={item.id}
+                rating={item.rating}
+              />
+            )}
             <div className={styles.actions}>
               <button className="btn secondary" onClick={() => edit(item)}>
                 <PencilLine size={16} /> Edit MusicXML

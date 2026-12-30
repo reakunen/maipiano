@@ -1,3 +1,4 @@
+import { feedbackTopics } from '@/lib/feedback'
 import { after } from 'next/server'
 import { notifyScoreReady, scoreRecipient } from '@/lib/score-email'
 import { finishPlanScore } from '@/lib/membership'
@@ -26,8 +27,28 @@ const action = z.discriminatedUnion('action', [
     piece: z.string().refine((s) => catalog.some((p) => p.id === s)),
     active: z.boolean(),
   }),
-  z.object({ action: z.literal('save'), item: document, final: z.boolean().optional() }),
+  z.object({
+    action: z.literal('save'),
+    item: document,
+    final: z.boolean().optional(),
+  }),
   z.object({ action: z.literal('import'), item: document }),
+  z.strictObject({
+    action: z.literal('feedback'),
+    id,
+    revision: id,
+    feedback: z
+      .strictObject({
+        stars: z.number().int().min(1).max(5),
+        topics: z
+          .array(z.enum(feedbackTopics))
+          .max(feedbackTopics.length)
+          .refine((topics) => new Set(topics).size === topics.length),
+        comment: z.string().trim().max(1000),
+        allowTraining: z.boolean(),
+      })
+      .nullable(),
+  }),
   z.object({ action: z.literal('delete'), id }),
   z.object({ action: z.literal('download'), id }),
 ])
@@ -42,11 +63,12 @@ export async function GET(request: Request) {
     const key = params.get('id')
     if (key) {
       if (!id.safeParse(key).success) return failure('Invalid ID.', 400)
-      const item = await library.get(key)
+      const item = await library.get(key, params.get('rating') === '1')
       return item
         ? json({
             ...document.parse({ ...item, review: undefined }),
             review: item.review,
+            rating: item.rating,
             audioExt: item.audioExt,
             owner: session.user.id,
           })
@@ -86,12 +108,15 @@ export async function POST(request: Request) {
           return failure('Payment required.', 402)
         const item =
           input.action === 'save'
-            ? { ...input.item, score: { ...input.item.score, layout: 'Standard' as const } }
+            ? {
+                ...input.item,
+                score: { ...input.item.score, layout: 'Standard' as const },
+              }
             : { ...input.item, review: undefined }
         if (input.item.reference && !referenceURL(input.item.reference))
           return failure('Invalid reference.', 400)
         // Only the worker may replace a draft. The editor always creates a new copy.
-        if (!(await library.create(item))) {
+        if (!(await library.create(item, input.action))) {
           const saved = await library.get(input.item.id)
           // An identical retry from an older client may predate standard spacing.
           if (
@@ -105,9 +130,18 @@ export async function POST(request: Request) {
           // A browser draft with a pending cloud pass is not the final score.
           const recipient = input.final && scoreRecipient(session.user.email)
           if (recipient) after(() => notifyScoreReady(session.user.id, input.item.id, recipient))
+          if (input.final)
+            return json({
+              ok: true,
+              rating: await library.rating(input.item.id),
+            })
         }
         break
       }
+      case 'feedback':
+        if (!(await library.rate(input.id, input.revision, input.feedback)))
+          return failure('This version is no longer available for feedback.', 409)
+        break
       case 'delete':
         await library.remove(input.id)
         break

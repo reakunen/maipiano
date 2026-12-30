@@ -63,20 +63,32 @@ export function LibraryItem({
     )
   if (!('remote' in row)) return children(row)
   return (
-    <StoredScore key={[row.owner, row.id, row.revision, row.review, row.audioExt].join('/')} row={row}>
+    <StoredScore
+      key={[row.owner, row.id, row.revision, row.review, row.audioExt].join('/')}
+      row={row}
+      includeRating={!editing}
+    >
       {children}
     </StoredScore>
   )
 }
 
-function StoredScore({ row, children }: { row: Recording; children: RenderScore }) {
+function StoredScore({
+  row,
+  children,
+  includeRating,
+}: {
+  row: Recording
+  children: RenderScore
+  includeRating: boolean
+}) {
   // A refreshed library index can replace the row without changing its revision.
   const [source] = useState(row)
   const [item, setItem] = useState<Upload>()
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     let live = true
-    resolveRecording(source).then(
+    resolveRecording(source, includeRating).then(
       (result) => {
         if (live) setItem(result)
       },
@@ -87,7 +99,7 @@ function StoredScore({ row, children }: { row: Recording; children: RenderScore 
     return () => {
       live = false
     }
-  }, [source])
+  }, [source, includeRating])
   if (failed)
     return (
       <div className="empty">
