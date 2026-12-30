@@ -21,11 +21,9 @@ import {
   type MP3Options,
 } from '@/lib/convert-mp3'
 import type { Trim } from '@/lib/transcribe'
-import type { YouTubeVideo } from '@/lib/youtube'
 import { AudioTrimmer, timestamp } from './audio-trimmer'
 import { WaveformSkeleton } from './skeletons'
 import { useShop } from './shop-context'
-import { YouTubeClip, YouTubeLink } from './youtube-clip'
 import styles from './converter.module.css'
 
 const defaults: MP3Options = { bitrate: 192, fadeIn: 0, fadeOut: 0 }
@@ -47,9 +45,7 @@ function Wave() {
 }
 
 export function Converter() {
-  const { converterDraft, transcribeMP3, ready, store } = useShop()
-  const owner = store.user?.id
-  const [video, setVideo] = useState<YouTubeVideo>()
+  const { converterDraft, transcribeMP3, ready } = useShop()
   const [file, setFile] = useState(converterDraft?.file)
   const [audio, setAudio] = useState<AudioBuffer>()
   const [trim, setTrim] = useState(converterDraft?.trim)
@@ -95,7 +91,6 @@ export function Converter() {
   function select(input?: File, range?: Trim, decoded?: AudioBuffer) {
     if (busy || input === file) return
     invalidate()
-    setVideo(undefined)
     setTrim(range)
     if (!input) setName('')
     setError('')
@@ -150,22 +145,6 @@ export function Converter() {
       </label>
     )
   }
-  if (video)
-    return (
-      <section className={styles.page}>
-        <h1>MP3 converter</h1>
-        <YouTubeClip
-          key={owner}
-          owner={owner}
-          video={video}
-          onBack={() => setVideo(undefined)}
-          onConvert={(file, range, buffer) => {
-            select(file, range, buffer)
-            void convert(buffer, range)
-          }}
-        />
-      </section>
-    )
   return (
     <section className={styles.page}>
       <Link className={styles.back} href="/transcribe">
@@ -174,7 +153,7 @@ export function Converter() {
       <div className={styles.heading}>
         <div>
           <h1>MP3 converter</h1>
-          <p>Convert a file or a linked YouTube recording to MP3. No sign-in required.</p>
+          <p>Convert a file to MP3. No sign-in required.</p>
         </div>
         <span>
           <LockKeyhole size={15} /> Converted on this device.
@@ -259,8 +238,8 @@ export function Converter() {
           </p>
         )}
       </div>
-      {!file && <YouTubeLink onSelect={setVideo} />}
-      <fieldset className={styles.settings} disabled={busy}>
+      {!file && <YouTubeLink onSelect={(input) => select(input)} />}
+        <fieldset className={styles.settings} disabled={busy}>
         <legend>Export settings</legend>
         <div className={styles.fields}>
           <label>
@@ -326,4 +305,98 @@ export function Converter() {
       </div>
     </section>
   )
+}
+
+function YouTubeLink({ onSelect }: { onSelect: (file: File) => void }) {
+  const [link, setLink] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function fetchAudio() {
+    const url = link.trim()
+    if (!url || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const res = await fetch('/api/download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        throw new Error(data.error || 'Could not download that video.')
+      }
+      const blob = await res.blob()
+      const header = res.headers.get('Content-Disposition') ?? ''
+      const match = /filename="([^"]+)"/.exec(header)
+      const filename = decodeURIComponent(match?.[1] || 'youtube.mp3')
+      onSelect(new File([blob], filename, { type: blob.type || 'audio/mpeg' }))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not download that video.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form
+      className={styles.source}
+      onSubmit={(event) => {
+        event.preventDefault()
+        void fetchAudio()
+      }}
+    >
+      <label>
+        YouTube link
+        <span className={styles.field}>
+          <input
+            type="url"
+            inputMode="url"
+            placeholder="https://www.youtube.com/watch?v=..."
+            value={link}
+            disabled={busy}
+            onChange={(event) => setLink(event.target.value)}
+          />
+        </span>
+      </label>
+      <button className="btn primary" type="submit" disabled={busy || !link.trim()}>
+        <Download size={16} /> {busy ? 'Downloading…' : 'Get audio'}
+      </button>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+    </form>
+  )
+}
+
+async function setVideo(input: File | string) {
+  if (typeof input !== 'string') {
+    select(input)
+    return
+  }
+  setError('')
+  setProgress(0)
+  try {
+    const res = await fetch('/api/download', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: input.trim() }),
+    })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      throw new Error(data.error || 'Could not download that video.')
+    }
+    const blob = await res.blob()
+    const header = res.headers.get('Content-Disposition') ?? ''
+    const match = /filename="([^"]+)"/.exec(header)
+    const filename = match?.[1] || 'youtube.mp3'
+    select(new File([blob], filename, { type: blob.type || 'audio/mpeg' }))
+  } catch (err) {
+    setError(err instanceof Error ? err.message : 'Could not download that video.')
+  } finally {
+    setProgress(undefined)
+  }
 }

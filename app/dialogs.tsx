@@ -17,8 +17,6 @@ import {
   ArrowUpRight,
   CloudUpload,
 } from 'lucide-react'
-import { YouTubeClip, YouTubeLink } from './youtube-clip'
-import type { YouTubeVideo } from '@/lib/youtube'
 import { useShop } from './shop-context'
 import { WaveformSkeleton } from './skeletons'
 import Link from 'next/link'
@@ -183,7 +181,6 @@ function RecordingForm({
   reset,
 }: UploadProps) {
   const { store } = useShop()
-  const [video, setVideo] = useState<YouTubeVideo>()
   const [quote, setQuote] = useState(false)
   const [checking, setChecking] = useState(false)
   const [name, setName] = useState(draft?.title ?? '')
@@ -395,24 +392,6 @@ function RecordingForm({
   }, [audio, file, recordingType, discarding])
 
   if (discarding) return <p role="status">Removing recording…</p>
-  if (video)
-    return (
-      <div className={offer.recording}>
-        <YouTubeClip
-          video={video}
-          key={owner}
-          owner={owner}
-          onBack={() => setVideo(undefined)}
-          onChoose={(file, range, kind, review) => {
-            choose(file, range)
-            setRecordingType(kind)
-            setReview(review)
-            submittedClip.current = file
-            setVideo(undefined)
-          }}
-        />
-      </div>
-    )
   if (quote && file && recordingType && audio)
     return (
       <Checkout
@@ -513,16 +492,6 @@ function RecordingForm({
             </>
           )}
         </div>
-        {!file && (
-          <YouTubeLink
-            onSelect={(video) => {
-              sampleRequest.current++
-              setLoadingSample(false)
-              setError('')
-              setVideo(video)
-            }}
-          />
-        )}
         {file &&
           (decodeError ? (
             <p role="alert" className="error">

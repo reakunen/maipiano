@@ -1,6 +1,5 @@
 // Run against a fresh production build. These HTTP stand-ins are test processes only.
 import { checkoutFixture } from './checkout-fixture.mjs'
-import { api as videoPlayer } from './youtube.cjs'
 import { verifyTranscription } from './flows.cjs'
 import { sheetUploads } from './sheet-uploads.mjs'
 import { passwordFlows } from './password-flows.mjs'
@@ -135,6 +134,8 @@ try {
   assert.equal((await review(origin)).status(), 401)
   assert.equal((await review('https://other.invalid')).status(), 403)
   assert.equal((await api.get(origin + '/api/library')).status(), 401)
+  assert.equal((await api.get(origin + '/api/library?favorites=1')).status(), 401)
+  assert.equal((await api.get(origin + '/api/library?summary=' + order.id)).status(), 401)
   assert.equal(
     (
       await api.post(origin + '/api/checkout', {
@@ -144,56 +145,24 @@ try {
     ).status(),
     401,
   )
-  const digest = createHash('sha256').update('Test_ID-123').digest('hex')
-  const videoURL = 'https://youtu.be/Test_ID-123?t=2&end=5&list=ignored'
-  const downloadRecording = (owner, url = videoURL, from = origin) =>
-    api.post(origin + '/api/download', {
-      headers: { origin: from, ...(owner && { 'x-piano-user': owner }) },
-      data: { url },
-    })
-  assert.equal((await downloadRecording(undefined, videoURL, 'https://other.invalid')).status(), 403)
-  assert.equal((await downloadRecording(undefined, 'https://example.org/?q=youtube.com')).status(), 400)
-  assert.equal((await downloadRecording(undefined, { url: videoURL })).status(), 400)
-  assert.equal((await downloadRecording(user.id)).status(), 401)
-  const linked = (action, owner = user.id, ref = digest) =>
-    api.post(origin + '/api/transcribe/source', {
-      headers: { origin, 'x-piano-user': owner },
-      data: { action, digest: ref },
-    })
-  assert.equal((await linked('read')).status(), 401)
-  const published = () =>
-    api.post(origin + '/api/transcribe/source', {
-      headers: { origin },
-      data: { action: 'catalog', digest },
-    })
-  const sourcePath = (owner) => '/fixture-bucket/app/users/' + owner + '/audio/youtube/' + digest + '.mp3'
-  const videoPath = (owner) => sourcePath(owner).replace(/\.mp3$/, '.video')
-  const catalogMP3 = { type: 'audio/mpeg', body: Buffer.from('published'), etag: '"fixture"' }
-  const original = { type: 'video/mp4', body: Buffer.from('original'), etag: '"fixture"' }
-  assert.equal((await published()).status(), 404)
-  mock.objects.set(videoPath(user.id), original)
-  assert.equal((await published()).status(), 404)
-  assert.equal((await downloadRecording()).status(), 404)
-  mock.objects.set(videoPath('catalog'), original)
-  const publicVideo = await published()
-  assert.equal(publicVideo.status(), 200)
-  assert.equal(publicVideo.headers()['content-type'], 'video/mp4')
-  assert.match(publicVideo.headers()['cache-control'], /no-store/)
-  assert.deepEqual(await publicVideo.body(), original.body)
-  const videoDownload = await downloadRecording()
-  assert.equal(videoDownload.headers()['content-type'], original.type)
-  assert.deepEqual(await videoDownload.body(), original.body)
-  mock.objects.set(sourcePath('catalog'), catalogMP3)
-  assert.deepEqual(await (await published()).body(), catalogMP3.body)
-  const mp3Download = await downloadRecording()
-  assert.equal(mp3Download.headers()['content-type'], 'audio/mpeg')
-  assert.equal(mp3Download.headers()['content-disposition'], 'attachment; filename="recording.mp3"')
-  assert.match(mp3Download.headers()['cache-control'], /no-store/)
-  assert.deepEqual(await mp3Download.body(), catalogMP3.body)
-  assert.equal((await linked('read')).status(), 401)
-  mock.objects.delete(sourcePath('catalog'))
-  mock.objects.delete(videoPath('catalog'))
-  mock.objects.delete(videoPath(user.id))
+  assert.equal(
+    (
+      await api.post(origin + '/api/download', {
+        headers: { origin },
+        data: { url: 'https://youtu.be/Test_ID-123' },
+      })
+    ).status(),
+    404,
+  )
+  assert.equal(
+    (
+      await api.post(origin + '/api/transcribe/source', {
+        headers: { origin },
+        data: { action: 'catalog', digest: 'a'.repeat(64) },
+      })
+    ).status(),
+    404,
+  )
   const transcribe = (data, owner = user.id) =>
     api.post(origin + '/api/transcribe', { headers: { origin, 'x-piano-user': owner }, data })
   assert.equal((await transcribe({ digest: 'a'.repeat(64) })).status(), 401)
@@ -300,105 +269,50 @@ try {
   )
   console.log('Firebase Google popup, token checks, session and account boundaries passed')
   {
-    const other = 'd'.repeat(64)
-    const bytes = process.env.TEST_LINKED_MP3
-      ? await readFile(process.env.TEST_LINKED_MP3)
-      : Buffer.from('fixture')
-    mock.objects.set(sourcePath(other), { type: 'audio/mpeg', body: bytes, etag: '"fixture"' })
-    assert.equal((await downloadRecording(other)).status(), 401)
-    assert.equal((await downloadRecording(user.id)).status(), 404)
-    assert.equal((await linked('read', other)).status(), 401)
-    assert.equal((await linked('read', user.id, '../other')).status(), 400)
-    assert.equal((await linked('read')).status(), 404)
-    assert.deepEqual(await (await linked('check')).json(), { available: false })
-    mock.objects.delete(sourcePath(other))
-    mock.objects.set(sourcePath('catalog'), catalogMP3)
-    assert.deepEqual(await (await downloadRecording(user.id)).body(), catalogMP3.body)
-    assert.deepEqual(await (await linked('read')).body(), catalogMP3.body)
-    mock.objects.set(videoPath(user.id), original)
-    assert.deepEqual(await (await downloadRecording(user.id)).body(), original.body)
-    assert.deepEqual(await (await linked('read')).body(), original.body)
-    assert.deepEqual(await (await published()).body(), catalogMP3.body)
-    assert.deepEqual(await (await linked('check')).json(), { available: true })
-    mock.objects.delete(videoPath(user.id))
-    mock.objects.set(sourcePath(user.id), { type: 'audio/mpeg', body: bytes, etag: '"fixture"' })
-    assert.deepEqual(await (await downloadRecording()).body(), catalogMP3.body)
-    assert.deepEqual(await (await downloadRecording(user.id)).body(), bytes)
-    assert.deepEqual(await (await published()).body(), catalogMP3.body)
-    assert.deepEqual(await (await linked('read')).body(), bytes)
-    mock.objects.delete(sourcePath('catalog'))
-    assert.equal((await published()).status(), 404)
-    assert.deepEqual(await (await linked('check')).json(), { available: true })
-    const response = await linked('read')
-    assert.match(response.headers()['cache-control'], /no-store/)
-    assert.deepEqual(await response.body(), bytes)
-    if (process.env.TEST_LINKED_MP3) {
-      const isolated = await browser.newContext({ storageState: await context.storageState() })
-      const tab = await isolated.newPage()
-      let pickerOpened = false
-      tab.on('filechooser', () => {
-        pickerOpened = true
-      })
-      await tab.route('https://www.youtube.com/iframe_api', (route) =>
-        route.fulfill({
-          contentType: 'application/javascript',
-          body: videoPlayer,
-        }),
-      )
-      await tab.goto(origin + '/transcribe')
-      await tab.locator('main input[type=file]').setInputFiles({
-        name: 'Replace me.mp3',
-        mimeType: 'audio/mpeg',
-        buffer: bytes,
-      })
-      await tab.getByRole('radio', { name: 'One instrument' }).check()
-      await expect(tab.getByText('Draft saved in this browser for 24 hours.')).toBeVisible()
-      await tab.reload()
-      await expect(tab.getByRole('radio', { name: 'One instrument' })).toBeVisible()
-      await expect(tab.getByRole('radio', { name: 'One instrument' })).toBeChecked()
-      await tab.getByRole('button', { name: 'Replace', exact: true }).click()
-      await expect(tab.getByRole('button', { name: 'Choose a file' })).toBeVisible()
-      await expect(tab.getByLabel('YouTube link')).toHaveValue('')
-      await expect(tab.getByRole('button', { name: 'Create sheet music' })).toBeDisabled()
-      await expect(tab.getByRole('slider', { name: 'Trim start' })).toHaveCount(0)
-      assert.equal(pickerOpened, false)
-      await tab.reload()
-      await expect(tab.getByLabel('YouTube link')).toBeVisible()
-      await tab.getByLabel('YouTube link').fill('https://youtu.be/Test_ID-123?t=1&end=4')
-      await tab.getByRole('button', { name: 'Preview', exact: true }).click()
-      await expect(tab.locator('main input[type=file]')).toHaveCount(0)
-      await tab.getByRole('combobox', { name: 'Recording', exact: true }).selectOption('mix')
-      const optIn = tab.getByRole('checkbox', { name: 'Send audio to OpenAI for GPT piano transcription' })
-      await expect(optIn).not.toBeChecked()
-      await optIn.check()
-      await tab.getByRole('button', { name: 'Transcribe audio', exact: true }).click()
-      await expect(tab.getByRole('heading', { name: 'Review your order' })).toBeVisible()
-      await expect(tab.getByText('0:01.0 to 0:04.0')).toBeVisible()
-      await expect(tab.getByText('Multiple instruments', { exact: true })).toBeVisible()
-      await expect(tab.getByText('GPT with Basic Pitch')).toBeVisible()
-      assert.equal(checkout.sessions.size, 0)
-      await tab.getByRole('button', { name: 'Back to upload' }).click()
-      await expect(tab.getByRole('slider', { name: 'Trim start' })).toHaveAttribute(
-        'aria-valuetext',
-        '0:01.0',
-      )
-      await expect(tab.getByRole('slider', { name: 'Trim end' })).toHaveAttribute('aria-valuetext', '0:04.0')
-      await expect(tab.getByRole('radio', { name: 'Multiple instruments' })).toBeChecked()
-      await expect(optIn).toBeChecked()
-      await tab.goto(origin + '/mp3-converter')
-      await tab.getByLabel('YouTube link').fill('https://youtu.be/Test_ID-123?t=2&end=5')
-      await tab.getByRole('button', { name: 'Preview', exact: true }).click()
-      await tab.getByRole('button', { name: 'Convert to MP3', exact: true }).click()
-      await expect(tab.getByRole('slider', { name: 'Trim start' })).toHaveAttribute(
-        'aria-valuetext',
-        '0:02.0',
-      )
-      await expect(tab.getByRole('slider', { name: 'Trim end' })).toHaveAttribute('aria-valuetext', '0:05.0')
-      await expect(tab.getByRole('link', { name: 'Download MP3' })).toHaveAttribute('href', /^blob:/)
-      await isolated.close()
-    }
-    mock.objects.delete(sourcePath(user.id))
-    console.log('Private linked audio and account isolation passed')
+    const isolated = await browser.newContext({ storageState: await context.storageState() })
+    const tab = await isolated.newPage()
+    let pickerOpened = false
+    tab.on('filechooser', () => {
+      pickerOpened = true
+    })
+    const source = JSON.parse(await readFile('private/scores/prelude-in-c-major.json', 'utf8'))
+    const excerpt = await renderMp3(
+      {
+        ...source,
+        notes: source.notes.map(([s, p, l, v]) => ({
+          start: s / 8,
+          pitch: p,
+          duration: l / 8,
+          velocity: v / 127,
+        })),
+      },
+      5,
+    )
+    const bytes = Buffer.from(await excerpt.arrayBuffer())
+    await tab.goto(origin + '/transcribe')
+    await expect(tab.getByRole('button', { name: 'Choose a file' })).toBeVisible()
+    await expect(tab.getByLabel('YouTube link')).toHaveCount(0)
+    await tab.locator('main input[type=file]').setInputFiles({
+      name: 'Replace me.mp3',
+      mimeType: 'audio/mpeg',
+      buffer: bytes,
+    })
+    await tab.getByRole('radio', { name: 'One instrument' }).check()
+    await expect(tab.getByText('Draft saved in this browser for 24 hours.')).toBeVisible()
+    await tab.reload()
+    await expect(tab.getByRole('radio', { name: 'One instrument' })).toBeVisible()
+    await expect(tab.getByRole('radio', { name: 'One instrument' })).toBeChecked()
+    await tab.getByRole('button', { name: 'Replace', exact: true }).click()
+    await expect(tab.getByRole('button', { name: 'Choose a file' })).toBeVisible()
+    await expect(tab.getByLabel('YouTube link')).toHaveCount(0)
+    await expect(tab.getByRole('button', { name: 'Create sheet music' })).toBeDisabled()
+    await expect(tab.getByRole('slider', { name: 'Trim start' })).toHaveCount(0)
+    assert.equal(pickerOpened, false)
+    await tab.reload()
+    await expect(tab.getByRole('button', { name: 'Choose a file' })).toBeVisible()
+    await expect(tab.getByLabel('YouTube link')).toHaveCount(0)
+    await isolated.close()
+    console.log('Replace clears the transcription draft and file picker')
   }
   await sheetUploads(page, origin, browser, user)
   await page.getByRole('link', { name: 'MaiPiano.com home' }).click()
@@ -426,6 +340,10 @@ try {
   await save.click()
   await expect.poll(publicCount).toBe(1)
   await expect.poll(async () => (await library.list(0)).favorites.length).toBe(1)
+  const favoritesOnly = await api.get(origin + '/api/library?favorites=1', {
+    headers: { 'x-piano-user': user.id },
+  })
+  assert.deepEqual(await favoritesOnly.json(), ['clair-de-lune'])
   await page.locator('header .library').click()
   await page.getByRole('link', { name: 'Favorites (1)' }).click()
   await expect(page.locator('main article')).toContainText('Clair de Lune')

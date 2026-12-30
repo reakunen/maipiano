@@ -160,46 +160,6 @@ export async function signAudio(key: string, ext: keyof typeof mediaTypes, size:
     throw new Error('Missing upload constraints')
   return url
 }
-// Linked sources are read-only. Never let a caller supply the key or a remote media URL.
-export async function linkedRecording(scope: string, digest: string, signal: AbortSignal, check = false) {
-  if (!/^[a-f0-9]{64}$/.test(digest)) throw new Error('Invalid recording reference')
-  const prefix = scope === 'catalog' ? 'users/catalog' : namespace(scope)
-  for (const ext of ['mp3', 'video'] as const) {
-    const key = prefix + '/audio/youtube/' + digest + '.' + ext
-    const source = await readRecording(key, ext, signal, check)
-    if (source) return source
-  }
-}
-
-async function readRecording(key: string, ext: 'mp3' | 'video', signal: AbortSignal, check: boolean) {
-  try {
-    const params = object(key)
-    const options = { abortSignal: signal }
-    const result = check
-      ? await client().send(new HeadObjectCommand(params), options)
-      : await client().send(new GetObjectCommand(params), options)
-    const { ContentType: type, ContentLength: size } = result
-    const stream = 'Body' in result ? result.Body?.transformToWebStream() : undefined
-    const allowed =
-      ext === 'mp3'
-        ? type === types.mp3
-        : type === 'video/mp4' || type === 'video/webm' || type === 'video/quicktime'
-    if (
-      !allowed ||
-      !type ||
-      !size ||
-      size > (ext === 'mp3' ? audioLimit : 100 * 1024 * 1024) ||
-      (!check && !stream)
-    ) {
-      await stream?.cancel()
-      throw new Error('Invalid recording')
-    }
-    return { stream, type, size }
-  } catch (error) {
-    if (status(error) === 404) return null
-    throw error
-  }
-}
 
 export async function downloadAudio(key: string, ext: AudioExt) {
   return getSignedUrl(

@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useState, useRef, useCallback, type ReactNode } from 'react'
 import { Search, Heart, X, Menu, Check, UserRound } from 'lucide-react'
 import { catalog, type Piece } from '@/lib/catalog'
@@ -10,7 +10,9 @@ import {
   type Upload,
   type Recording,
   pendingReview,
+  accountFavorites,
   accountLibrary,
+  recordingSummary,
   setFavorite,
   changeLibrary,
   price,
@@ -88,6 +90,17 @@ export function Storefront({
   const libraryScore = pathname.startsWith('/library/')
   const theme = useTheme()
   const editorPage = pathname === '/editor'
+  const params = useSearchParams()
+  const scoreId = libraryScore ? pathname.slice('/library/'.length) : editorPage ? params.get('score') : null
+  const catalogScore = scorePage && catalog.some((piece) => pathname === '/scores/' + piece.id)
+  const libraryView =
+    pathname === '/library'
+      ? 'list'
+      : pathname === '/favorites' || catalogScore
+        ? 'favorites'
+        : scoreId
+          ? 'score/' + scoreId
+          : null
   const [accountOpen, setAccountOpen] = useState(false)
   const [favorites, setFavorites] = useState<string[]>([])
   const [likes, setLikes] = useState<Record<string, number>>({})
@@ -156,15 +169,19 @@ export function Storefront({
   const [failed, setFailed] = useState<
     Record<string, { item: Upload; generated: boolean; pcm?: ReviewAudio }>
   >({})
-  const [ready, setReady] = useState(false)
+  const [accountReady, setAccountReady] = useState(false)
+  const [libraryState, setLibraryState] = useState<{ view: string; failed: boolean }>()
+  const loaded = libraryState?.view === libraryView
+  const hasScore = !!scoreId && uploads.some((item) => item.id === scoreId)
+  const ready = accountReady && (!owner || !libraryView || loaded || hasScore)
+  const libraryUnavailable = loaded && libraryState.failed && !hasScore
   // Sign-in, converter and Stripe handoffs seed the form once. After that
   // the editable draft is authoritative, including on client navigation.
   useEffect(() => {
     if (ready && pathname === '/transcribe' && draft) setDraft(undefined)
   }, [ready, pathname, draft])
-  const [libraryUnavailable, setLibraryUnavailable] = useState(false)
   const [preview, setPreview] = useState(initialAvatar)
-  const accountStatus = preview === null ? null : ready ? 'unavailable' : 'loading'
+  const accountStatus = preview === null ? null : accountReady ? 'unavailable' : 'loading'
   const avatar = store.user?.avatar ?? (preview === 'loading' ? null : preview)
   const accountLabel = avatar
     ? 'Your account'
@@ -204,10 +221,8 @@ export function Storefront({
     if (upgradeBookmark()) return
     void expireDrafts().catch(() => {})
     let live = true
-    let request = 0,
-      initialized = false
+    let request = 0
     async function refresh(seq: number) {
-      const revision = revisions.current
       const response = await fetch('/api/store', { cache: 'no-store' })
       if (!response.ok) throw new Error()
       const data: Store = await response.json()
@@ -217,7 +232,6 @@ export function Storefront({
         location.reload()
         return
       }
-      const first = !initialized
       identity.current = id
       setStore(data)
       setPreview(null)
@@ -269,32 +283,17 @@ export function Storefront({
           '',
           location.pathname + (params.size ? '?' + params.toString() : '') + location.hash,
         )
-      if (!id && !first) return
-      if (pending.current.size || issues.current.size) return
-      const results = id ? await accountLibrary(id) : { items: [], favorites: [] }
-      if (
-        !live ||
-        seq !== request ||
-        revisions.current !== revision ||
-        pending.current.size ||
-        issues.current.size
-      )
-        return
-      initialized = true
-      setLibraryUnavailable(false)
-      setFavorites(results.favorites)
-      setUploads(results.items)
     }
     const load = () => {
       const seq = ++request
       void refresh(seq)
         .catch(() => {
           if (!live || seq !== request) return
-          if (!initialized) setLibraryUnavailable(true)
-          notify('Library unavailable. Refresh to try again.')
+          if (identity.current === undefined) setPreview('loading')
+          notify('Account unavailable. Refresh to try again.')
         })
         .finally(() => {
-          if (live && seq === request) setReady(true)
+          if (live && seq === request) setAccountReady(true)
         })
     }
     load()
@@ -307,22 +306,77 @@ export function Storefront({
     }
   }, [notify, router])
 
-  const awaitingReview = uploads.some((item) => pendingReview(item.review))
+  // Account checks also run when a download dialog closes. Only the current
+  // view may request private data, and leaving it cancels paginated reads.
   useEffect(() => {
-    if (!owner || !awaitingReview) return
-    let live = true
+    if (!owner || !libraryView) return
+    const controller = new AbortController()
+    const { signal } = controller
+    const revision = revisions.current
+    const current = () => !signal.aborted && revision === revisions.current
+    async function load(user: string) {
+      if (libraryView === 'list') {
+        const result = await accountLibrary(user, signal)
+        if (!current()) return
+        if (!pending.current.size) setFavorites(result.favorites)
+        setUploads((previous) => {
+          const keep = (id: string) => pending.current.has(id) || issues.current.has(id)
+          return [
+            ...previous.filter((item) => keep(item.id)),
+            ...result.items.filter((item) => !keep(item.id)),
+          ]
+        })
+      } else if (libraryView === 'favorites') {
+        const saved = await accountFavorites(user, signal)
+        if (current() && !pending.current.size) setFavorites(saved)
+      } else if (scoreId && !pending.current.has(scoreId) && !issues.current.has(scoreId)) {
+        const row = await recordingSummary(user, scoreId, signal)
+        if (!current()) return
+        setUploads((previous) => {
+          const rest = previous.filter((item) => item.id !== scoreId)
+          return row ? [row, ...rest] : rest
+        })
+      }
+    }
+    void load(owner).then(
+      () => {
+        if (!signal.aborted) setLibraryState({ view: libraryView, failed: false })
+      },
+      () => {
+        if (signal.aborted) return
+        setLibraryState((previous) =>
+          previous?.view === libraryView ? previous : { view: libraryView, failed: true },
+        )
+        notify('Library unavailable. Refresh to try again.')
+      },
+    )
+    return () => controller.abort()
+  }, [owner, store.user, libraryView, scoreId, notify])
+
+  const reviewId = libraryScore ? scoreId : pathname === '/transcribe/generating' ? params.get('score') : null
+  const pendingIds = uploads
+    .filter((item) => (libraryView === 'list' || item.id === reviewId) && pendingReview(item.review))
+    .map((item) => item.id)
+    .join(',')
+  useEffect(() => {
+    if (!owner || !pendingIds) return
+    const ids = pendingIds.split(',')
+    const controller = new AbortController()
+    const { signal } = controller
     let checking = false
     async function check(user: string) {
-      if (checking || document.hidden) return
+      if (checking || document.hidden || signal.aborted) return
       checking = true
       const revision = revisions.current
       try {
-        const { items } = await accountLibrary(user)
-        if (!live || revision !== revisions.current) return
-        const byId = new Map(items.map((row) => [row.id, row]))
+        const items = await Promise.all(ids.map((id) => recordingSummary(user, id, signal)))
+        if (signal.aborted || revision !== revisions.current) return
+        const byId = new Map(ids.map((id, index) => [id, items[index]]))
         setUploads((old) =>
           old.flatMap((i) =>
-            pendingReview(i.review) && !pending.current.has(i.id) ? (byId.get(i.id) ?? []) : i,
+            byId.has(i.id) && pendingReview(i.review) && !pending.current.has(i.id)
+              ? (byId.get(i.id) ?? [])
+              : i,
           ),
         )
       } catch {
@@ -333,10 +387,10 @@ export function Storefront({
     }
     const timer = window.setInterval(() => check(owner), 10000)
     return () => {
-      live = false
+      controller.abort()
       window.clearInterval(timer)
     }
-  }, [owner, awaitingReview])
+  }, [owner, pendingIds])
 
   function recordingControls(item: Upload) {
     const problem = failed[item.id]
@@ -622,7 +676,7 @@ export function Storefront({
             openAccount: () => showAccount(true),
             card,
             track: async (id, user) => {
-              const row = (await accountLibrary(user)).items.find((r) => r.id === id)
+              const row = await recordingSummary(user, id)
               if (!row) throw new Error('Check My Library for your recording.')
               if (user !== identity.current) return
               revisions.current++

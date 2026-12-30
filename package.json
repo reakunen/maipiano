@@ -12,14 +12,12 @@
     "test:flows": "node tests/flows.cjs",
     "test:accounts": "firebase emulators:exec --only auth --project demo-maipiano \"node --import tsx tests/account-flows.mjs\"",
     "test:s3": "node --env-file=.env.local --import tsx tests/s3-live.mjs",
-    "extract-audio": "node --import tsx src/commands/extract.ts",
     "stripe:listen": "node --env-file=.env.local scripts/stripe-listen.mjs",
     "build:worker": "node scripts/build-worker.mjs && node --check dist/background/index.mjs",
     "benchmark:transcription": "node --import tsx scripts/benchmark-transcription.mjs",
     "test:worker": "npm run build:worker && TEST_WORKER_BUNDLE=1 node --import tsx --test tests/background.test.mjs",
     "test:queue": "TEST_QUEUE=1 npm run test:accounts",
     "test:carousel": "node tests/carousel.cjs",
-    "test:youtube": "node tests/youtube.cjs",
     "test:converter": "node tests/converter.cjs",
     "test:routes": "node tests/routes.cjs",
     "test:editor": "node --import tsx tests/editor.mjs",
@@ -59,6 +57,7 @@
     "svg2pdf.js": "^2.10.0",
     "unicode-properties": "^2.0.2",
     "verovio": "^6.5.0",
+    "youtube-dl-exec": "^3.1.20",
     "zod": "^4.6.7"
   },
   "devDependencies": {

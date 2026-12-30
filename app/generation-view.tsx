@@ -101,6 +101,8 @@ export function GenerationView() {
       const resume = new URLSearchParams(location.search).get('score')
       if (resume) {
         // This ID only selects a status from the authenticated user's library.
+        await watch(resume, user)
+        signal.throwIfAborted()
         const saved = history.state?.generation
         const seconds = saved?.id === resume && Number.isFinite(saved.seconds) ? saved.seconds : 0
         const minutes = saved?.id === resume && Number.isFinite(saved.minutes) ? saved.minutes : undefined
@@ -133,7 +135,10 @@ export function GenerationView() {
         title: draft.title || draft.file.name,
         hybrid: !!draft.hybrid || !!draft.specialist,
       })
-      if (!grant.existing) {
+      if (grant.existing) {
+        await watch(grant.id, user)
+        signal.throwIfAborted()
+      } else {
         setPhase('detecting')
         let local
         try {

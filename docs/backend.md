@@ -40,68 +40,6 @@ After deployment, run `curl --head https://www.maipiano.com/api/store`. HTTP 204
 
 Check a hard reload on Home, Browse, My Library and Favorites with a signed-in test account. The first HTML response should show the saved avatar. The account test checks all four routes, delays `/api/store` during a reload and verifies that regular sign-out leaves a second device signed in. It also checks that changing the password revokes the other session and removes its avatar. Signed-out requests should render **Sign in** immediately.
 
-### Optional video tools
-
-Install FFmpeg and ffprobe on the operator machine. Create a Python environment outside the repository and install the pinned yt-dlp package with its [JavaScript dependencies](https://github.com/yt-dlp/yt-dlp/wiki/EJS). Local extraction never calls AWS.
-
-```sh
-python3 -m venv "$HOME/.venvs/maipiano-video"
-source "$HOME/.venvs/maipiano-video/bin/activate"
-python -m pip install -r scripts/requirements-youtube.txt
-```
-
-#### Extract audio from one authorized YouTube video
-
-From the repository root with Node 24 and the project's npm dependencies installed, set `VIDEO_LINK` to a completed video. The command finds `yt-dlp` on your PATH or in the environment above.
-
-```sh
-npm run extract-audio -- "$VIDEO_LINK"
-```
-
-The command saves the full recording to `output/youtube-audio/<video-id>.mp3` at 320 kbps, 44.1 kHz stereo with available metadata. It ignores shared timestamps and playlists, skips live streams and refuses to overwrite an existing file. It does not link a recording to an account. Run `node --import tsx --test tests/youtube-audio.test.mjs` for offline command checks with a stub downloader.
-
-#### Link a recording for one account
-
-To extract audio from an authorized local original or YouTube Studio export, use the Python environment above.
-
-```sh
-python scripts/extract-youtube.py "$INPUT_VIDEO" --output "$OUTPUT_MP3"
-```
-
-To link a recording for reuse on `/transcribe` and `/mp3-converter`, use the YouTube link or its exact 11-character video ID and the verified owner's stable 64-character MaiPiano library ID. Verify the destination with the account owner before importing. Never use an email address or Firebase UID as the owner. The importer uses AWS profile `maipiano` and region `us-west-2`. It refuses to overwrite existing recordings.
-
-```sh
-python scripts/extract-youtube.py "$INPUT_VIDEO" --owner "$OWNER_ID" --video="$VIDEO_LINK" --bucket "$S3_BUCKET"
-```
-
-Use MP4, WebM, MOV, MKV or M4V up to 100 MiB and ten minutes. By default only the extracted MP3 goes to S3. Its key is `app/users/<owner>/audio/youtube/<sha256-of-video-id>.mp3`. To unlink, remove that one object after confirming the owner and reference. There is no automatic retention expiry.
-
-#### Publish an authorized recording for all visitors
-
-Only use this command when MaiPiano has permission for anyone to download and transcribe the recording. Verify the original and the exact video ID first. The source video stays local. The extracted MP3 becomes downloadable through the website by anyone with the link, including signed-out visitors.
-
-```sh
-python scripts/extract-youtube.py "$INPUT_VIDEO" --publish-for-download --video="$VIDEO_LINK" --bucket "$S3_BUCKET"
-```
-
-The private bucket stores these files at `app/users/catalog/audio/youtube/<sha256-of-video-id>.mp3`. The reserved catalog name is outside all private owner IDs. The website reads the signed-in owner's import first and then the catalog. To stop future downloads, remove only the intended catalog object. This cannot revoke earlier downloads.
-
-#### Use browser conversion with an original video
-
-Add `--original-video` to either import command to store an original MP4, WebM or MOV with mono or stereo audio instead of preparing an MP3. The operator tool checks the file using ffprobe. This private example links a video to one account.
-
-```sh
-python scripts/extract-youtube.py "$INPUT_VIDEO" --original-video --owner "$OWNER_ID" --video="$VIDEO_LINK" --bucket "$S3_BUCKET"
-```
-
-**Combining `--original-video` with `--publish-for-download` makes the entire original, including the picture and metadata, accessible to anyone with that link.** Use the default audio-only mode if only the audio can be shared. Never publish a private import.
-
-The key ends in `.video` for originals. For each scope an existing `.mp3` takes precedence. Check both extensions when unlinking a recording. The client decodes the source with Web Audio and creates the MP3 in a browser worker. Browser codec support varies. No server converter or YouTube credentials are required.
-
-Both pages send `POST /api/download` with a JSON `url` field on the configured `STORE_ORIGIN`. The link identifies the imported recording in S3. A request without `x-piano-user` reads only published media. A request with that header requires a matching verified session. A successful response streams the original media as an attachment. A 404 means no accessible recording was found. Check the import, video ID and scope before retrying. A 401 requires signing in again, and a 403 indicates an origin mismatch.
-
-On either page, paste a supported link and optionally trim it. **Convert to MP3** encodes the selection from a linked recording. In the converter, **Use a file from this device** skips the lookup and applies the selected times to a local audio or video file. This becomes the primary action after a 404. The standalone command does not publish its output. **Transcribe audio** still reports an unavailable recording before sign-in and checks sign-in and purchase status before processing. Signed-in users can opt into GPT when available.
-
 ## 2. Firebase Authentication
 
 The Firebase project is `maipiano-3896b` and the registered web app is `maipiano.com`. The app uses [Google sign-in with Firebase](https://firebase.google.com/docs/auth/web/google-signin). It also supports [email and password](https://firebase.google.com/docs/auth/web/password-auth) with verified inbox ownership. DynamoDB holds library data and orders. S3 holds private audio and exports.
@@ -242,18 +180,9 @@ The optional `npm run test:s3` uses the real local profile, table and bucket. It
 
 Run `npm run typecheck`, `npm test`, `npm run build:worker` and `npm run build`. Run `npm run test:accounts` and `npm run test:queue` sequentially. Both start an emulator. The queue test exercises the AWS SDK against a local HTTP stand-in and delivers messages to the worker after a page reload. Provider replies are fixtures. Unit tests include a simulated eight-minute review and duplicate delivery. These checks cannot confirm deployed IAM, queue redrive or provider balance.
 
-Run `npm run test:youtube` against the local site for desktop and mobile previews, the five-minute transcription and ten-minute converter limits, and a three-second MP3 export at 320 kbps. It simulates the YouTube player and the catalog response with a synthetic test signal. Set `TEST_TONE_VIDEO` to include an original MP4 in both conversion and transcription tests. It checks that pasting a link and choosing an action requires no file picker, and that missing audio stops before sign-in. No YouTube API key is required. To test the linked source path, generate a local six-second test video and run the extractor and account tests in the Python environment above after building the site. Run `python tests/youtube-import.py` to check extraction and the destination key with AWS calls mocked. The account suite restores an MP3 draft, selects **Replace**, reloads and opens a YouTube link. It checks that the draft stays cleared, no file dialog opens and a private recording can only be read by its owner. It verifies catalog isolation, preference for private audio, the GPT opt-in on order review and MP3 conversion with an S3 fixture and simulated embedded player.
+The account suite restores an MP3 draft, selects **Replace** and reloads. It checks that the draft stays cleared and no file dialog opens.
 
-```sh
-scratch=$(mktemp -d)
-ffmpeg -v error -f lavfi -i color=s=256x144:r=10 -f lavfi -i sine=frequency=440 -t 6 -c:v libx264 -c:a aac "$scratch/input.mp4"
-python scripts/extract-youtube.py "$scratch/input.mp4" --output "$scratch/tone.mp3"
-TEST_LINKED_MP3="$scratch/tone.mp3" npm run test:accounts
-# With the local site running
-TEST_TONE_VIDEO="$scratch/input.mp4" npm run test:youtube
-```
-
-With the site running, run `npm run test:routes`, `npm run test:carousel` and `npm run test:converter` in Chrome. The routes test covers direct visits, old hash links, browser history, shared layout continuity and the local New Year rollover. Set `TEST_ORIGIN` to change the local address. The converter test verifies that removing a file restores the YouTube input. It covers invalid input, mono/stereo WAV conversion, selection playback, MP3 input, clip duration and channel content, reset, transfer of trim points, loop playback, fades, bitrate, naming and no external requests. It also checks a ten-minute export, rejection at ten minutes and one second and the five-minute transcription limit. To include a local one-second silent stereo video fixture, set `TEST_SILENT_VIDEO` to its absolute path.
+With the site running, run `npm run test:routes`, `npm run test:carousel` and `npm run test:converter` in Chrome. The routes test covers direct visits, old hash links, browser history, shared layout continuity and the local New Year rollover. Set `TEST_ORIGIN` to change the local address. The converter test verifies that removing a file restores the file picker. It covers invalid input, mono/stereo WAV conversion, selection playback, MP3 input, clip duration and channel content, reset, transfer of trim points, loop playback, fades, bitrate, naming and no external requests. It also checks a ten-minute export, rejection at ten minutes and one second and the five-minute transcription limit. To include a local one-second silent stereo video fixture, set `TEST_SILENT_VIDEO` to its absolute path.
 
 
 Run `npm run test:theme` and `npm run test:editor` against a local site. The tests use a fresh Chrome session, simulated light and dark preferences, and the existing 1888 Für Elise score. Check that My Library opens `/editor` as a separate page. Open a file, select notes, undo and redo with the toolbar and keyboard, and download a revised score without sending a POST request. Verify that canceling the discard prompt keeps your edits. Open a transcription card, reload its private `/library/[id]` page and verify that the notation, measure playback, zoom and two-page view work. Make an edit, save a copy and confirm that the new page opens and the original is unchanged. Editing requires no new API key, worker, storage permission or service.

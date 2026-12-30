@@ -3,7 +3,7 @@ import type { Processing, Seed } from './notation'
 import { type Write, accountKey, records, change, get as getRow } from './records'
 import { loadScore, storeScore, deleteScore } from './score-records'
 import { favorites, favorite as saveFavorite } from './likes'
-import type { Upload, ReviewState } from './library'
+import type { Upload, Remote, ReviewState } from './library'
 import {
   namespace,
   reviewAudioKey,
@@ -93,25 +93,35 @@ export function collection(user: string) {
   const { read, update } = libraryRows(user)
   const audio = (id: string, ext: AudioExt) => base + '/audio/' + id + '.' + ext
   const find = async (id: string) => (await getRow<Entry>(accountKey('library', user), 'entry#' + id))?.data
+  function visible(row: Entry) {
+    return !!row.file || reviewState(row) === 'unavailable' || (!!row.job && row.job.state !== 'uploading')
+  }
+  // Only send display fields. New internal entry fields must stay private by default.
+  function summary(row: Entry): Remote {
+    return {
+      remote: true,
+      owner: user,
+      id: row.id,
+      title: row.title,
+      created: row.created,
+      bpm: row.bpm,
+      revision: row.revision,
+      audioExt: row.audioExt,
+      review: reviewState(row),
+      ...(!row.file ? { awaitingScore: true } : {}),
+    }
+  }
+  async function lookup(id: string) {
+    const row = await find(id)
+    return row && visible(row) ? summary(row) : null
+  }
   async function list(offset: number) {
     const [data, saved] = await Promise.all([read(), offset === 0 ? favorites(user) : undefined])
-    const visible = data.items.filter(
-      (row) => row.file || reviewState(row) === 'unavailable' || (row.job && row.job.state !== 'uploading'),
-    )
+    const items = data.items.filter(visible)
     return {
-      items: visible
-        .slice(offset, offset + 100)
-        .map(
-          ({ file, job, noticeClaimed: _private, feedback: _feedback, transcription: _source, ...item }) => ({
-            ...item,
-            ...(!file ? { awaitingScore: true } : {}),
-            review: reviewState({ ...item, job, file }),
-            owner: user,
-            remote: true,
-          }),
-        ),
+      items: items.slice(offset, offset + 100).map(summary),
       favorites: saved?.favorites,
-      more: visible.length > offset + 100,
+      more: items.length > offset + 100,
     }
   }
   async function rate(id: string, revision: string, feedback: Feedback | null) {
@@ -362,6 +372,7 @@ export function collection(user: string) {
   }
   return {
     list,
+    lookup,
     get,
     save,
     create: (item: Upload, source: 'save' | 'import' = 'import') => publish(item, undefined, source),

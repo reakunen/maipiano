@@ -50,11 +50,66 @@ exports.verifyConverterHandoff = async function verifyConverterHandoff(page) {
   await page.locator('.logo').click()
 }
 
+// A signed-in visitor may already have a queued transcription in the shared layout.
+async function verifyDownloadPrivacy(browser, origin) {
+  const page = await browser.newPage()
+  const user = { id: 'a'.repeat(64), avatar: 'keyboard', name: 'Demo', email: 'demo@example.test' }
+  const row = {
+    id: crypto.randomUUID(),
+    title: 'Pending recording',
+    owner: user.id,
+    remote: true,
+    awaitingScore: true,
+    review: 'queued',
+  }
+  const requests = []
+  await page.clock.install()
+  await page.route(origin + '/api/store', (route) =>
+    route.fulfill({ json: { user, authEnabled: true, owned: [], mode: 'disabled' } }),
+  )
+  await page.route(origin + '/api/sheets*', (route) => route.fulfill({ json: [] }))
+  await page.route(origin + '/api/library*', (route) => {
+    const url = new URL(route.request().url())
+    requests.push(url.search)
+    return route.fulfill({
+      json: url.searchParams.has('summary') ? row : { items: [row], favorites: [], more: false },
+    })
+  })
+  await page.goto(origin + '/mp3-converter', { waitUntil: 'networkidle' })
+  await expect(page.getByRole('button', { name: 'Your account' })).toBeVisible()
+  assert.deepEqual(requests, [], 'Opening the converter must not read the library')
+  await page.locator('header .library').click()
+  await expect(page.getByText(row.title)).toBeVisible()
+  assert.deepEqual(requests, ['?offset=0'])
+  await page.clock.fastForward(11000)
+  await expect.poll(() => requests.at(-1)).toBe('?summary=' + row.id)
+  await page.getByRole('link', { name: 'MP3 converter' }).click()
+  await expect(page.getByRole('button', { name: 'Choose a file' })).toBeVisible()
+  await expect(page.getByLabel('YouTube link')).toHaveCount(0)
+  requests.length = 0
+  await page.locator('main input[type=file]').setInputFiles({
+    name: 'Silent.wav',
+    mimeType: 'audio/wav',
+    buffer: silence(1),
+  })
+  await page.getByRole('button', { name: 'Convert to MP3' }).click()
+  await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Download MP3' }).click()])
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('focus'))
+    window.dispatchEvent(new Event('pageshow'))
+  })
+  await page.clock.fastForward(22000)
+  await page.waitForLoadState('networkidle')
+  assert.deepEqual(requests, [], 'Downloads, refocusing and pending reviews must not read the library')
+  await page.close()
+}
+
 async function run() {
   const browser = await chromium.launch({ channel: 'chrome' })
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
     const origin = process.env.TEST_ORIGIN || 'http://localhost:3000'
+    await verifyDownloadPrivacy(browser, origin)
     const button = (name) => page.getByRole('button', { name, exact: true })
     await page.goto(origin, { waitUntil: 'networkidle' })
     const unexpected = []
@@ -65,7 +120,8 @@ async function run() {
     })
     await openConverter(page)
     const input = page.locator('input[type=file]')
-    await expect(page.getByLabel('YouTube link')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Choose a file' })).toBeVisible()
+    await expect(page.getByLabel('YouTube link')).toHaveCount(0)
     await expect(button('Convert to MP3')).toBeDisabled()
     await input.setInputFiles({
       name: 'Unreadable.wav',
@@ -75,7 +131,8 @@ async function run() {
     await expect(page.locator('main [role=alert]')).toContainText('could not read')
     await expect(button('Convert to MP3')).toBeDisabled()
     await button('Replace').click()
-    await expect(page.getByLabel('YouTube link')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Choose a file' })).toBeVisible()
+    await expect(page.getByLabel('YouTube link')).toHaveCount(0)
     await expect(page.locator('main [role=alert]')).toHaveCount(0)
     const cases = [1, 2].map((channels) => ({
       channels,

@@ -7,7 +7,7 @@ import { paidScore } from '@/lib/transcription'
 import { z } from 'zod'
 import { account, failure, json, sameSite } from '@/lib/account'
 import { collection } from '@/lib/collection'
-import { likeCounts } from '@/lib/likes'
+import { favorites, likeCounts } from '@/lib/likes'
 import { catalog } from '@/lib/catalog'
 import { scoreSchema as score } from '@/lib/score-schema'
 import { referenceURL } from '@/lib/reference'
@@ -60,8 +60,14 @@ export async function GET(request: Request) {
       return failure('Please sign in again.', 401)
     const library = collection(session.user.id)
     const params = new URL(request.url).searchParams
+    if (params.has('favorites')) return json((await favorites(session.user.id)).favorites)
+    const summary = params.get('summary')
+    if (summary !== null) {
+      if (!id.safeParse(summary).success) return failure('Invalid ID.', 400)
+      return json(await library.lookup(summary))
+    }
     const key = params.get('id')
-    if (key) {
+    if (key !== null) {
       if (!id.safeParse(key).success) return failure('Invalid ID.', 400)
       const item = await library.get(key, params.get('rating') === '1')
       return item

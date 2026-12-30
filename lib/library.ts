@@ -88,8 +88,9 @@ export async function download(item: Item, format: 'musicxml' | 'mp3' | 'pdf') {
   setTimeout(() => URL.revokeObjectURL(url), 60000)
 }
 
-async function libraryRequest<T>(owner: string, path = '', body?: object): Promise<T> {
+async function libraryRequest<T>(owner: string, path = '', body?: object, signal?: AbortSignal): Promise<T> {
   const response = await fetch('/api/library' + path, {
+    signal,
     method: body ? 'POST' : 'GET',
     cache: 'no-store',
     headers: { 'x-piano-user': owner, 'content-type': 'application/json' },
@@ -110,15 +111,22 @@ export async function resolveRecording(item: Recording, includeRating = false): 
   if (!('remote' in item)) return item
   return libraryRequest(item.owner, '?id=' + encodeURIComponent(item.id) + (includeRating ? '&rating=1' : ''))
 }
-export async function accountLibrary(owner: string) {
+export const accountFavorites = (owner: string, signal: AbortSignal) =>
+  libraryRequest<string[]>(owner, '?favorites=1', undefined, signal)
+
+export const recordingSummary = (owner: string, id: string, signal?: AbortSignal) =>
+  libraryRequest<Remote | null>(owner, '?summary=' + encodeURIComponent(id), undefined, signal)
+
+export async function accountLibrary(owner: string, signal: AbortSignal) {
   const items: Remote[] = []
   let favorites: string[] = []
   for (;;) {
+    signal.throwIfAborted()
     const page = await libraryRequest<{
       items: Remote[]
       favorites?: string[]
       more: boolean
-    }>(owner, '?offset=' + items.length)
+    }>(owner, '?offset=' + items.length, undefined, signal)
     if (page.favorites) favorites = page.favorites
     items.push(...page.items)
     if (!page.more) return { items, favorites }

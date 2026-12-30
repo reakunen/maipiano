@@ -50,6 +50,10 @@ try {
     }
     await libraryReady.promise
     if (failLibrary) return route.fulfill({ status: 503 })
+    const params = new URL(request.url()).searchParams
+    if (params.has('summary'))
+      return route.fulfill({ json: items.find((item) => item.id === params.get('summary')) ?? null })
+    assert.equal(new URL(page.url()).pathname, '/library')
     return route.fulfill({ json: { items, favorites: [], more: false } })
   })
   page.on('request', (r) => {
