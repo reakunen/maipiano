@@ -82,9 +82,34 @@ Follow the [local service and benchmark instructions](../inference/README.md). U
 
 For AWS, deploy the [private inference Lambda](../inference/README.md#private-aws-runtime) and supply its ARN to the background stack before enabling specialist requests. The web app needs neither the model ARN nor its runtime archive. For queued tests configure the [worker first](background-jobs.md#optional-version-2-jobs), then set `TRANSCRIPTION_V2=1` for recovery and `PIANO_SPECIALIST=1` for model selection in the web app. Never put the token in the browser. Run `npm run typecheck`, `npm test`, `npm run test:worker`, `npm run build`, `npm run test:accounts` and `npm run test:queue`. The integration suites use fixture responses, disable the browser detector for one paid retry and verify publication without a second checkout.
 
+Run `node --import tsx --test tests/mix*.test.mjs` for stereo melody recovery, bass movement, chord spelling and beaming. For a listening comparison, select **Multiple instruments**, **Full song for piano** and **Adaptive** with GPT review off. Use the same authorized clip and timing offset for both versions. Compare melody and bass separately and inspect the printed rests and chord labels.
+
 Run `node --import tsx --test tests/adaptive-level.test.mjs` for automatic playing levels, explicit overrides and revised scores. The account and queue suites cover the Adaptive default, restoration of manual choices, browser fallback, recovery without local notes and plan checkout. Deploy the worker with Adaptive support before releasing the web changes.
 
 Run `node --import tsx --test tests/mix.test.mjs` to check phrase selection, bass support, rests and fallback behavior locally. To reproduce the checked-in note duration counts, run `node --import tsx scripts/train-rhythm.mjs` from the repository root. This uses only rhythmic timing from five [public-domain catalog scores](../private/scores/README.md). The script tests simulated early releases on a sixth piece held out of training. This test measures duration recovery only. Evaluate melody, bass, timing and playability separately on authorized recordings with musician-reviewed references. Rebuild the SQS worker after changes to the counts or arrangement code.
+
+### Two-hand phrase model
+
+Use Python 3.11+ in a virtual environment with curl available. The [training report](arrangement-training.md#two-hand-phrase-model) describes the scores, held-out groups, metrics and limitations. Run from the repo root.
+
+```sh
+python3 -m pip install mido==1.3.3 scikit-learn==1.8.0
+python3 scripts/train-voices.py /tmp/maipiano-voices --fetch
+python3 scripts/train-voices.py /tmp/maipiano-voices --write
+node --import tsx scripts/benchmark-voices.mjs
+node --import tsx --test tests/voice-leading.test.mjs tests/mix*.test.mjs
+npm run test:worker
+```
+
+The first run downloads the reviewed manifest into an external cache and checks every hash. Omit `--fetch` for offline training. Only `--write` replaces `lib/voice-model.json`. Review benchmark results, model changes and Python/TypeScript parity fixtures before deploying the rebuilt worker. Existing scores stay unchanged.
+
+### Left-hand model
+
+The [source manifest](../scripts/bass-sources.tsv) pins 37 public-domain MIDI encodings from [Mutopia](https://www.mutopiaproject.org/). Look up an ID at `https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=202` by replacing 202. The training set contains 18 Burgmüller Op. 100 studies (Collection Litolff, 19th century), 10 Czerny Op. 840 studies (Schott, 1855), four Chopin études (Scholtz, Peters, 1900) and three Beethoven sonata movements (Breitkopf, 1862–65). Two Mozart movements are reserved for evaluation (K. 309, Breitkopf 1877–83 and K. 457, Breitkopf 1878 and Schirmer 1918). No uploaded clips or reference arrangements enter the training set.
+
+To rebuild, install Python with `mido` and run `python3 scripts/train-bass.py /tmp/maipiano-bass --fetch` from the repo root. The optional download uses curl. Omit `--fetch` for a local cache of files named by Mutopia ID. Verify source metadata before updating any checksum. The script reads the lower staff only and writes aggregate counts to `lib/bass-model.json`. Run `node --import tsx --test tests/bass-phrasing.test.mjs tests/mix*.test.mjs` and `npm run test:worker`. Rebuild and deploy the worker to change future jobs.
+
+The held-out tests mask a middle note between two known pitches, with fractional credit for ties. On 1,095 examples with multiple reachable octave choices, the learned ranker chose the written octave 67.67% of the time versus 51.96% for shortest movement. Without the pitch class, exact recovery fell to 12.31% over 1,235 examples. These symbolic tests measure the ranking rule only. Assess full arrangements separately against authorized audio.
 
 ## 4. Connect Stripe in test mode
 
@@ -119,6 +144,12 @@ Run `node --import tsx --test tests/mix.test.mjs` to check phrase selection, bas
 The sheet upload flow uses the existing Firebase session, DynamoDB table and private S3 `app/users/*/exports/*` permissions. Keep the bucket private. There is no separate publishing service or Stripe checkout. Accounts can store 100 uploads each. A PDF can have up to 16 pages. PDF, JPG and PNG inputs are limited to 20 MB, and the prepared upload including metadata must fit in 4 MB. Uncompressed `.xml` and `.musicxml` files use the editor’s single piano part and five-minute limits and must fit in 4 MB. PDF and photo downloads are flattened grayscale copies. MusicXML downloads are regenerated from validated notes.
 
 Run `npm test` to check isolation between owners and cleanup. After `npm run build`, run `npm run test:accounts` for local PDF, image and notation uploads. Verify that a guest cannot read a private link or fetch its thumbnail, that publishing requires a rights confirmation, and that a guest can find and download a published score. Unpublish and verify the same link stops working for guests. Check that free catalog PDFs such as Für Elise have no purchase prompt and that existing buyers still have access to paid files.
+
+### Rating a transcription
+
+No new resources or secrets are required. Run `npm run build`, then `npm run test:accounts` for the desktop and mobile form, private persistence, opt-in, withdrawal, deletion and rejected stale writes. Run `npm run test:queue` separately for queued generation. Both use local fixtures. Feedback stays on the private DynamoDB library entry.
+
+For the offline [two-hand experiments](arrangement-training.md), run `python3 scripts/probe-texture.py` from the repository root with Python 3.10 or newer. The script trains and evaluates in memory using six bundled catalog scores. It measures each hand and simultaneous attacks with composers held out. Run `node --import tsx --test tests/performance.test.mjs tests/mix*.test.mjs` to check lead selection, held notes and hand balance in the worker code. It does not modify the worker model.
 
 ### Catalog likes
 

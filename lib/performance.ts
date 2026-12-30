@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { quantize } from './quantize'
-import { scoreSchema } from './score-schema'
+import { chordSymbols, scoreSchema } from './score-schema'
 import type { Score } from './score'
 
 const seconds = z.number().min(0).max(301)
@@ -14,6 +14,7 @@ const event = z.strictObject({
 })
 const performance = z.strictObject({
   version: z.literal(1),
+  chords: chordSymbols,
   notes: z.array(event).max(24000),
   beats: z.array(seconds).max(2000),
   pedals: z.array(z.tuple([seconds, seconds])).max(4000),
@@ -33,41 +34,80 @@ export function readPerformance(raw: unknown, length: number): Performance {
   return p
 }
 
+// Confidence matters most when two estimates disagree. Use a small,
+// bounded continuity preference so a clear leap can still win.
+export function strongestLead(group: Event[], previous?: number, preference = 0) {
+  let best: Event | undefined
+  let strength = -Infinity
+  for (const n of group) {
+    if (n.source !== 'lead') continue
+    const distance = previous === undefined ? 0 : Math.abs(n.pitch - previous)
+    const continuity = preference
+      ? (n === group[0] ? 0.06 : -0.06) * preference
+      : -0.01 * Math.min(12, distance)
+    const support = n.confidence + 0.1 * n.velocity + 0.2 * Math.min(n.duration, 0.5) + continuity
+    if (support > strength) {
+      strength = support
+      best = n
+    }
+  }
+  return best
+}
+
 // Prefer the lead line over brighter high accompaniment. Keep the bass in
 // the left hand and preserve short instrumental answers between vocal phrases.
 function arrange(events: Event[]) {
   const out: Score['notes'] = []
-  const active = new Map<number, number>()
+  const active = new Map<number, Score['notes'][number]>()
   let leadEnd = 0,
-    melody = 69
+    melody = 69,
+    leadVelocity = 1
   for (let i = 0; i < events.length;) {
     const start = events[i].start
     let j = i + 1
     while (j < events.length && events[j].start - start <= 0.045) j++
     const group = events.slice(i, j)
-    for (const [pitch, end] of active) if (end <= start + 0.04) active.delete(pitch)
+    for (const [pitch, n] of active) if (n.start + n.duration <= start) active.delete(pitch)
     const salience = (n: Event) => n.confidence + n.velocity - 0.025 * Math.abs(n.pitch - melody)
+    const previous = leadEnd > 0 && start - leadEnd < 0.5 ? melody : undefined
     const lead =
-      group.find((n) => n.source === 'lead') ??
+      strongestLead(group, previous) ??
       (leadEnd <= start
         ? group
             .filter((n) => n.source === 'harmony' && n.pitch >= 55)
             .sort((a, b) => salience(b) - salience(a))[0]
         : undefined)
-    const bass = group.find((n) => n.source === 'bass') ?? group.find((n) => n.pitch < 55)
-    const selected = new Map<number, 1 | 2>()
-    function take(n: Event, staff: 1 | 2) {
-      if (selected.has(n.pitch)) return
-      selected.set(n.pitch, staff)
-      active.set(n.pitch, n.start + n.duration)
-      out.push({ start, duration: n.duration, pitch: n.pitch, velocity: n.velocity, staff })
-    }
     if (lead) {
-      take(lead, 1)
       melody = lead.pitch
-      leadEnd = lead.start + lead.duration
+      leadEnd = start + lead.duration
+      leadVelocity = lead.velocity
     }
-    if (bass && bass !== lead) take(bass, 2)
+    const singing = leadEnd > start
+    const beneath = (n: Event) => !singing || n.pitch < melody
+    const bass =
+      group.find((n) => n.source === 'bass' && beneath(n)) ??
+      group.find((n) => n.source !== 'lead' && n.pitch < 55 && beneath(n))
+
+    function take(n: Event, staff: 1 | 2, inner = false) {
+      // Check both hands, including notes that started on earlier beats.
+      // Optional harmony must yield to an existing voice. A new outer
+      // attack can release a conflicting tail in either hand.
+      for (const held of active.values()) {
+        const gap = staff === 1 ? n.pitch - held.pitch : held.pitch - n.pitch
+        const conflict = held.staff === staff ? Math.abs(gap) > 12 : gap < (inner ? 3 : 1)
+        if (!conflict) continue
+        if (inner || held.start === start) return
+        held.duration = start - held.start
+        active.delete(held.pitch)
+      }
+      const limit = inner ? 0.78 : staff === 2 ? 0.9 : 1
+      const velocity = singing ? Math.min(n.velocity, leadVelocity * limit) : n.velocity
+      const note = { start, duration: n.duration, pitch: n.pitch, velocity, staff }
+      active.set(n.pitch, note)
+      out.push(note)
+    }
+    if (lead) take(lead, 1)
+    if (bass) take(bass, 2)
     for (const n of group.sort((a, b) => salience(b) - salience(a))) {
       if (
         n.source !== 'harmony' ||
@@ -77,8 +117,8 @@ function arrange(events: Event[]) {
         n.confidence < 0.35
       )
         continue
-      if (n.pitch >= melody - 12) take(n, 1)
-      else if (bass && n.pitch > bass.pitch && n.pitch <= bass.pitch + 12) take(n, 2)
+      if (n.pitch >= melody - 12) take(n, 1, true)
+      else if (bass && n.pitch > bass.pitch && n.pitch <= bass.pitch + 12) take(n, 2, true)
     }
     i = j
   }
@@ -92,5 +132,7 @@ export function scorePerformance(source: Score, performance: Performance, mix: b
     : sorted.map(({ start, duration, pitch, velocity }) => ({ start, duration, pitch, velocity }))
   if (!notes.length) throw new Error('No reliable notes')
   const result = quantize(notes, undefined, performance.beats)
-  return scoreSchema.parse({ ...source, ...result, pickup: false, denominator: 4 })
+  // Harmony estimates are made on complete four-beat windows only.
+  const chords = mix && result.beats === 4 ? performance.chords : undefined
+  return scoreSchema.parse({ ...source, ...result, chords, pickup: false, denominator: 4 })
 }

@@ -107,6 +107,7 @@ function staffXML(
   pulse: number,
   pitches: ReturnType<typeof spelling>,
   pickup = false,
+  groupEighths = false,
 ) {
   const voice = `<voice>${staff}</voice>`
   const stave = `<staff>${staff}</staff>`
@@ -114,9 +115,23 @@ function staffXML(
     return `<note><rest measure="yes"/><duration>${barLength}</duration>${voice}${stave}</note>`
   }
   const group = slices(events, barStart, barLength, pulse)
+  // In a full, even run of eighths a single beam marks the half-bar.
+  // Keep mixed rhythms, rests and syncopated ties grouped by the beat.
+  const paired = new Set<number>()
+  if (groupEighths && !pickup && pulse === 8 && barLength === 32) {
+    for (const start of [0, 16]) {
+      const run = group.filter((s) => s.offset >= start && s.offset < start + 16)
+      if (
+        run.length === 4 &&
+        run.every((s) => s.length === 4 && s.notes.length && s.notes.every((n) => n.start === barStart + s.offset))
+      )
+        paired.add(start)
+    }
+  }
   const accidentals = new Map<string, number>()
   return group
     .map(({ offset, length, type, notes }, i) => {
+      const beam = beams(group, i, paired.has(offset < 16 ? 0 : 16) ? 16 : pulse)
       const duration = `<duration>${length}</duration>`
       if (!notes.length) return `<note><rest/>${duration}${voice}${type}${stave}</note>`
       return notes
@@ -142,7 +157,7 @@ function staffXML(
           const writtenPitch = `<pitch><step>${step}</step>${alter ? `<alter>${alter}</alter>` : ''}<octave>${octave}</octave></pitch>`
           // Give every tied segment a unique SVG target for the same source note.
           const id = index === undefined ? '' : ` id="mp-${index}${time === start ? '' : '-' + time}"`
-          return `<note${id}>${j ? '<chord/>' : ''}${writtenPitch}${duration}${ties}${voice}${type}${accidental}${stave}${j ? '' : beams(group, i, pulse)}${notation}</note>`
+          return `<note${id}>${j ? '<chord/>' : ''}${writtenPitch}${duration}${ties}${voice}${type}${accidental}${stave}${j ? '' : beam}${notation}</note>`
         })
         .join('')
     })
@@ -212,6 +227,15 @@ export function musicXML(score: Score, editable = false) {
     <direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${tempo}</per-minute></metronome></direction-type>
     <staff>1</staff><sound tempo="${tempo}"/>
   </direction>`
+  const symbols = new Map(score.chords?.map((chord) => [chord.bar, chord]))
+  function harmony(bar: number) {
+    const symbol = symbols.get(bar)
+    if (!symbol) return ''
+    const { step, alter } = pitches[symbol.root]
+    const accidental = alter ? `<root-alter>${alter}</root-alter>` : ''
+    const kind = symbol.kind === 'minor' ? '<kind text="m">minor</kind>' : '<kind text="">major</kind>'
+    return `<harmony placement="above"><root><root-step>${step}</root-step>${accidental}</root>${kind}<staff>1</staff></harmony>`
+  }
   const measures = bars
     .map(({ treble, bass }, i) => {
       const skip = i === 0 ? padding : 0
@@ -219,9 +243,9 @@ export function musicXML(score: Score, editable = false) {
       const length = barLength - skip
       return `<measure number="${padding ? i : i + 1}"${skip ? ' implicit="yes"' : ''}>
   ${i === 0 ? attributes : ''}
-  ${staffXML(treble, 1, start, length, pulse, pitches, !!skip)}
+  ${harmony(i)}${staffXML(treble, 1, start, length, pulse, pitches, !!skip, score.recordingType === 'mix')}
   <backup><duration>${length}</duration></backup>
-  ${staffXML(bass, 2, start, length, pulse, pitches, !!skip)}
+  ${staffXML(bass, 2, start, length, pulse, pitches, !!skip, score.recordingType === 'mix')}
   ${i === count - 1 ? '<barline location="right"><bar-style>light-heavy</bar-style></barline>' : ''}
 </measure>`
     })

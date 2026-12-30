@@ -10,6 +10,8 @@ The pilot uses a 44.1 kHz selection, Kong piano detection, optional Demucs six-s
 
 The three synthetic probes produced three onset matches for Basic Pitch and two for the piano detector. These isolated tones exercise timing and failure handling. The 30-clip trial below, human review, sustained load measurement, GPU scheduling, retaining performance maps, triplet-aware engraving, model training and commercial rollout are still pending.
 
+The [two-hand training study](arrangement-training.md) documents the bass motion and phrase models, offline experiments on six scores, and a proposed training and evaluation plan for arranging mixed recordings.
+
 ## Decision to test
 
 Use a pretrained piano detector for solo piano, separate the musical parts of mixed recordings when useful, and build MaiPiano's own system for turning detected events into a playable score. Keep Basic Pitch as a local option and baseline. Test GPT as an optional reviewer of difficult passages against the current whole-recording workflow. Defer training a new audio model until we can measure a specific failure and have suitable data.

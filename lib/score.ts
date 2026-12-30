@@ -53,6 +53,8 @@ export type Score = {
   beats: number
   denominator?: 4 | 8
   fifths?: number
+  /** Inferred chord symbols use zero-based measures and MIDI pitch classes. */
+  chords?: { bar: number; root: number; kind: 'major' | 'minor' }[]
   notes: { pitch: number; start: number; duration: number; velocity: number; staff?: 1 | 2 }[]
 }
 

@@ -23,6 +23,8 @@ Keep an immutable copy of the source events. Build each edition from it independ
 
 For audio, review noisy detections, pedal echoes, octave duplicates, hand assignment, tempo doubling and pickup alignment. Keep ambiguous passages identifiable for the requester outside the printed score. Tell them when the output is an automated estimate.
 
+When a dense mixed recording has repeated bass anchors, compare the left hand in isolation and together with the melody. Prefer connected, reachable movement through chord tones supported by the recording. Use learned interval counts to rank those choices. Leave silence intact when a connecting tone or continuing release lacks audio evidence.
+
 ## Preserve the articulation of saved scores
 
 Use Original for all new MaiPiano transcriptions. Do not prompt for piano style. Honor stored treatments only when playing, editing or exporting older scores. Analyze tempo, key and meter from the source before applying the style. Apply it once to a fresh level reduction. Keep pitches, onset times, hand assignments, meter and genuine silence intact. Shape the balance with playback velocity and shorten releases only where supported. Never invent a bass pattern, swing subdivision, chord, ornament or performance marking to suggest a genre.

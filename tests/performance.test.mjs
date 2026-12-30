@@ -1,4 +1,6 @@
 import { test } from 'node:test'
+import { arrangeScore } from '../lib/arrangement.ts'
+import { playingLevels } from '../lib/score.ts'
 import assert from 'node:assert/strict'
 import { inferMeter, quantize } from '../lib/quantize.ts'
 import { readPerformance, scorePerformance } from '../lib/performance.ts'
@@ -143,4 +145,93 @@ test('private inference passes only the job key and audio format with a single a
     joined.pedals,
     joined.beats.map((t) => [t, t + 0.5]),
   )
+})
+
+test('a competing low lead estimate cannot displace a clear melody or divert it into the bass', () => {
+  const p = events(
+    note(0, 69, 'lead'),
+    note(0.5, 53, 'lead', 0.42),
+    note(0.51, 71, 'lead', 0.92),
+    note(1, 58, 'lead', 0.8),
+    note(1, 72, 'lead', 0.8),
+  )
+  const score = scorePerformance({ title: 'Fixture', composer: '' }, p, true)
+  assert.deepEqual(
+    score.notes.map((n) => n.pitch),
+    [69, 71, 72],
+  )
+})
+
+test('the mixed score balances both hands and leaves space for a held bass', () => {
+  const p = events(
+    { ...note(0, 56, 'bass'), duration: 1, velocity: 0.95 },
+    { ...note(0, 68, 'lead'), velocity: 0.55 },
+    note(0.5, 57, 'harmony'),
+    note(0.5, 62, 'harmony'),
+    note(0.5, 69, 'lead'),
+    note(1, 57, 'harmony'),
+    note(1, 69, 'lead'),
+  )
+  const before = structuredClone(p)
+  const score = scorePerformance({ title: 'Fixture', composer: '' }, p, true)
+  assert.deepEqual(p, before)
+  assert.deepEqual(
+    score.notes.map((n) => n.pitch),
+    [56, 68, 62, 69, 57, 69],
+  )
+  const [bass, lead, harmony, nextLead] = score.notes
+  assert.ok(bass.velocity < lead.velocity && harmony.velocity < nextLead.velocity)
+  assert.equal(bass.staff, 2)
+  assert.equal(harmony.staff, 1)
+  assert.equal(bass.duration, score.notes[4].start)
+})
+
+test('a new bass attack releases a conflicting inner voice but keeps a reachable melody ringing', () => {
+  const p = events(
+    { ...note(0, 72, 'lead'), duration: 1 },
+    { ...note(0, 60, 'harmony'), duration: 1 },
+    note(0.5, 62, 'bass'),
+  )
+  const score = scorePerformance({ title: 'Fixture', composer: '' }, p, true)
+  const [inner, melody, bass] = score.notes
+  assert.equal(inner.duration, bass.start)
+  assert.ok(melody.duration > bass.start)
+  assert.deepEqual([inner.staff, melody.staff, bass.staff], [1, 1, 2])
+})
+
+test('an expressive leap wins over weak continuity and solo piano retains both pitches', () => {
+  const p = events(note(0, 67, 'lead'), note(0.5, 68, 'lead', 0.55), note(0.5, 79, 'lead', 0.97))
+  const source = { title: 'Leap', composer: '' }
+  assert.deepEqual(
+    scorePerformance(source, p, true).notes.map((n) => n.pitch),
+    [67, 79],
+  )
+  assert.deepEqual(
+    scorePerformance(source, p, false).notes.map((n) => n.pitch),
+    [67, 68, 79],
+  )
+})
+
+test('all three playing levels keep the tune and the bass on their intended beats', () => {
+  const p = events(
+    ...[0, 0.5, 1, 1.5].flatMap((start, i) => [
+      note(start, 67 + i, 'lead', 0.95),
+      note(start, 55 + i, 'lead', 0.4),
+      note(start, 43 + i, 'bass'),
+      note(start, 60 + i, 'harmony'),
+    ]),
+  )
+  p.beats = Array.from({ length: 9 }, (_, i) => i / 2)
+  const original = scorePerformance({ title: 'Fixture', composer: '' }, p, true)
+  for (const level of playingLevels) {
+    const score = arrangeScore({ ...original, level })
+    for (let i = 0; i < 4; i++) {
+      const chord = score.notes.filter((n) => n.start === i)
+      const lead = chord.find((n) => n.staff === 1 && n.pitch === 67 + i)
+      const bass = chord.find((n) => n.staff === 2 && n.pitch === 43 + i)
+      assert.ok(lead && bass, level)
+      assert.ok(chord.every((n) => n === lead || n.velocity < lead.velocity))
+      assert.equal(chord.length, level === 'Beginner' ? 2 : 3)
+    }
+  }
 })

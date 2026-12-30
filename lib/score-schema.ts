@@ -1,6 +1,17 @@
 import { z } from 'zod'
 import { recordingTypes, playingLevels, pianoStyles, scoreLayouts } from './score'
 
+export const chordSymbols = z
+  .array(
+    z.object({
+      bar: z.int().min(0).max(1800),
+      root: z.int().min(0).max(11),
+      kind: z.enum(['major', 'minor']),
+    }),
+  )
+  .max(1800)
+  .optional()
+
 const note = z.object({
   pitch: z.number().int().min(0).max(127),
   start: z.number().min(0).max(1800),
@@ -22,6 +33,7 @@ export const scoreSchema = z
     denominator: z.union([z.literal(4), z.literal(8)]).optional(),
     fifths: z.number().int().min(-7).max(7).optional(),
     bpm: z.number().min(25).max(350),
+    chords: chordSymbols,
     notes: z.array(note).min(1).max(24000),
   })
   .refine((s) => s.notes.every((n) => ((n.start + n.duration) * 60) / s.bpm <= 310))
