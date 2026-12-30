@@ -1,4 +1,4 @@
-"""Extract audio from an owned local video export, optionally linking it to a private account."""
+"""Extract audio from an authorized local video export for local, private or catalog use."""
 import argparse
 import hashlib
 import json
@@ -52,12 +52,16 @@ def main():
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("--output", type=Path, help="Write a local MP3 without contacting AWS")
     target.add_argument("--owner", help="Stable MaiPiano owner ID for private import")
+    target.add_argument("--publish-for-download", action="store_true",
+                        help="Make this recording available for anyone to download and transcribe")
     parser.add_argument("--video", help="YouTube link or 11-character video ID for matching")
     parser.add_argument("--bucket", help="Private MaiPiano S3 bucket")
     args = parser.parse_args()
-    if args.owner is not None:
-        if not re.fullmatch("[a-f0-9]{64}", args.owner) or not args.bucket:
-            parser.error("Supply a valid owner ID and private bucket.")
+    if args.owner is not None or args.publish_for_download:
+        if args.owner is not None and not re.fullmatch("[a-f0-9]{64}", args.owner):
+            parser.error("Supply a valid private owner ID.")
+        if not args.bucket:
+            parser.error("Supply the private bucket.")
         try:
             # extract_id parses the reference locally, without requesting the page.
             video_id = YoutubeIE.extract_id(args.video or "")
@@ -72,13 +76,14 @@ def main():
                 shutil.copyfileobj(src, dest)
             return
         digest = hashlib.sha256(video_id.encode("ascii")).hexdigest()
-        key = f"app/users/{args.owner}/audio/youtube/{digest}.mp3"
+        destination = "catalog" if args.publish_for_download else args.owner
+        key = f"app/users/{destination}/audio/youtube/{digest}.mp3"
         subprocess.run([
             "aws", "--profile", "maipiano", "--region", "us-west-2", "s3api", "put-object",
             "--bucket", args.bucket, "--key", key, "--body", str(audio), "--if-none-match", "*",
             "--content-type", "audio/mpeg", "--cache-control", "private, no-store",
         ], check=True, stdout=subprocess.DEVNULL, timeout=120)
-        print("Private recording linked.")
+        print("Published for download." if args.publish_for_download else "Private recording linked.")
 
 
 if __name__ == "__main__":

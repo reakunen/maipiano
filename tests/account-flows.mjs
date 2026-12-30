@@ -151,6 +151,18 @@ try {
       data: { action, digest: ref },
     })
   assert.equal((await linked('read')).status(), 401)
+  const published = () =>
+    api.post(origin + '/api/transcribe/source', {
+      headers: { origin },
+      data: { action: 'catalog', digest },
+    })
+  const sourcePath = (owner) => '/fixture-bucket/app/users/' + owner + '/audio/youtube/' + digest + '.mp3'
+  const catalogMP3 = { type: 'audio/mpeg', body: Buffer.from('published'), etag: '"fixture"' }
+  assert.equal((await published()).status(), 404)
+  mock.objects.set(sourcePath('catalog'), catalogMP3)
+  assert.deepEqual(await (await published()).body(), catalogMP3.body)
+  assert.equal((await linked('read')).status(), 401)
+  mock.objects.delete(sourcePath('catalog'))
   const transcribe = (data, owner = user.id) =>
     api.post(origin + '/api/transcribe', { headers: { origin, 'x-piano-user': owner }, data })
   assert.equal((await transcribe({ digest: 'a'.repeat(64) })).status(), 401)
@@ -257,18 +269,23 @@ try {
   )
   console.log('Firebase Google popup, token checks, session and account boundaries passed')
   {
-    const path = (owner) => '/fixture-bucket/app/users/' + owner + '/audio/youtube/' + digest + '.mp3'
     const other = 'd'.repeat(64)
     const bytes = process.env.TEST_LINKED_MP3
       ? await readFile(process.env.TEST_LINKED_MP3)
       : Buffer.from('fixture')
-    mock.objects.set(path(other), { type: 'audio/mpeg', body: bytes, etag: '"fixture"' })
+    mock.objects.set(sourcePath(other), { type: 'audio/mpeg', body: bytes, etag: '"fixture"' })
     assert.equal((await linked('read', other)).status(), 401)
     assert.equal((await linked('read', user.id, '../other')).status(), 400)
     assert.equal((await linked('read')).status(), 404)
     assert.deepEqual(await (await linked('check')).json(), { available: false })
-    mock.objects.delete(path(other))
-    mock.objects.set(path(user.id), { type: 'audio/mpeg', body: bytes, etag: '"fixture"' })
+    mock.objects.delete(sourcePath(other))
+    mock.objects.set(sourcePath('catalog'), catalogMP3)
+    assert.deepEqual(await (await linked('read')).body(), catalogMP3.body)
+    mock.objects.set(sourcePath(user.id), { type: 'audio/mpeg', body: bytes, etag: '"fixture"' })
+    assert.deepEqual(await (await published()).body(), catalogMP3.body)
+    assert.deepEqual(await (await linked('read')).body(), bytes)
+    mock.objects.delete(sourcePath('catalog'))
+    assert.equal((await published()).status(), 404)
     assert.deepEqual(await (await linked('check')).json(), { available: true })
     const response = await linked('read')
     assert.match(response.headers()['cache-control'], /no-store/)
@@ -307,24 +324,38 @@ try {
       await expect(tab.getByLabel('YouTube link')).toBeVisible()
       await tab.getByLabel('YouTube link').fill('https://youtu.be/Test_ID-123?t=1&end=4')
       await tab.getByRole('button', { name: 'Preview', exact: true }).click()
-      await tab.getByRole('button', { name: 'Use linked recording' }).click({ timeout: 10000 })
+      await expect(tab.locator('main input[type=file]')).toHaveCount(0)
+      await tab.getByRole('combobox', { name: 'Recording', exact: true }).selectOption('mix')
+      const optIn = tab.getByRole('checkbox', { name: 'Send audio to OpenAI for GPT piano transcription' })
+      await expect(optIn).not.toBeChecked()
+      await optIn.check()
+      await tab.getByRole('button', { name: 'Transcribe audio', exact: true }).click()
+      await expect(tab.getByRole('heading', { name: 'Review your order' })).toBeVisible()
+      await expect(tab.getByText('0:01.0 to 0:04.0')).toBeVisible()
+      await expect(tab.getByText('Multiple instruments', { exact: true })).toBeVisible()
+      await expect(tab.getByText('GPT with Basic Pitch')).toBeVisible()
+      assert.equal(checkout.sessions.size, 0)
+      await tab.getByRole('button', { name: 'Back to upload' }).click()
       await expect(tab.getByRole('slider', { name: 'Trim start' })).toHaveAttribute(
         'aria-valuetext',
         '0:01.0',
       )
       await expect(tab.getByRole('slider', { name: 'Trim end' })).toHaveAttribute('aria-valuetext', '0:04.0')
-      await expect(tab.getByRole('radio', { name: 'One instrument' })).not.toBeChecked()
+      await expect(tab.getByRole('radio', { name: 'Multiple instruments' })).toBeChecked()
+      await expect(optIn).toBeChecked()
       await tab.goto(origin + '/mp3-converter')
       await tab.getByLabel('YouTube link').fill('https://youtu.be/Test_ID-123?t=2&end=5')
       await tab.getByRole('button', { name: 'Preview', exact: true }).click()
-      await tab.getByRole('button', { name: 'Use linked recording' }).click({ timeout: 10000 })
-      await expect(tab.getByRole('slider', { name: 'Trim start' })).toHaveAttribute('aria-valuetext', '0:02.0')
+      await tab.getByRole('button', { name: 'Convert to MP3', exact: true }).click()
+      await expect(tab.getByRole('slider', { name: 'Trim start' })).toHaveAttribute(
+        'aria-valuetext',
+        '0:02.0',
+      )
       await expect(tab.getByRole('slider', { name: 'Trim end' })).toHaveAttribute('aria-valuetext', '0:05.0')
-      await tab.getByRole('button', { name: 'Convert clip to MP3' }).click()
       await expect(tab.getByRole('link', { name: 'Download MP3' })).toHaveAttribute('href', /^blob:/)
       await isolated.close()
     }
-    mock.objects.delete(path(user.id))
+    mock.objects.delete(sourcePath(user.id))
     console.log('Private linked audio and account isolation passed')
   }
   await sheetUploads(page, origin, browser, user)

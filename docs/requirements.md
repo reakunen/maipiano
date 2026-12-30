@@ -34,13 +34,13 @@ Use this as the product brief. [Architecture](architecture.md) tracks implemente
 
 ## Recording sources
 
-Transcribe and the MP3 converter accept YouTube video links for embedded preview and clip selection. Users can supply a matching file or reuse a private recording that an operator has imported for their account from an authorized video export. Keep existing bookmarks on older scores private and out of model input. The website must never fetch streaming audio.
+On Transcribe and the MP3 converter, let a visitor paste a YouTube link, optionally select a clip and continue without a file or folder picker. Look up the recording in the signed-in owner's private imports first, then in the catalog of recordings explicitly published for download and transcription. Guests can convert catalog audio to MP3. If neither source is available, say so before sign-in for transcription, checkout or model processing. Keep the link out of drafts, checkout and model input. Use the embedded player for preview only. The website must never fetch streaming audio. Keep older bookmarks private.
 
 Provide a separate local command for extracting an MP3 from a single YouTube video the operator has permission to download. Keep the output local and outside the public site. Running the command must never start an import, transcription or payment.
 
 ## P1 · MP3 converter
 
-Offer a standalone `/mp3-converter` linked from Transcribe and storefront footers outside Home. Keep it out of the navbar. Accept local audio or video, including MP3, up to ten minutes and 100 MB. Support loop preview, fades, output filename and bitrate selection. Preview a waveform, trim by dragging or entering times and convert the selection or the full recording locally to MP3. Offer downloads for all selections. Carry YouTube preview times into the waveform editor and encode the chosen interval once at export. Allow a handoff to Transcribe for selections up to five minutes. Conversion must work without sign-in, uploads to third parties or paid AI calls. No URL-only media extraction. Verify mono, stereo, duration, invalid files and privacy.
+Offer a standalone `/mp3-converter` linked from Transcribe and storefront footers outside Home. Keep it out of the navbar. Accept local audio or video, including MP3, up to ten minutes and 100 MB. Support loop preview, fades, output filename and bitrate selection. Preview a waveform, trim by dragging or entering times and convert the selection or the full recording locally to MP3. Offer downloads for all selections. On **Convert to MP3**, apply the selected YouTube range and export settings in one encode. Keep the waveform editable. Allow a handoff to Transcribe for selections up to five minutes. Conversion must work without sign-in, uploads to third parties or paid AI calls. No URL-only media extraction. Verify mono, stereo, duration, invalid files and privacy.
 
 ## P1 · Discovery and pricing
 

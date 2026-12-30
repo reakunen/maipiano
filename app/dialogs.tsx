@@ -206,6 +206,7 @@ function RecordingForm({
   const [drag, setDrag] = useState(false)
   const [error, setError] = useState('')
   const input = useRef<HTMLInputElement>(null)
+  const submittedClip = useRef<File | undefined>(undefined)
   const abort = useRef<AbortController | null>(null)
   useEffect(
     () => () => {
@@ -263,6 +264,7 @@ function RecordingForm({
   }
   function choose(f?: File, range?: Trim) {
     if (!f) return
+    submittedClip.current = undefined
     sampleRequest.current++
     setLoadingSample(false)
     setSample(undefined)
@@ -384,6 +386,14 @@ function RecordingForm({
       setChecking(false)
     }
   }
+  // A click on Transcribe audio starts the normal entitlement check once the
+  // selected file is decoded. Restored drafts never submit themselves.
+  useEffect(() => {
+    if (discarding || !audio || !file || submittedClip.current !== file || !recordingType) return
+    submittedClip.current = undefined
+    void run()
+  }, [audio, file, recordingType, discarding])
+
   if (discarding) return <p role="status">Removing recording…</p>
   if (video)
     return (
@@ -393,8 +403,11 @@ function RecordingForm({
           key={owner}
           owner={owner}
           onBack={() => setVideo(undefined)}
-          onChoose={(file, range) => {
+          onChoose={(file, range, kind, review) => {
             choose(file, range)
+            setRecordingType(kind)
+            setReview(review)
+            submittedClip.current = file
             setVideo(undefined)
           }}
         />
@@ -502,7 +515,6 @@ function RecordingForm({
         </div>
         {!file && (
           <YouTubeLink
-            signedIn={!!owner}
             onSelect={(video) => {
               sampleRequest.current++
               setLoadingSample(false)

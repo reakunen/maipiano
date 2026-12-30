@@ -60,7 +60,7 @@ npm run extract-audio -- "$VIDEO_LINK"
 
 The command saves the full recording to `output/youtube-audio/<video-id>.mp3` at 320 kbps, 44.1 kHz stereo with available metadata. It ignores shared timestamps and playlists, skips live streams and refuses to overwrite an existing file. It does not link a recording to an account. Run `node --import tsx --test tests/youtube-audio.test.mjs` for offline command checks with a stub downloader.
 
-#### Private video imports
+#### Link a recording for one account
 
 To extract audio from an authorized local original or YouTube Studio export, use the Python environment above.
 
@@ -74,7 +74,19 @@ To link a recording for reuse on `/transcribe` and `/mp3-converter`, use the You
 python scripts/extract-youtube.py "$INPUT_VIDEO" --owner "$OWNER_ID" --video="$VIDEO_LINK" --bucket "$S3_BUCKET"
 ```
 
-Use MP4, WebM, MOV, MKV or M4V up to 100 MiB and ten minutes. Only the extracted MP3 goes to S3. Its key is `app/users/<owner>/audio/youtube/<sha256-of-video-id>.mp3`. To unlink, remove that one object after confirming the owner and reference. There is no automatic retention expiry. A signed-in owner pastes the link and chooses **Use linked recording** to review the clip. Other accounts retain the file picker.
+Use MP4, WebM, MOV, MKV or M4V up to 100 MiB and ten minutes. Only the extracted MP3 goes to S3. Its key is `app/users/<owner>/audio/youtube/<sha256-of-video-id>.mp3`. To unlink, remove that one object after confirming the owner and reference. There is no automatic retention expiry.
+
+#### Publish an authorized recording for all visitors
+
+Only use this command when MaiPiano has permission for anyone to download and transcribe the recording. Verify the original and the exact video ID first. The source video stays local. The extracted MP3 becomes downloadable through the website by anyone with the link, including signed-out visitors.
+
+```sh
+python scripts/extract-youtube.py "$INPUT_VIDEO" --publish-for-download --video="$VIDEO_LINK" --bucket "$S3_BUCKET"
+```
+
+The private bucket stores these files at `app/users/catalog/audio/youtube/<sha256-of-video-id>.mp3`. The reserved catalog name is outside all private owner IDs. The website reads the signed-in owner's import first and then the catalog. To stop future downloads, remove only the intended catalog object. This cannot revoke earlier downloads.
+
+On either page, paste a supported link and optionally trim it. **Convert to MP3** encodes the selection immediately. **Transcribe audio** checks sign-in and purchase status before processing. Signed-in users can opt into GPT when available. A video that has no authorized recording on the site shows an unavailable message. The visitor never needs to choose a matching file. The standalone command does not publish its output.
 
 ## 2. Firebase Authentication
 
@@ -216,7 +228,7 @@ The optional `npm run test:s3` uses the real local profile, table and bucket. It
 
 Run `npm run typecheck`, `npm test`, `npm run build:worker` and `npm run build`. Run `npm run test:accounts` and `npm run test:queue` sequentially. Both start an emulator. The queue test exercises the AWS SDK against a local HTTP stand-in and delivers messages to the worker after a page reload. Provider replies are fixtures. Unit tests include a simulated eight-minute review and duplicate delivery. These checks cannot confirm deployed IAM, queue redrive or provider balance.
 
-Run `npm run test:youtube` against the local site for desktop and mobile previews, the five-minute transcription and ten-minute converter limits, and a three-second MP3 export at 320 kbps. It stubs the YouTube player and uses a local WAV test signal. Set `TEST_TONE_VIDEO` to a six-second video with an audible test tone to exercise browser video conversion as well. No YouTube API key is required. To test the linked source path, generate a local six-second test video and run the extractor and account tests in the Python environment above after building the site. Run `python tests/youtube-import.py` to check extraction and the destination key with AWS calls mocked. The account suite restores an MP3 draft, selects **Replace**, reloads and opens a YouTube link. It checks that the draft stays cleared, no file dialog opens and a private recording can only be read by its owner. It tests linked audio on both pages and MP3 conversion with a private S3 fixture and a simulated embedded player.
+Run `npm run test:youtube` against the local site for desktop and mobile previews, the five-minute transcription and ten-minute converter limits, and a three-second MP3 export at 320 kbps. It stubs the YouTube player and the catalog response with a synthetic test signal. It checks that pasting a link and choosing an action requires no file picker, and that missing audio stops before sign-in. No YouTube API key is required. To test the linked source path, generate a local six-second test video and run the extractor and account tests in the Python environment above after building the site. Run `python tests/youtube-import.py` to check extraction and the destination key with AWS calls mocked. The account suite restores an MP3 draft, selects **Replace**, reloads and opens a YouTube link. It checks that the draft stays cleared, no file dialog opens and a private recording can only be read by its owner. It verifies catalog isolation, preference for private audio, the GPT opt-in on order review and MP3 conversion with an S3 fixture and simulated embedded player.
 
 ```sh
 scratch=$(mktemp -d)

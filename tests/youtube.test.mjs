@@ -27,7 +27,14 @@ test('rejects unrelated sites, userinfo, playlists and malformed IDs', () => {
   ])
     assert.equal(youtubeVideo(url), undefined)
 })
-test('clip defaults to 30s, respects end and fits inside the recording and five-minute limit', () => {
+test('untimed links select the full recording when it fits the page limit', () => {
+  const video = youtubeVideo('https://youtu.be/' + id)
+  assert.deepEqual(initialClip(video, 300), { start: 0, end: 300 })
+  assert.deepEqual(initialClip(video, 301), { start: 0, end: 30 })
+  assert.deepEqual(initialClip(video, 600, 600), { start: 0, end: 600 })
+  assert.deepEqual(initialClip(video, 601, 600), { start: 0, end: 30 })
+})
+test('timestamped clips default to 30s, respect end and fit inside the recording and five-minute limit', () => {
   const video = youtubeVideo('https://youtu.be/' + id + '?t=10')
   assert.deepEqual(initialClip(video, 1000), { start: 10, end: 40 })
   assert.deepEqual(initialClip(video, 20), { start: 10, end: 20 })

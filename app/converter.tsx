@@ -97,19 +97,19 @@ export function Converter() {
     invalidate()
     setVideo(undefined)
     setTrim(range)
-    setName('')
+    if (!input) setName('')
     setError('')
     setAudio(decoded)
     setFile(input)
   }
-  async function convert() {
-    if (!audio || busy) return
+  async function convert(buffer = audio, range = trim) {
+    if (!buffer || busy) return
     const controller = new AbortController()
     abort.current = controller
     setError('')
     setProgress(0)
     try {
-      const mp3 = await convertMP3(audio, trim, options, setProgress, controller.signal)
+      const mp3 = await convertMP3(buffer, range, options, setProgress, controller.signal)
       if (!controller.signal.aborted) setResult(mp3)
     } catch (error) {
       if (!controller.signal.aborted)
@@ -159,7 +159,10 @@ export function Converter() {
           owner={owner}
           video={video}
           onBack={() => setVideo(undefined)}
-          onConvert={select}
+          onConvert={(file, range, buffer) => {
+            select(file, range, buffer)
+            void convert(buffer, range)
+          }}
         />
       </section>
     )
@@ -256,7 +259,7 @@ export function Converter() {
           </p>
         )}
       </div>
-      {!file && <YouTubeLink signedIn={!!owner} onSelect={setVideo} />}
+      {!file && <YouTubeLink onSelect={setVideo} />}
       <fieldset className={styles.settings} disabled={busy}>
         <legend>Export settings</legend>
         <div className={styles.fields}>
@@ -310,7 +313,7 @@ export function Converter() {
               )}
             </>
           ) : (
-            <button className="btn primary full" disabled={!audio} onClick={convert}>
+            <button className="btn primary full" disabled={!audio} onClick={() => void convert()}>
               {trim ? 'Convert clip to MP3' : 'Convert to MP3'}
             </button>
           )}

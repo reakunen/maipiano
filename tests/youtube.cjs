@@ -1,5 +1,6 @@
 const { chromium, expect } = require('@playwright/test')
 const assert = require('node:assert/strict')
+const { createHash } = require('node:crypto')
 const origin = process.env.TEST_ORIGIN || 'http://localhost:3000'
 
 // Exercise the embed lifecycle without loading external media or touching checkout.
@@ -28,6 +29,42 @@ async function run() {
   const browser = await chromium.launch({ channel: 'chrome' })
   try {
     const page = await browser.newPage()
+    // Serve a synthetic signal from the same endpoint as a published recording.
+    const digest = createHash('sha256').update('Test_ID-123').digest('hex')
+    let available = 0
+    let reads = 0
+    function wav(seconds) {
+      const buffer = Buffer.alloc(44 + seconds * 16000)
+      buffer.write('RIFF')
+      buffer.writeUInt32LE(buffer.length - 8, 4)
+      buffer.write('WAVEfmt ', 8)
+      buffer.writeUInt32LE(16, 16)
+      buffer.writeUInt16LE(1, 20)
+      buffer.writeUInt16LE(1, 22)
+      buffer.writeUInt32LE(8000, 24)
+      buffer.writeUInt32LE(16000, 28)
+      buffer.writeUInt16LE(2, 32)
+      buffer.writeUInt16LE(16, 34)
+      buffer.write('data', 36)
+      buffer.writeUInt32LE(buffer.length - 44, 40)
+      for (let i = 44; i < buffer.length; i += 2) buffer.writeInt16LE(Math.round(8000 * Math.sin(i / 10)), i)
+      return buffer
+    }
+    await page.route(origin + '/api/transcribe/source', (route) => {
+      const request = route.request()
+      assert.equal(request.method(), 'POST')
+      assert.equal(request.headers()['x-piano-user'], undefined)
+      assert.deepEqual(request.postDataJSON(), { digest, action: 'catalog' })
+      reads++
+      return available
+        ? route.fulfill({ contentType: 'audio/wav', body: wav(available) })
+        : route.fulfill({ status: 404 })
+    })
+    await page.addInitScript(() => {
+      window.showDirectoryPicker = () => {
+        throw new Error('Directory picker opened')
+      }
+    })
     const errors = []
     page.on('pageerror', (error) => errors.push(error.message))
     page.on('filechooser', () => errors.push('Replace opened a file picker'))
@@ -42,6 +79,8 @@ async function run() {
       await page.setViewportSize({ width, height: 900 })
       await page.goto(origin + '/transcribe')
       const before = requests
+      const lookups = reads
+      available = 0
       await link.fill('https://www.youtube.com.example.com/watch?v=Test_ID-123')
       await button('Preview').click()
       await expect(page.locator('main [role=alert]')).toContainText('YouTube video')
@@ -52,7 +91,8 @@ async function run() {
       await button('Back to upload').click()
       await link.fill('https://youtu.be/Test_ID-123?t=10m5s')
       await button('Preview').click()
-      await expect(button('Choose trimmed clip')).toBeVisible()
+      await expect(page.getByText(/Move the selection within/)).toBeVisible()
+      await expect(page.locator('main input[type=file]')).toHaveCount(0)
       await button('Back to upload').click()
       await link.evaluate((element) => {
         const data = new DataTransfer()
@@ -90,37 +130,26 @@ async function run() {
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       if (process.env.TEST_SCREENSHOTS)
         await page.screenshot({ path: process.env.TEST_SCREENSHOTS + '/youtube-' + width + '.png' })
-      const file = page.locator('main input[type=file]')
-      const wav = async (seconds) => {
-        const buffer = Buffer.alloc(44 + seconds * 16000)
-        buffer.write('RIFF')
-        buffer.writeUInt32LE(buffer.length - 8, 4)
-        buffer.write('WAVEfmt ', 8)
-        buffer.writeUInt32LE(16, 16)
-        buffer.writeUInt16LE(1, 20)
-        buffer.writeUInt16LE(1, 22)
-        buffer.writeUInt32LE(8000, 24)
-        buffer.writeUInt32LE(16000, 28)
-        buffer.writeUInt16LE(2, 32)
-        buffer.writeUInt16LE(16, 34)
-        buffer.write('data', 36)
-        buffer.writeUInt32LE(buffer.length - 44, 40)
-        for (let i = 44; i < buffer.length; i += 2)
-          buffer.writeInt16LE(Math.round(8000 * Math.sin(i / 10)), i)
-        await file.setInputFiles({ name: 'Recording.wav', mimeType: 'audio/wav', buffer })
-      }
-      await wav(1)
+      await expect(page.locator('main input[type=file]')).toHaveCount(0)
+      await expect(page.locator('main')).not.toContainText('matching file')
+      assert.equal(reads, lookups)
+      await button('Transcribe audio').click()
+      await expect(page.getByText('Audio for this video isn’t available on MaiPiano.')).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Sign in to transcribe' })).toHaveCount(0)
+      await expect(page.locator('main input[type=file]')).toHaveCount(0)
+      available = 1
+      await button('Transcribe audio').click()
       await expect(page.locator('main [role=alert]')).toContainText('starts after')
-      await wav(4)
+      available = 4
+      await button('Transcribe audio').click()
       await expect(page.locator('main [role=alert]')).toContainText('ends before')
-      if (width === 375 && process.env.TEST_TONE_VIDEO) {
-        await file.setInputFiles(process.env.TEST_TONE_VIDEO)
-        await expect(slider('Trim end')).toHaveAttribute('aria-valuetext', /0:0[23]\.[09]/)
-      } else {
-        await wav(6)
-        await expect(slider('Trim start')).toHaveAttribute('aria-valuetext', '0:02.1')
-        await expect(slider('Trim end')).toHaveAttribute('aria-valuetext', '0:05.0')
-      }
+      available = 6
+      await button('Transcribe audio').click()
+      await expect(page.getByRole('heading', { name: 'Sign in to transcribe' })).toBeVisible()
+      await button('Close window').click()
+      await expect(slider('Trim start')).toHaveAttribute('aria-valuetext', '0:02.1')
+      await expect(slider('Trim end')).toHaveAttribute('aria-valuetext', '0:05.0')
+      assert.equal(reads, lookups + 4)
       assert.equal(await page.evaluate(() => window.preview), null)
       assert.equal(requests, before + 1)
       await button('Replace').click()
@@ -130,10 +159,12 @@ async function run() {
       await expect(page.getByLabel('Score title')).toHaveCount(0)
       await link.fill('https://youtu.be/ShortVideo1')
       await button('Preview').click()
-      await expect(slider('Clip end')).toHaveAttribute('aria-valuetext', '0:30.0')
+      await expect(slider('Clip end')).toHaveAttribute('aria-valuetext', '1:26.0')
 
       await page.goto(origin + '/mp3-converter')
       await expect(link).toBeVisible()
+      await page.getByLabel('Bitrate').selectOption('320')
+      await page.getByLabel('File name').fill('My clip')
       if (process.env.TEST_SCREENSHOTS)
         await page.screenshot({ path: process.env.TEST_SCREENSHOTS + '/converter-' + width + '.png' })
       await link.fill('https://youtu.be/Test_ID-123?t=1&end=4')
@@ -141,27 +172,32 @@ async function run() {
       await expect(slider('Clip end')).toHaveAttribute('aria-valuetext', '0:04.0')
       await slider('Clip end').press('End')
       await expect(slider('Clip end')).toHaveAttribute('aria-valuetext', '10:01.0')
-      await expect(button('Choose trimmed clip')).toBeVisible()
+      await expect(page.getByText(/Move the selection within/)).toBeVisible()
+      await expect(page.locator('main input[type=file]')).toHaveCount(0)
       await button('Back to converter').click()
       await link.fill('https://youtu.be/Test_ID-123?t=1&end=4')
       await link.press('Enter')
-      await expect(button('Choose matching file')).toBeVisible()
+      await expect(button('Convert to MP3')).toBeVisible()
+      await expect(page.locator('main input[type=file]')).toHaveCount(0)
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       if (process.env.TEST_SCREENSHOTS)
         await page.screenshot({ path: process.env.TEST_SCREENSHOTS + '/converter-clip-' + width + '.png' })
-      if (width === 375 && process.env.TEST_TONE_VIDEO) await file.setInputFiles(process.env.TEST_TONE_VIDEO)
-      else await wav(6)
+      await button('Convert to MP3').click()
       await expect(slider('Trim start')).toHaveAttribute('aria-valuetext', '0:01.0')
       await expect(slider('Trim end')).toHaveAttribute('aria-valuetext', '0:04.0')
       assert.equal(await page.evaluate(() => window.preview), null)
-      await page.getByLabel('Bitrate').selectOption('320')
-      await button('Convert clip to MP3').click()
       const download = page.getByRole('link', { name: 'Download MP3' })
+      await expect(download).toHaveAttribute('download', 'My clip.mp3')
+      assert.equal(reads, lookups + 5)
       const clip = await download.evaluate(async (anchor) => {
         const bytes = await (await fetch(anchor.href)).arrayBuffer()
         const size = bytes.byteLength
         const audio = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(bytes)
-        return { duration: audio.duration, size, peak: Math.max(...audio.getChannelData(0).slice(10000, 12000)) }
+        return {
+          duration: audio.duration,
+          size,
+          peak: Math.max(...audio.getChannelData(0).slice(10000, 12000)),
+        }
       })
       assert(Math.abs(clip.duration - 3) < 0.1 && clip.size > 119000 && clip.peak > 0.05)
       await button('Replace').click()
