@@ -21,7 +21,6 @@ import {
   type MP3Options,
 } from '@/lib/convert-mp3'
 import type { Trim } from '@/lib/transcribe'
-import { youtubeUrl } from '@/lib/youtube'
 import { AudioTrimmer, timestamp } from './audio-trimmer'
 import { WaveformSkeleton } from './skeletons'
 import { useShop } from './shop-context'
@@ -154,7 +153,7 @@ export function Converter() {
       <div className={styles.heading}>
         <div>
           <h1>MP3 converter</h1>
-          <p>Convert a file or a YouTube link to MP3. No sign-in required.</p>
+          <p>Convert a file to MP3. No sign-in required.</p>
         </div>
         <span>
           <LockKeyhole size={15} /> Local files stay on this device.
@@ -239,7 +238,6 @@ export function Converter() {
           </p>
         )}
       </div>
-      {!file && <YouTubeLink busy={busy} onSelect={select} />}
       <fieldset className={styles.settings} disabled={busy}>
         <legend>Export settings</legend>
         <div className={styles.fields}>
@@ -305,81 +303,5 @@ export function Converter() {
         )}
       </div>
     </section>
-  )
-}
-
-function downloadName(header: string) {
-  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(header)?.[1]
-  if (encoded) return decodeURIComponent(encoded)
-  return /filename="([^"]+)"/.exec(header)?.[1] || 'youtube.mp3'
-}
-
-function YouTubeLink({ busy, onSelect }: { busy: boolean; onSelect: (file: File) => void }) {
-  const [link, setLink] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
-
-  async function fetchAudio() {
-    const url = youtubeUrl(link)
-    if (!url || busy || loading) {
-      if (link.trim() && !url) setError('Enter a YouTube video or Shorts link.')
-      return
-    }
-    setLoading(true)
-    setError('')
-    try {
-      const res = await fetch('/api/download', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url }),
-      })
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        throw new Error(data.error || 'Could not download that video.')
-      }
-      const blob = await res.blob()
-      const filename = downloadName(res.headers.get('Content-Disposition') ?? '')
-      onSelect(new File([blob], filename, { type: blob.type || 'audio/mpeg' }))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not download that video.')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  return (
-    <form
-      className={styles.link}
-      onSubmit={(event) => {
-        event.preventDefault()
-        void fetchAudio()
-      }}
-    >
-      <label>
-        YouTube link
-        <span className={styles.field}>
-          <input
-            type="url"
-            inputMode="url"
-            aria-label="YouTube link"
-            placeholder="https://www.youtube.com/watch?v=..."
-            value={link}
-            disabled={busy || loading}
-            onChange={(event) => {
-              setLink(event.target.value)
-              setError('')
-            }}
-          />
-        </span>
-      </label>
-      <button className="btn primary" type="submit" disabled={busy || loading || !link.trim()}>
-        <Download size={16} /> {loading ? 'Downloading…' : 'Get audio'}
-      </button>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
-    </form>
   )
 }

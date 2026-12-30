@@ -145,16 +145,7 @@ try {
     ).status(),
     401,
   )
-  assert.equal((await api.post(origin + '/api/download', { data: { url: 'https://youtu.be/Test_ID-123' } })).status(), 403)
-  assert.equal(
-    (
-      await api.post(origin + '/api/download', {
-        headers: { origin },
-        data: { url: 'https://example.com/watch?v=test' },
-      })
-    ).status(),
-    400,
-  )
+  assert.equal((await api.post(origin + '/api/download', { headers: { origin }, data: {} })).status(), 404)
   assert.equal(
     (
       await api.post(origin + '/api/transcribe/source', {
@@ -292,7 +283,6 @@ try {
     const bytes = Buffer.from(await excerpt.arrayBuffer())
     await tab.goto(origin + '/transcribe')
     await expect(tab.getByRole('button', { name: 'Choose a file' })).toBeVisible()
-    await expect(tab.getByLabel('YouTube link')).toHaveCount(0)
     await tab.locator('main input[type=file]').setInputFiles({
       name: 'Replace me.mp3',
       mimeType: 'audio/mpeg',
@@ -305,13 +295,11 @@ try {
     await expect(tab.getByRole('radio', { name: 'One instrument' })).toBeChecked()
     await tab.getByRole('button', { name: 'Replace', exact: true }).click()
     await expect(tab.getByRole('button', { name: 'Choose a file' })).toBeVisible()
-    await expect(tab.getByLabel('YouTube link')).toHaveCount(0)
     await expect(tab.getByRole('button', { name: 'Create sheet music' })).toBeDisabled()
     await expect(tab.getByRole('slider', { name: 'Trim start' })).toHaveCount(0)
     assert.equal(pickerOpened, false)
     await tab.reload()
     await expect(tab.getByRole('button', { name: 'Choose a file' })).toBeVisible()
-    await expect(tab.getByLabel('YouTube link')).toHaveCount(0)
     await isolated.close()
     console.log('Replace clears the transcription draft and file picker')
   }

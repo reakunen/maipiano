@@ -153,7 +153,7 @@ exports.verifyTranscription = async function verifyTranscription(page, mp3, payI
     await page.setViewportSize({ width: 390, height: 844 })
     await page.getByRole('link', { name: 'Upload audio', exact: true }).click()
     await expect(button('Create sheet music')).toBeDisabled()
-    await expect(button('Add Spotify or YouTube link')).toHaveCount(0)
+    await expect(button('Add Spotify link')).toHaveCount(0)
     await button('Try a 30-second sample of Für Elise').click()
     await expect(page.locator('.sample-credit')).toContainText('3/8')
     await expect(page.getByRole('radio', { name: 'One instrument' })).toBeChecked()

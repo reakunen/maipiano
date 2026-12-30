@@ -85,7 +85,6 @@ async function verifyDownloadPrivacy(browser, origin) {
   await expect.poll(() => requests.at(-1)).toBe('?summary=' + row.id)
   await page.getByRole('link', { name: 'MP3 converter' }).click()
   await expect(page.getByRole('button', { name: 'Choose a file' })).toBeVisible()
-  await expect(page.getByLabel('YouTube link')).toBeVisible()
   requests.length = 0
   await page.locator('main input[type=file]').setInputFiles({
     name: 'Silent.wav',
@@ -121,12 +120,7 @@ async function run() {
     await openConverter(page)
     const input = page.locator('input[type=file]')
     await expect(page.getByRole('button', { name: 'Choose a file' })).toBeVisible()
-    await expect(page.getByLabel('YouTube link')).toBeVisible()
     await expect(button('Convert to MP3')).toBeDisabled()
-    await page.getByLabel('YouTube link').fill('https://example.com/watch?v=test')
-    await button('Get audio').click()
-    await expect(page.locator('main [role=alert]')).toContainText('YouTube video or Shorts link')
-    await page.getByLabel('YouTube link').fill('')
     await input.setInputFiles({
       name: 'Unreadable.wav',
       mimeType: 'audio/wav',
@@ -136,7 +130,6 @@ async function run() {
     await expect(button('Convert to MP3')).toBeDisabled()
     await button('Replace').click()
     await expect(page.getByRole('button', { name: 'Choose a file' })).toBeVisible()
-    await expect(page.getByLabel('YouTube link')).toBeVisible()
     await expect(page.locator('main [role=alert]')).toHaveCount(0)
     const cases = [1, 2].map((channels) => ({
       channels,

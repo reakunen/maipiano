@@ -17,7 +17,7 @@ import {
 } from '@/lib/notation'
 import { pendingReview, time, title } from '@/lib/library'
 import { resolveLevel } from '@/lib/adaptive-level'
-import { referenceURL } from '@/lib/reference'
+import { savedReference } from '@/lib/reference'
 import styles from './generation.module.css'
 
 type Task = {
@@ -185,7 +185,7 @@ export function GenerationView() {
               score,
               detectedTempo: local.bpm,
               review: (draft.hybrid || draft.specialist) && !input ? 'unavailable' : undefined,
-              reference: draft.reference ? referenceURL(draft.reference) : undefined,
+              reference: savedReference(draft.reference),
             },
             input,
           )

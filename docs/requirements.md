@@ -34,11 +34,11 @@ Use this as the product brief. [Architecture](architecture.md) tracks implemente
 
 ## Recording sources
 
-Transcribe accepts files from the visitor’s device. The MP3 converter accepts those files and a YouTube link, then downloads the linked recording as MP3. Spotify and YouTube links on saved scores remain private bookmarks. Keep older bookmarks private.
+Transcribe and the MP3 converter accept files from the visitor’s device. Spotify links remain private bookmarks on saved scores. Keep older Spotify bookmarks private.
 
 ## P1 · MP3 converter
 
-Offer a standalone `/mp3-converter` linked from Transcribe and storefront footers outside Home. Keep it out of the navbar. Accept local audio or video, including MP3, up to ten minutes and 100 MB. Also accept a YouTube video or Shorts link, download that recording as MP3, and load it into the converter. Support loop preview, fades, output filename and bitrate selection. Preview a waveform, trim by dragging or entering times and convert the selection or the full recording locally to MP3. Offer downloads for all selections. Keep the waveform editable. Allow a handoff to Transcribe for selections up to five minutes. Local conversion must work without sign-in or paid AI calls. Verify mono, stereo, duration, invalid files and privacy.
+Offer a standalone `/mp3-converter` linked from Transcribe and storefront footers outside Home. Keep it out of the navbar. Accept local audio or video, including MP3, up to ten minutes and 100 MB. Support loop preview, fades, output filename and bitrate selection. Preview a waveform, trim by dragging or entering times and convert the selection or the full recording locally to MP3. Offer downloads for all selections. Keep the waveform editable. Allow a handoff to Transcribe for selections up to five minutes. Conversion must work without sign-in, uploads to third parties or paid AI calls. Verify mono, stereo, duration, invalid files and privacy.
 
 ## P1 · Discovery and pricing
 

@@ -4,6 +4,7 @@ import { type Write, accountKey, records, change, get as getRow } from './record
 import { loadScore, storeScore, deleteScore } from './score-records'
 import { favorites, favorite as saveFavorite } from './likes'
 import type { Upload, Remote, ReviewState } from './library'
+import { savedReference } from './reference'
 import {
   namespace,
   reviewAudioKey,
@@ -145,6 +146,7 @@ export function collection(user: string) {
     if (!full) throw new Error('Missing score')
     return {
       ...full,
+      reference: savedReference(full.reference),
       ...(includeRating ? { rating: ratingFor(entry) } : {}),
       review: reviewState(entry) ?? full.review,
       audioExt: entry.audioExt,
@@ -182,7 +184,8 @@ export function collection(user: string) {
     authorized?: () => Promise<boolean>,
     extra?: () => Promise<Write[]>,
   ) {
-    const { id, score, created, reference, detectedTempo } = item
+    const { id, score, created, detectedTempo } = item
+    const reference = savedReference(item.reference)
     const review = job ? outcome : item.review
     const revision = crypto.randomUUID()
     const file = base + '/scores/' + id + '-' + revision

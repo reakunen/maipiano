@@ -10,7 +10,7 @@ import { collection } from '@/lib/collection'
 import { favorites, likeCounts } from '@/lib/likes'
 import { catalog } from '@/lib/catalog'
 import { scoreSchema as score } from '@/lib/score-schema'
-import { referenceURL } from '@/lib/reference'
+import { acceptedReference, savedReference } from '@/lib/reference'
 
 const id = z.uuid()
 const document = z.object({
@@ -72,7 +72,7 @@ export async function GET(request: Request) {
       const item = await library.get(key, params.get('rating') === '1')
       return item
         ? json({
-            ...document.parse({ ...item, review: undefined }),
+            ...document.parse({ ...item, review: undefined, reference: savedReference(item.reference) }),
             review: item.review,
             rating: item.rating,
             audioExt: item.audioExt,
@@ -112,15 +112,16 @@ export async function POST(request: Request) {
         // Imported notation and editor copies don't initiate audio detection or AI review.
         if (input.action === 'save' && !(await paidScore(session.user.id, input.item.id, 'save')))
           return failure('Payment required.', 402)
+        const accepted = acceptedReference(input.item.reference)
+        if (!accepted.ok) return failure('Invalid reference.', 400)
         const item =
           input.action === 'save'
             ? {
                 ...input.item,
+                reference: accepted.reference,
                 score: { ...input.item.score, layout: 'Standard' as const },
               }
-            : { ...input.item, review: undefined }
-        if (input.item.reference && !referenceURL(input.item.reference))
-          return failure('Invalid reference.', 400)
+            : { ...input.item, review: undefined, reference: accepted.reference }
         // Only the worker may replace a draft. The editor always creates a new copy.
         if (!(await library.create(item, input.action))) {
           const saved = await library.get(input.item.id)

@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { openPreview } from '@/lib/exports'
 import { download, type Upload } from '@/lib/library'
+import { savedReference } from '@/lib/reference'
 import type { Score } from '@/lib/score'
 import {
   editorCopy,
@@ -318,7 +319,7 @@ function Workspace({
       created: Date.now(),
       score,
       detectedTempo,
-      reference: source?.reference,
+      reference: savedReference(source?.reference),
     }
   }
   async function exportFile(type: 'musicxml' | 'pdf') {
