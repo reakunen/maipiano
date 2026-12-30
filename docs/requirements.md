@@ -34,7 +34,7 @@ Use this as the product brief. [Architecture](architecture.md) tracks implemente
 
 ## Recording sources
 
-Transcribe and the MP3 converter use uploaded files. Neither form offers a Spotify or YouTube link field. Keep existing bookmarks on older scores private and out of model input. Do not fetch streaming audio.
+Transcribe accepts YouTube video links for embedded preview and clip selection. Users must supply a matching file before transcription. The MP3 converter remains file-only. Keep existing bookmarks on older scores private and out of model input. Do not fetch streaming audio.
 
 ## P1 · MP3 converter
 

@@ -1,0 +1,133 @@
+const { chromium, expect } = require('@playwright/test')
+const assert = require('node:assert/strict')
+const origin = process.env.TEST_ORIGIN || 'http://localhost:3000'
+
+// Exercise the embed lifecycle without loading external media or touching checkout.
+const api = `
+window.YT = { Player: class {
+  constructor(element, options) {
+    this.options = options
+    this.element = document.createElement('iframe')
+    this.element.title = 'YouTube video player'
+    element.replaceWith(this.element)
+    window.preview = options.videoId
+    setTimeout(() => {
+      if (options.videoId === 'Unavailable') options.events.onError()
+      else options.events.onReady({ target: this })
+    }, 10)
+  }
+  getDuration() { return 680 }
+  loadVideoById(args) { window.selection = args; this.options.events.onStateChange({target: this, data: 1}) }
+  pauseVideo() { this.options.events.onStateChange({target: this, data: 2}) }
+  destroy() { this.element.remove(); window.preview = null }
+}}
+window.onYouTubeIframeAPIReady()
+`
+
+async function run() {
+  const browser = await chromium.launch({ channel: 'chrome' })
+  try {
+    const page = await browser.newPage()
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    let requests = 0
+    await page.route('https://www.youtube.com/iframe_api', (route) => {
+      requests++
+      return route.fulfill({ contentType: 'application/javascript', body: api })
+    })
+    const link = page.getByLabel('YouTube link')
+    const button = (name) => page.getByRole('button', { name, exact: true })
+    for (const width of [1440, 375]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(origin + '/transcribe')
+      const before = requests
+      await link.fill('https://www.youtube.com.example.com/watch?v=Test_ID-123')
+      await button('Preview').click()
+      await expect(page.locator('main [role=alert]')).toContainText('YouTube video')
+      assert.equal(requests, before)
+      await link.fill('https://youtu.be/Unavailable')
+      await link.press('Enter')
+      await expect(page.locator('main [role=alert]')).toContainText('couldn’t play')
+      await button('Back to upload').click()
+      await link.fill('https://youtu.be/Test_ID-123?t=10m5s')
+      await button('Preview').click()
+      await expect(button('Choose trimmed clip')).toBeVisible()
+      await button('Back to upload').click()
+      await link.evaluate((element) => {
+        const data = new DataTransfer()
+        data.setData('text/plain', 'https://youtu.be/Test_ID-123?t=2s')
+        element.dispatchEvent(
+          new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
+        )
+      })
+      const slider = (name) => page.getByRole('slider', { name, exact: true })
+      await expect(slider('Clip start')).toHaveAttribute('aria-valuetext', '0:02.0')
+      await expect(slider('Clip end')).toHaveAttribute('aria-valuetext', '0:32.0')
+      const bounds = await slider('Clip start').boundingBox()
+      const from = bounds.x + 11 + (2 / 680) * (bounds.width - 22)
+      await page.mouse.move(from, bounds.y + 22)
+      await page.mouse.down()
+      await page.mouse.move(from + 6, bounds.y + 22, { steps: 5 })
+      await page.mouse.up()
+      await expect(slider('Clip start')).not.toHaveAttribute('aria-valuetext', '0:02.0')
+      const startTime = page.getByLabel('Start time', { exact: true })
+      await startTime.fill('2')
+      await startTime.press('Enter')
+      await slider('Clip end').press('End')
+      await expect(slider('Clip end')).toHaveAttribute('aria-valuetext', '5:02.0')
+      await slider('Clip start').press('ArrowRight')
+      const time = page.getByLabel('End time', { exact: true })
+      await time.fill('0:05')
+      await time.press('Enter')
+      await button('Play selection').click()
+      assert.deepEqual(await page.evaluate(() => window.selection), {
+        videoId: 'Test_ID-123',
+        startSeconds: 2.1,
+        endSeconds: 5,
+      })
+      await button('Pause preview').click()
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      if (process.env.TEST_SCREENSHOTS)
+        await page.screenshot({ path: process.env.TEST_SCREENSHOTS + '/youtube-' + width + '.png' })
+      const file = page.locator('main input[type=file]')
+      const wav = async (seconds) => {
+        const buffer = Buffer.alloc(44 + seconds * 16000)
+        buffer.write('RIFF')
+        buffer.writeUInt32LE(buffer.length - 8, 4)
+        buffer.write('WAVEfmt ', 8)
+        buffer.writeUInt32LE(16, 16)
+        buffer.writeUInt16LE(1, 20)
+        buffer.writeUInt16LE(1, 22)
+        buffer.writeUInt32LE(8000, 24)
+        buffer.writeUInt32LE(16000, 28)
+        buffer.writeUInt16LE(2, 32)
+        buffer.writeUInt16LE(16, 34)
+        buffer.write('data', 36)
+        buffer.writeUInt32LE(buffer.length - 44, 40)
+        for (let i = 44; i < buffer.length; i += 2)
+          buffer.writeInt16LE(Math.round(8000 * Math.sin(i / 10)), i)
+        await file.setInputFiles({ name: 'Recording.wav', mimeType: 'audio/wav', buffer })
+      }
+      await wav(1)
+      await expect(page.locator('main [role=alert]')).toContainText('ends before')
+      if (width === 375 && process.env.TEST_TONE_VIDEO) {
+        await file.setInputFiles(process.env.TEST_TONE_VIDEO)
+        await expect(slider('Trim end')).toHaveAttribute('aria-valuetext', /0:0[23]\.[09]/)
+      } else {
+        await wav(6)
+        await expect(slider('Trim start')).toHaveAttribute('aria-valuetext', '0:02.1')
+        await expect(slider('Trim end')).toHaveAttribute('aria-valuetext', '0:05.0')
+      }
+      assert.equal(await page.evaluate(() => window.preview), null)
+      assert.equal(requests, before + 1)
+    }
+    assert.deepEqual(errors, [])
+    console.log('YouTube preview and local clip handoff passed on desktop and mobile.')
+  } finally {
+    await browser.close()
+  }
+}
+run().catch((error) => {
+  console.error(error)
+  process.exitCode = 1
+})

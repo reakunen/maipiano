@@ -19,7 +19,7 @@ export function timestamp(seconds: number) {
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
-function TrimTime({
+export function TrimTime({
   label,
   value,
   onCommit,

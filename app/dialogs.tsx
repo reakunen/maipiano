@@ -17,6 +17,8 @@ import {
   ArrowUpRight,
   CloudUpload,
 } from 'lucide-react'
+import { YouTubeClip, YouTubeLink } from './youtube-clip'
+import type { YouTubeVideo } from '@/lib/youtube'
 import { useShop } from './shop-context'
 import { WaveformSkeleton } from './skeletons'
 import Link from 'next/link'
@@ -181,6 +183,7 @@ function RecordingForm({
   reset,
 }: UploadProps) {
   const { store } = useShop()
+  const [video, setVideo] = useState<YouTubeVideo>()
   const [quote, setQuote] = useState(false)
   const [checking, setChecking] = useState(false)
   const [name, setName] = useState(draft?.title ?? '')
@@ -258,7 +261,7 @@ function RecordingForm({
       if (request === sampleRequest.current) setLoadingSample(false)
     }
   }
-  function choose(f?: File) {
+  function choose(f?: File, range?: Trim) {
     if (!f) return
     sampleRequest.current++
     setLoadingSample(false)
@@ -269,7 +272,7 @@ function RecordingForm({
     setFile(undefined)
     setAudio(undefined)
     setDecodeError('')
-    setTrim(undefined)
+    setTrim(range)
     if (!f.size || !/\.(wav|mp3|m4a)$/i.test(f.name))
       return setError('Choose a non-empty MP3, WAV or M4A file.')
     if (f.size > 30 * 1024 * 1024) return setError('Choose a file under 30 MB.')
@@ -375,6 +378,19 @@ function RecordingForm({
       setChecking(false)
     }
   }
+  if (video)
+    return (
+      <div className={offer.recording}>
+        <YouTubeClip
+          video={video}
+          onBack={() => setVideo(undefined)}
+          onChoose={(file, range) => {
+            choose(file, range)
+            setVideo(undefined)
+          }}
+        />
+      </div>
+    )
   if (quote && file && recordingType && audio)
     return (
       <Checkout
@@ -475,6 +491,16 @@ function RecordingForm({
             </>
           )}
         </div>
+        {!file && (
+          <YouTubeLink
+            onSelect={(video) => {
+              sampleRequest.current++
+              setLoadingSample(false)
+              setError('')
+              setVideo(video)
+            }}
+          />
+        )}
         {file &&
           (decodeError ? (
             <p role="alert" className="error">

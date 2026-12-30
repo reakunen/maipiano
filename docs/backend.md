@@ -180,6 +180,8 @@ The optional `npm run test:s3` uses the real local profile, table and bucket. It
 
 Run `npm run typecheck`, `npm test`, `npm run build:worker` and `npm run build`. Run `npm run test:accounts` and `npm run test:queue` sequentially. Both start an emulator. The queue test exercises the AWS SDK against a local HTTP stand-in and delivers messages to the worker after a page reload. Provider replies are fixtures. Unit tests include a simulated eight-minute review and duplicate delivery. These checks cannot confirm deployed IAM, queue redrive or provider balance.
 
+Run `npm run test:youtube` against the local site for desktop and mobile preview, trim and file handoff checks. It stubs the YouTube player and uses a local WAV test signal. Set `TEST_TONE_VIDEO` to a six-second video with an audible test tone to exercise browser video conversion as well. No YouTube API key is required.
+
 With the site running, run `npm run test:routes`, `npm run test:carousel` and `npm run test:converter` in Chrome. The routes test covers direct visits, old hash links, browser history, shared layout continuity and the local New Year rollover. Set `TEST_ORIGIN` to change the local address. The converter test checks that the reference link field is absent and verifies invalid input, mono/stereo WAV conversion, selection playback, MP3 input, clip duration and channel content, reset, transfer of trim points, loop playback, fades, bitrate, naming and no external requests. It also checks a ten-minute export, rejection at ten minutes and one second and the five-minute transcription limit. To include a local one-second silent stereo video fixture, set `TEST_SILENT_VIDEO` to its absolute path.
 
 

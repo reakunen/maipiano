@@ -18,6 +18,7 @@
     "test:worker": "npm run build:worker && TEST_WORKER_BUNDLE=1 node --import tsx --test tests/background.test.mjs",
     "test:queue": "TEST_QUEUE=1 npm run test:accounts",
     "test:carousel": "node tests/carousel.cjs",
+    "test:youtube": "node tests/youtube.cjs",
     "test:converter": "node tests/converter.cjs",
     "test:routes": "node tests/routes.cjs",
     "test:editor": "node --import tsx tests/editor.mjs",
