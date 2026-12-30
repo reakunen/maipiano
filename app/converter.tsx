@@ -238,8 +238,7 @@ export function Converter() {
           </p>
         )}
       </div>
-      {!file && <YouTubeLink onSelect={(input) => select(input)} />}
-        <fieldset className={styles.settings} disabled={busy}>
+      <fieldset className={styles.settings} disabled={busy}>
         <legend>Export settings</legend>
         <div className={styles.fields}>
           <label>
@@ -305,98 +304,4 @@ export function Converter() {
       </div>
     </section>
   )
-}
-
-function YouTubeLink({ onSelect }: { onSelect: (file: File) => void }) {
-  const [link, setLink] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-
-  async function fetchAudio() {
-    const url = link.trim()
-    if (!url || busy) return
-    setBusy(true)
-    setError('')
-    try {
-      const res = await fetch('/api/download', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url }),
-      })
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        throw new Error(data.error || 'Could not download that video.')
-      }
-      const blob = await res.blob()
-      const header = res.headers.get('Content-Disposition') ?? ''
-      const match = /filename="([^"]+)"/.exec(header)
-      const filename = decodeURIComponent(match?.[1] || 'youtube.mp3')
-      onSelect(new File([blob], filename, { type: blob.type || 'audio/mpeg' }))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not download that video.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <form
-      className={styles.source}
-      onSubmit={(event) => {
-        event.preventDefault()
-        void fetchAudio()
-      }}
-    >
-      <label>
-        YouTube link
-        <span className={styles.field}>
-          <input
-            type="url"
-            inputMode="url"
-            placeholder="https://www.youtube.com/watch?v=..."
-            value={link}
-            disabled={busy}
-            onChange={(event) => setLink(event.target.value)}
-          />
-        </span>
-      </label>
-      <button className="btn primary" type="submit" disabled={busy || !link.trim()}>
-        <Download size={16} /> {busy ? 'Downloading…' : 'Get audio'}
-      </button>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
-    </form>
-  )
-}
-
-async function setVideo(input: File | string) {
-  if (typeof input !== 'string') {
-    select(input)
-    return
-  }
-  setError('')
-  setProgress(0)
-  try {
-    const res = await fetch('/api/download', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: input.trim() }),
-    })
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}))
-      throw new Error(data.error || 'Could not download that video.')
-    }
-    const blob = await res.blob()
-    const header = res.headers.get('Content-Disposition') ?? ''
-    const match = /filename="([^"]+)"/.exec(header)
-    const filename = match?.[1] || 'youtube.mp3'
-    select(new File([blob], filename, { type: blob.type || 'audio/mpeg' }))
-  } catch (err) {
-    setError(err instanceof Error ? err.message : 'Could not download that video.')
-  } finally {
-    setProgress(undefined)
-  }
 }
