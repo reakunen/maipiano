@@ -40,6 +40,26 @@ After deployment, run `curl --head https://www.maipiano.com/api/store`. HTTP 204
 
 Check a hard reload on Home, Browse, My Library and Favorites with a signed-in test account. The first HTML response should show the saved avatar. The account test checks all four routes, delays `/api/store` during a reload and verifies that regular sign-out leaves a second device signed in. It also checks that changing the password revokes the other session and removes its avatar. Signed-out requests should render **Sign in** immediately.
 
+### Optional video tools
+
+Install FFmpeg and ffprobe on the operator machine. Create a Python environment outside the repository and install the pinned yt-dlp package with its [JavaScript dependencies](https://github.com/yt-dlp/yt-dlp/wiki/EJS). Local extraction never calls AWS.
+
+```sh
+python3 -m venv "$HOME/.venvs/maipiano-video"
+source "$HOME/.venvs/maipiano-video/bin/activate"
+python -m pip install -r scripts/requirements-youtube.txt
+```
+
+#### Extract audio from one authorized YouTube video
+
+From the repository root with Node 24 and the project's npm dependencies installed, set `VIDEO_LINK` to a completed video you have permission to download. The command finds `yt-dlp` on your PATH or in the environment above.
+
+```sh
+npm run extract-audio -- "$VIDEO_LINK"
+```
+
+The command saves the full recording to `output/youtube-audio/<video-id>.mp3` at 320 kbps, 44.1 kHz stereo with available metadata. It ignores shared timestamps and playlists, skips live streams and refuses to overwrite an existing file. It does not link a recording to an account. Run `node --import tsx --test tests/youtube-audio.test.mjs` for offline command checks with a stub downloader.
+
 ## 2. Firebase Authentication
 
 The Firebase project is `maipiano-3896b` and the registered web app is `maipiano.com`. The app uses [Google sign-in with Firebase](https://firebase.google.com/docs/auth/web/google-signin). It also supports [email and password](https://firebase.google.com/docs/auth/web/password-auth) with verified inbox ownership. DynamoDB holds library data and orders. S3 holds private audio and exports.

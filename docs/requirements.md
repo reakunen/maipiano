@@ -34,7 +34,9 @@ Use this as the product brief. [Architecture](architecture.md) tracks implemente
 
 ## Recording sources
 
-Transcribe accepts YouTube video links for embedded preview and clip selection. Users must supply a matching file before transcription. The MP3 converter remains file-only. Keep existing bookmarks on older scores private and out of model input. Do not fetch streaming audio.
+Transcribe accepts YouTube video links for embedded preview and clip selection. Users must supply a matching file before transcription. The MP3 converter remains file-only. Keep existing bookmarks on older scores private and out of model input. The website must never fetch streaming audio.
+
+Provide a separate local command for extracting an MP3 from a single YouTube video the operator has permission to download. Keep the output local and outside the public site. Running the command must never start an import, transcription or payment.
 
 ## P1 · MP3 converter
 

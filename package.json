@@ -12,6 +12,7 @@
     "test:flows": "node tests/flows.cjs",
     "test:accounts": "firebase emulators:exec --only auth --project demo-maipiano \"node --import tsx tests/account-flows.mjs\"",
     "test:s3": "node --env-file=.env.local --import tsx tests/s3-live.mjs",
+    "extract-audio": "node --import tsx src/commands/extract.ts",
     "stripe:listen": "node --env-file=.env.local scripts/stripe-listen.mjs",
     "build:worker": "node scripts/build-worker.mjs && node --check dist/background/index.mjs",
     "benchmark:transcription": "node --import tsx scripts/benchmark-transcription.mjs",

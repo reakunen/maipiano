@@ -19,6 +19,7 @@ secrets/
 /.agents/skills/
 .DS_Store
 /public/verovio-module.mjs
+/output/youtube-audio/
 test-results/
 playwright-report/
 /.hallmark/
