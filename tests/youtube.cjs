@@ -1,6 +1,5 @@
 const { chromium, expect } = require('@playwright/test')
 const assert = require('node:assert/strict')
-const { createHash } = require('node:crypto')
 const { readFile } = require('node:fs/promises')
 const origin = process.env.TEST_ORIGIN || 'http://localhost:3000'
 
@@ -31,7 +30,6 @@ async function run() {
   try {
     const page = await browser.newPage()
     // Serve a synthetic signal from the same endpoint as a published recording.
-    const digest = createHash('sha256').update('Test_ID-123').digest('hex')
     let available = 0
     let reads = 0
     const video = process.env.TEST_TONE_VIDEO && (await readFile(process.env.TEST_TONE_VIDEO))
@@ -55,11 +53,11 @@ async function run() {
       for (let i = 44; i < buffer.length; i += 2) buffer.writeInt16LE(Math.round(8000 * Math.sin(i / 10)), i)
       return buffer
     }
-    await page.route(origin + '/api/transcribe/source', (route) => {
+    await page.route(origin + '/api/download', (route) => {
       const request = route.request()
       assert.equal(request.method(), 'POST')
       assert.equal(request.headers()['x-piano-user'], undefined)
-      assert.deepEqual(request.postDataJSON(), { digest, action: 'catalog' })
+      assert.deepEqual(request.postDataJSON(), { url: 'https://www.youtube.com/watch?v=Test_ID-123' })
       reads++
       if (available === 6 && useVideo) return route.fulfill({ contentType: 'video/mp4', body: video })
       return available
@@ -103,7 +101,7 @@ async function run() {
       await button('Back to upload').click()
       await link.evaluate((element) => {
         const data = new DataTransfer()
-        data.setData('text/plain', 'https://youtu.be/Test_ID-123?t=2s')
+        data.setData('text/plain', 'https://youtu.be/Test_ID-123?t=2s&si=ignored&list=ignored')
         element.dispatchEvent(
           new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
         )
@@ -196,6 +194,12 @@ async function run() {
       if (process.env.TEST_SCREENSHOTS)
         await page.screenshot({ path: process.env.TEST_SCREENSHOTS + '/converter-clip-' + width + '.png' })
       const encoders = workers
+      assert.equal(reads, lookups + 4, 'Preview should not download a recording')
+      available = 0
+      await button('Convert to MP3').click()
+      await expect(page.getByText('This link has no recording in MaiPiano’s library.')).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Download MP3' })).toHaveCount(0)
+      available = 6
       await button('Convert to MP3').click()
       await expect(slider('Trim start')).toHaveAttribute('aria-valuetext', '0:01.0')
       await expect(slider('Trim end')).toHaveAttribute('aria-valuetext', '0:04.0')
@@ -203,7 +207,7 @@ async function run() {
       const download = page.getByRole('link', { name: 'Download MP3' })
       await expect(download).toHaveAttribute('download', 'My clip.mp3')
       assert(workers > encoders, 'MP3 encoding must run in the browser worker')
-      assert.equal(reads, lookups + 5)
+      assert.equal(reads, lookups + 6)
       const clip = await download.evaluate(async (anchor) => {
         const bytes = await (await fetch(anchor.href)).arrayBuffer()
         const size = bytes.byteLength

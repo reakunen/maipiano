@@ -2,6 +2,14 @@ import type { Trim } from './transcribe'
 
 export type YouTubeVideo = { id: string; start: number; end?: number }
 
+export const recordingExtensions: Record<string, string> = {
+  'audio/mpeg': 'mp3',
+  'audio/wav': 'wav',
+  'video/mp4': 'mp4',
+  'video/quicktime': 'mov',
+  'video/webm': 'webm',
+}
+
 function timestamp(value: string | null) {
   if (!value) return
   const match = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/i.exec(value)

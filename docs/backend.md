@@ -96,7 +96,9 @@ python scripts/extract-youtube.py "$INPUT_VIDEO" --original-video --owner "$OWNE
 
 **Combining `--original-video` with `--publish-for-download` makes the entire original, including the picture and metadata, accessible to anyone with that link.** Use the default audio-only mode if only the audio can be shared. Never publish a private import.
 
-The key ends in `.video` for originals. For each scope an existing `.mp3` takes precedence. Check both extensions when unlinking a recording. The client receives the media through the same-origin source endpoint, decodes it with Web Audio and creates the MP3 in a browser worker. Browser codec support varies. No server converter or YouTube credentials are required.
+The key ends in `.video` for originals. For each scope an existing `.mp3` takes precedence. Check both extensions when unlinking a recording. The client decodes the source with Web Audio and creates the MP3 in a browser worker. Browser codec support varies. No server converter or YouTube credentials are required.
+
+Both pages send `POST /api/download` with a JSON `url` field on the configured `STORE_ORIGIN`. The link identifies the imported recording in S3. A request without `x-piano-user` reads only published media. A request with that header requires a matching verified session. A successful response streams the original media as an attachment. A 404 means no accessible recording was found. Check the import, video ID and scope before retrying. A 401 requires signing in again, and a 403 indicates an origin mismatch.
 
 On either page, paste a supported link and optionally trim it. **Convert to MP3** encodes the selection immediately. **Transcribe audio** checks sign-in and purchase status before processing. Signed-in users can opt into GPT when available. A video that has no authorized recording on the site shows an unavailable message. The visitor never needs to choose a matching file. The standalone command does not publish its output.
 

@@ -4,34 +4,31 @@ import { convertMP3, decodeForMP3, maxConverterMinutes } from '@/lib/convert-mp3
 import { recordingLabels, recordingTypes, type RecordingType } from '@/lib/score'
 import { useShop } from './shop-context'
 import type { Trim } from '@/lib/transcribe'
-import { initialClip, maxClipSeconds, youtubeVideo, type YouTubeVideo } from '@/lib/youtube'
+import {
+  initialClip,
+  maxClipSeconds,
+  recordingExtensions,
+  youtubeVideo,
+  type YouTubeVideo,
+} from '@/lib/youtube'
 import { timestamp, TrimTime } from './audio-trimmer'
 import { loadPlayer, type Player } from './youtube-player'
 import styles from './youtube-clip.module.css'
 import offer from './transcription-offer.module.css'
 
-const extensions: Record<string, string> = {
-  'audio/mpeg': 'mp3',
-  'audio/wav': 'wav',
-  'video/mp4': 'mp4',
-  'video/quicktime': 'mov',
-  'video/webm': 'webm',
-}
-
-async function linkedSource(owner: string | undefined, video: string, signal: AbortSignal) {
-  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(video))
-  const digest = Array.from(new Uint8Array(bytes), (n) => n.toString(16).padStart(2, '0')).join('')
-  const response = await fetch('/api/transcribe/source', {
+async function downloadRecording(owner: string | undefined, videoId: string, signal: AbortSignal) {
+  // Keep the selection, playlist and sharing parameters out of the request.
+  const response = await fetch('/api/download', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(owner && { 'x-piano-user': owner }) },
-    body: JSON.stringify({ digest, action: owner ? 'read' : 'catalog' }),
+    body: JSON.stringify({ url: 'https://www.youtube.com/watch?v=' + videoId }),
     signal,
   })
   if (response.status === 404) return
   if (response.status === 401) throw new Error('Sign in again to use your recordings.')
   if (!response.ok) throw new Error('Could not load this recording. Please try again.')
   const type = response.headers.get('Content-Type')?.split(';')[0]
-  const ext = type && extensions[type]
+  const ext = type && recordingExtensions[type]
   const bytesExpected = Number(response.headers.get('Content-Length'))
   if (!ext || bytesExpected > 100 * 1024 * 1024) {
     await response.body?.cancel()
@@ -195,11 +192,11 @@ export function YouTubeClip({ video, owner, onBack, onChoose, onConvert }: ClipP
     const controller = new AbortController()
     task.current = controller
     const { signal } = controller
-    setBusy('Loading recording…')
+    setBusy('Downloading recording…')
     setMissing(false)
     setError('')
     try {
-      const file = await linkedSource(owner, video.id, signal)
+      const file = await downloadRecording(owner, video.id, signal)
       signal.throwIfAborted()
       if (!file) {
         setMissing(true)
