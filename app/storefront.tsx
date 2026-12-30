@@ -643,7 +643,9 @@ export function Storefront({
                 draft={draft ?? converterDraft}
                 prepareConversion={setConverterDraft}
                 reset={() => {
-                  setDraft(undefined)
+                  // A deliberate reset must not restore a draft from another tab or the converter.
+                  setDraft({ hybrid: false })
+                  setConverterDraft(undefined)
                   resetForm((key) => key + 1)
                 }}
                 signIn={signInToTranscribe}

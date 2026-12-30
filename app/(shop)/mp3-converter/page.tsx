@@ -3,7 +3,7 @@ import { Converter } from '../../converter'
 export const metadata = {
   title: 'Free MP3 Converter and Audio Trimmer | MaiPiano',
   description:
-    'Trim audio, add fades and convert audio or video files to MP3 in your browser. Choose your bitrate and download clips up to 10 minutes long.',
+    'Convert audio or video to MP3 in your browser. Preview a YouTube clip, match it to your recording, add fades and download up to 10 minutes of audio.',
 }
 
 export default function ConverterPage() {

@@ -189,11 +189,12 @@
   margin: 0 0 12px;
   border-radius: 6px;
 }
-.fileButton {
+.fileInfo {
   display: flex;
   align-items: center;
   gap: 12px;
   width: 100%;
+  min-width: 0;
   text-align: left;
 }
 .recording .loaded:global(.over) {
@@ -231,12 +232,9 @@
   border: 1px solid var(--line);
   border-radius: 6px;
 }
-.fileButton:hover .replace,
+.replace:hover,
 .exportClip:hover {
   background: var(--soft);
-}
-.recording .fileButton {
-  min-width: 0;
 }
 .exportClip {
   color: var(--violet);

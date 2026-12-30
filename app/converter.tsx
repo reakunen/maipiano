@@ -20,9 +20,12 @@ import {
   maxConverterMinutes,
   type MP3Options,
 } from '@/lib/convert-mp3'
+import type { Trim } from '@/lib/transcribe'
+import type { YouTubeVideo } from '@/lib/youtube'
 import { AudioTrimmer, timestamp } from './audio-trimmer'
 import { WaveformSkeleton } from './skeletons'
 import { useShop } from './shop-context'
+import { YouTubeClip, YouTubeLink } from './youtube-clip'
 import styles from './converter.module.css'
 
 const defaults: MP3Options = { bitrate: 192, fadeIn: 0, fadeOut: 0 }
@@ -44,7 +47,9 @@ function Wave() {
 }
 
 export function Converter() {
-  const { converterDraft, transcribeMP3, ready } = useShop()
+  const { converterDraft, transcribeMP3, ready, store } = useShop()
+  const owner = store.user?.id
+  const [video, setVideo] = useState<YouTubeVideo>()
   const [file, setFile] = useState(converterDraft?.file)
   const [audio, setAudio] = useState<AudioBuffer>()
   const [trim, setTrim] = useState(converterDraft?.trim)
@@ -60,7 +65,7 @@ export function Converter() {
   const busy = progress !== undefined
   useEffect(() => () => abort.current?.abort(), [])
   useEffect(() => {
-    if (!file) return
+    if (!file || audio) return
     const controller = new AbortController()
     const { signal } = controller
     decodeForMP3(file, signal).then(
@@ -75,7 +80,7 @@ export function Converter() {
       },
     )
     return () => controller.abort()
-  }, [file])
+  }, [file, audio])
   useEffect(() => {
     if (!result) return
     const href = URL.createObjectURL(result)
@@ -87,13 +92,14 @@ export function Converter() {
     setURL('')
     if (audio) setError('')
   }
-  function select(input?: File) {
-    if (!input || busy || input === file) return
+  function select(input?: File, range?: Trim, decoded?: AudioBuffer) {
+    if (busy || input === file) return
     invalidate()
-    setTrim(undefined)
+    setVideo(undefined)
+    setTrim(range)
     setName('')
     setError('')
-    setAudio(undefined)
+    setAudio(decoded)
     setFile(input)
   }
   async function convert() {
@@ -144,6 +150,19 @@ export function Converter() {
       </label>
     )
   }
+  if (video)
+    return (
+      <section className={styles.page}>
+        <h1>MP3 converter</h1>
+        <YouTubeClip
+          key={owner}
+          owner={owner}
+          video={video}
+          onBack={() => setVideo(undefined)}
+          onConvert={select}
+        />
+      </section>
+    )
   return (
     <section className={styles.page}>
       <Link className={styles.back} href="/transcribe">
@@ -155,7 +174,7 @@ export function Converter() {
           <p>Trim audio, add fades or extract a soundtrack from a video.</p>
         </div>
         <span>
-          <LockKeyhole size={15} /> Your file stays on this device.
+          <LockKeyhole size={15} /> Converted on this device.
         </span>
       </div>
       <input
@@ -164,7 +183,7 @@ export function Converter() {
         ref={ref}
         accept={formats}
         onChange={(e) => {
-          select(e.target.files?.[0])
+          if (e.target.files?.[0]) select(e.target.files[0])
           e.target.value = ''
         }}
       />
@@ -181,7 +200,7 @@ export function Converter() {
         onDrop={(e) => {
           e.preventDefault()
           setDrag(false)
-          select(e.dataTransfer.files[0])
+          if (e.dataTransfer.files[0]) select(e.dataTransfer.files[0])
         }}
       >
         {file ? (
@@ -198,7 +217,7 @@ export function Converter() {
                     timestamp(audio.duration)}
               </small>
             </div>
-            <button className="btn secondary" disabled={busy} onClick={() => ref.current?.click()}>
+            <button className="btn secondary" disabled={busy} onClick={() => select()}>
               <ArrowLeftRight size={15} /> Replace
             </button>
           </div>
@@ -237,6 +256,7 @@ export function Converter() {
           </p>
         )}
       </div>
+      {!file && <YouTubeLink signedIn={!!owner} onSelect={setVideo} />}
       <fieldset className={styles.settings} disabled={busy}>
         <legend>Export settings</legend>
         <div className={styles.fields}>

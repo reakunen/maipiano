@@ -41,8 +41,8 @@ export function youtubeVideo(text: string): YouTubeVideo | undefined {
 
 export const maxClipSeconds = 300
 
-export function initialClip(video: YouTubeVideo, duration: number): Trim {
+export function initialClip(video: YouTubeVideo, duration: number, limit = maxClipSeconds): Trim {
   const start = video.start < duration ? video.start : 0
   const end = video.end && video.end > start ? video.end : start + 30
-  return { start, end: Math.min(duration, end, start + maxClipSeconds) }
+  return { start, end: Math.min(duration, end, start + limit) }
 }

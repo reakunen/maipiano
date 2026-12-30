@@ -160,6 +160,22 @@ export async function signAudio(key: string, ext: keyof typeof mediaTypes, size:
     throw new Error('Missing upload constraints')
   return url
 }
+export async function streamAudio(key: string, signal: AbortSignal) {
+  try {
+    const { Body, ContentType, ContentLength } = await client().send(new GetObjectCommand(object(key)), {
+      abortSignal: signal,
+    })
+    if (!Body || ContentType !== types.mp3 || !ContentLength || ContentLength > audioLimit) {
+      await Body?.transformToWebStream().cancel()
+      throw new Error('Invalid recording')
+    }
+    return Body.transformToWebStream()
+  } catch (error) {
+    if (status(error) === 404) return null
+    throw error
+  }
+}
+
 export async function downloadAudio(key: string, ext: AudioExt) {
   return getSignedUrl(
     client(),

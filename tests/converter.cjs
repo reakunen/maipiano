@@ -65,7 +65,7 @@ async function run() {
     })
     await openConverter(page)
     const input = page.locator('input[type=file]')
-    await expect(page.locator('main input[type=url]')).toHaveCount(0)
+    await expect(page.getByLabel('YouTube link')).toBeVisible()
     await expect(button('Convert to MP3')).toBeDisabled()
     await input.setInputFiles({
       name: 'Unreadable.wav',
@@ -74,6 +74,9 @@ async function run() {
     })
     await expect(page.locator('main [role=alert]')).toContainText('could not read')
     await expect(button('Convert to MP3')).toBeDisabled()
+    await button('Replace').click()
+    await expect(page.getByLabel('YouTube link')).toBeVisible()
+    await expect(page.locator('main [role=alert]')).toHaveCount(0)
     const cases = [1, 2].map((channels) => ({
       channels,
       file: { name: 'Silent.wav', mimeType: 'audio/wav', buffer: silence(channels) },

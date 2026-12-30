@@ -7,7 +7,26 @@ import { timestamp, TrimTime } from './audio-trimmer'
 import { loadPlayer, type Player } from './youtube-player'
 import styles from './youtube-clip.module.css'
 
-export function YouTubeLink({ onSelect }: { onSelect: (video: YouTubeVideo) => void }) {
+async function linkedSource(owner: string, video: string, action: 'check' | 'read', signal: AbortSignal) {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(video))
+  const digest = Array.from(new Uint8Array(bytes), (n) => n.toString(16).padStart(2, '0')).join('')
+  const response = await fetch('/api/transcribe/source', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-piano-user': owner },
+    body: JSON.stringify({ digest, action }),
+    signal,
+  })
+  if (!response.ok) throw new Error('Could not access this recording. Choose the matching file instead.')
+  return response
+}
+
+export function YouTubeLink({
+  signedIn,
+  onSelect,
+}: {
+  signedIn: boolean
+  onSelect: (video: YouTubeVideo) => void
+}) {
   const [invalid, setInvalid] = useState(false)
   function preview(value: string) {
     const video = youtubeVideo(value)
@@ -48,7 +67,9 @@ export function YouTubeLink({ onSelect }: { onSelect: (video: YouTubeVideo) => v
         </button>
       </div>
       <small id="youtube-note">
-        Trim a YouTube preview, then choose the matching audio or video file to transcribe.
+        {signedIn
+          ? 'Trim a YouTube preview and use a linked recording or a matching file.'
+          : 'Trim a YouTube preview, then choose the matching audio or video file.'}
       </small>
       {invalid && (
         <p className="error" role="alert">
@@ -59,24 +80,43 @@ export function YouTubeLink({ onSelect }: { onSelect: (video: YouTubeVideo) => v
   )
 }
 
-export function YouTubeClip({
-  video,
-  onBack,
-  onChoose,
-}: {
+type ClipProps = {
   video: YouTubeVideo
+  owner?: string
   onBack: () => void
-  onChoose: (file: File, trim?: Trim) => void
-}) {
+} & (
+  | { onChoose: (file: File, trim?: Trim) => void; onConvert?: never }
+  | { onConvert: (file: File, trim: Trim, audio: AudioBuffer) => void; onChoose?: never }
+)
+
+export function YouTubeClip({ video, owner, onBack, onChoose, onConvert }: ClipProps) {
+  const converter = !!onConvert
+  const limit = converter ? maxConverterMinutes * 60 : maxClipSeconds
   const container = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const player = useRef<Player | null>(null)
   const [duration, setDuration] = useState(0)
-  const [clip, setClip] = useState(() => initialClip(video, Infinity))
+  const [clip, setClip] = useState(() => initialClip(video, Infinity, limit))
   const [playing, setPlaying] = useState(false)
   const [status, setStatus] = useState<'loading' | 'ready' | 'blocked'>('loading')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
+  const [linked, setLinked] = useState(false)
+  useEffect(() => {
+    if (!owner) return
+    const check = new AbortController()
+    linkedSource(owner, video.id, 'check', check.signal)
+      .then((response) => response.json())
+      .then((data) => {
+        if (!check.signal.aborted) setLinked(data.available === true)
+      })
+      .catch(() => {
+        if (!check.signal.aborted)
+          setError('Could not check your linked recordings. You can still choose a file.')
+      })
+    return () => check.abort()
+  }, [owner, video.id])
+
   const task = useRef<AbortController | null>(null)
   useEffect(() => {
     let active = true
@@ -91,7 +131,11 @@ export function YouTubeClip({
       if (!Number.isFinite(length) || length < 1) return
       known = true
       setDuration(length)
-      setClip(initialClip(video, length))
+      setClip(
+        converter && !video.start && !video.end && length <= limit
+          ? { start: 0, end: length }
+          : initialClip(video, length, limit),
+      )
     }
     loadPlayer()
       .then((api) => {
@@ -126,7 +170,7 @@ export function YouTubeClip({
       player.current?.destroy()
       player.current = null
     }
-  }, [video])
+  }, [video, converter, limit])
 
   function change(edge: keyof Trim, time: number) {
     if (busy || !duration) return
@@ -136,11 +180,11 @@ export function YouTubeClip({
     if (edge === 'start') {
       const start = Math.max(0, Math.min(duration - 1, value))
       const end = start + 1 > clip.end ? Math.min(duration, start + clip.end - clip.start) : clip.end
-      setClip({ start, end: Math.min(start + maxClipSeconds, end) })
+      setClip({ start, end: Math.min(start + limit, end) })
     } else {
       setClip({
         start: clip.start,
-        end: Math.max(clip.start + 1, Math.min(duration, clip.start + maxClipSeconds, value)),
+        end: Math.max(clip.start + 1, Math.min(duration, clip.start + limit, value)),
       })
     }
   }
@@ -148,24 +192,40 @@ export function YouTubeClip({
   const { start, end } = clip
   // A source longer than the converter limit must be trimmed before importing.
   const excerptOnly = end > maxConverterMinutes * 60
+  const useLinked = linked && !excerptOnly && !!owner
   async function attach(file?: File) {
-    if (!file || busy) return
+    if (busy || (!file && !useLinked)) return
     if (playing) player.current?.pauseVideo()
     const controller = new AbortController()
     task.current = controller
-    setBusy('Checking file…')
+    setBusy(file ? 'Checking file…' : 'Loading recording…')
     setError('')
     try {
+      if (!file) {
+        if (!owner) throw new Error('Sign in again to use the linked recording.')
+        const response = await linkedSource(owner, video.id, 'read', controller.signal)
+        const audio = await response.blob()
+        controller.signal.throwIfAborted()
+        file = new File([audio], 'Linked recording.mp3', { type: audio.type })
+      }
       const source = await decodeForMP3(file, controller.signal)
-      const expectedEnd = excerptOnly ? end - start : end
+      const expectedEnd = excerptOnly
+        ? end - start
+        : status === 'blocked'
+          ? Math.min(end, source.duration)
+          : end
+      if (!excerptOnly && start >= source.duration)
+        throw new Error('The selection starts after the recording ends.')
       if (excerptOnly && Math.abs(source.duration - expectedEnd) > 0.1)
         throw new Error('Choose a file trimmed to the selected length of ' + timestamp(expectedEnd) + '.')
-      if (!excerptOnly && source.duration + 0.1 < end)
+      if (!excerptOnly && source.duration + 0.1 < expectedEnd)
         throw new Error('This file ends before the selection. Choose the full recording or shorten the clip.')
       const range = {
         start: excerptOnly ? 0 : start,
         end: Math.min(expectedEnd, Math.floor(source.duration * 1000) / 1000),
       }
+      // Keep the original samples for trimming and encode once at the chosen export settings.
+      if (onConvert) return onConvert(file, range, source)
       if (/\.(mp3|m4a|wav)$/i.test(file.name) && file.size <= 30 * 1024 * 1024 && source.duration <= 300) {
         onChoose(file, range)
         return
@@ -191,17 +251,31 @@ export function YouTubeClip({
   return (
     <section className={styles.editor} aria-label="YouTube preview">
       <button className={styles.back} onClick={onBack}>
-        <ArrowLeft size={16} /> Back to upload
+        <ArrowLeft size={16} /> {converter ? 'Back to converter' : 'Back to upload'}
       </button>
       <div className={styles.layout}>
         <div className={styles.screen} ref={container} />
         <div className={styles.controls}>
           <h2>Trim the video</h2>
           {status === 'blocked' ? (
-            <p role="alert">
-              YouTube couldn’t play this video here. Go back to upload your recording directly or try another
-              link.
-            </p>
+            <>
+              <p role="alert">
+                YouTube couldn’t play this video here.{' '}
+                {useLinked
+                  ? 'Open your linked recording to review the audio instead.'
+                  : 'Go back to choose your own recording or try another link.'}
+              </p>
+              {useLinked && (
+                <button className="btn primary" disabled={!!busy} onClick={() => void attach()}>
+                  {busy || 'Use linked recording'}
+                </button>
+              )}
+              {error && (
+                <p role="alert" className="error">
+                  {error}
+                </p>
+              )}
+            </>
           ) : !duration ? (
             <p role="status">
               {status === 'loading'
@@ -210,7 +284,7 @@ export function YouTubeClip({
             </p>
           ) : (
             <>
-              <p>Drag the handles or enter times to select up to 5 minutes.</p>
+              <p>Drag the handles or enter times to select up to {limit / 60} minutes.</p>
               <div className={styles.track}>
                 <div
                   style={{ left: (start / duration) * 100 + '%', right: (1 - end / duration) * 100 + '%' }}
@@ -253,7 +327,9 @@ export function YouTubeClip({
               <p>
                 {excerptOnly
                   ? 'This selection goes past the 10-minute file limit. Trim your own recording to the selected times first, then choose that clip.'
-                  : 'YouTube is for preview only. Choose the same recording from your device to apply these times and review the audio.'}
+                  : useLinked
+                    ? 'Use your private recording linked to this video to review the selected audio.'
+                    : 'YouTube is for preview only. Choose the same recording from your device to apply these times and review the audio.'}
               </p>
               <input
                 hidden
@@ -261,13 +337,23 @@ export function YouTubeClip({
                 type="file"
                 accept={formats}
                 onChange={(e) => {
-                  void attach(e.target.files?.[0])
+                  const file = e.target.files?.[0]
+                  if (file) void attach(file)
                   e.target.value = ''
                 }}
               />
-              <button className="btn primary" disabled={!!busy} onClick={() => input.current?.click()}>
+              {useLinked && (
+                <button className="btn primary" disabled={!!busy} onClick={() => void attach()}>
+                  {busy || 'Use linked recording'}
+                </button>
+              )}
+              <button
+                className={useLinked ? 'btn secondary' : 'btn primary'}
+                disabled={!!busy}
+                onClick={() => input.current?.click()}
+              >
                 <CloudUpload size={19} />{' '}
-                {busy || (excerptOnly ? 'Choose trimmed clip' : 'Choose matching file')}
+                {(!useLinked && busy) || (excerptOnly ? 'Choose trimmed clip' : 'Choose matching file')}
               </button>
               <small>Audio or video up to 100 MB and {maxConverterMinutes} minutes.</small>
               {error && (

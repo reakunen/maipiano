@@ -198,7 +198,7 @@ function RecordingForm({
   const [review, setReview] = useState(
     !!draft?.hybrid && !!audioReview && (!draft.specialist || !!store.specialist),
   )
-  const [storageError, setStorageError] = useState(false)
+  const [discarding, setDiscarding] = useState(false)
   const [file, setFile] = useState<File | undefined>(draft?.file)
   const [loadingSample, setLoadingSample] = useState(false)
   const [sample, setSample] = useState<SampleSettings | undefined>(draft?.sample)
@@ -301,29 +301,35 @@ function RecordingForm({
     [file, trim, recordingType, review, specialist, audioReview, sample, name, composer, audio?.digest],
   )
 
+  const savedDigest = useRef(draft?.digest)
+  const [saveResult, setSaveResult] = useState<{ settings: typeof settings; ok: boolean }>()
   useEffect(() => {
-    if (!owner || !settings.file || !settings.digest) return
+    if (discarding || !owner || !settings.file || !settings.digest) return
+    savedDigest.current = settings.digest
     let active = true
     saveProgress(owner, settings).then(
       () => {
-        if (active) setStorageError(false)
+        if (active) setSaveResult({ settings, ok: true })
       },
       () => {
-        if (active) setStorageError(true)
+        if (active) setSaveResult({ settings, ok: false })
       },
     )
     return () => {
       active = false
     }
-  }, [owner, settings])
+  }, [owner, settings, discarding])
 
   async function discard() {
+    // Leave the uploader empty on reload, even when Replace interrupts decoding or a save.
+    setDiscarding(true)
+    const digest = audio?.digest ?? savedDigest.current
     try {
-      if (owner && audio) await discardProgress(owner, audio.digest)
-      await clearDraft()
-      reset()
+      await Promise.all([owner && digest && discardProgress(owner, digest), clearDraft()])
     } catch {
-      setError('Could not remove the draft from this browser. Please try again.')
+      notify('Could not clear the saved draft. It may return when you reload.')
+    } finally {
+      reset()
     }
   }
 
@@ -344,7 +350,7 @@ function RecordingForm({
           throw new Error('Allow browser storage to keep your clip and settings during checkout.')
         })
         controller.signal.throwIfAborted()
-        setStorageError(false)
+        setSaveResult({ settings, ok: true })
         setQuote(true)
         return
       }
@@ -378,11 +384,14 @@ function RecordingForm({
       setChecking(false)
     }
   }
+  if (discarding) return <p role="status">Removing recording…</p>
   if (video)
     return (
       <div className={offer.recording}>
         <YouTubeClip
           video={video}
+          key={owner}
+          owner={owner}
           onBack={() => setVideo(undefined)}
           onChoose={(file, range) => {
             choose(file, range)
@@ -447,7 +456,7 @@ function RecordingForm({
         >
           {file ? (
             <>
-              <button className={offer.fileButton} onClick={() => input.current?.click()}>
+              <div className={offer.fileInfo}>
                 <span className={offer.fileIcon}>
                   <FileMusic size={23} />
                 </span>
@@ -461,11 +470,11 @@ function RecordingForm({
                     <small>{(file.size / 1048576).toFixed(2)} MB</small>
                   )}
                 </span>
-                <span className={offer.replace}>
+                <button type="button" className={offer.replace} onClick={discard}>
                   <ArrowLeftRight size={15} />
                   Replace
-                </span>
-              </button>
+                </button>
+              </div>
               {audio && (
                 <Link
                   className={offer.exportClip}
@@ -493,6 +502,7 @@ function RecordingForm({
         </div>
         {!file && (
           <YouTubeLink
+            signedIn={!!owner}
             onSelect={(video) => {
               sampleRequest.current++
               setLoadingSample(false)
@@ -636,9 +646,11 @@ function RecordingForm({
           </p>
           {owner && file && audio && (
             <div className={offer.draft}>
-              {storageError
-                ? 'Browser storage unavailable. Your draft isn’t saved.'
-                : 'Draft saved in this browser for 24 hours.'}
+              {saveResult?.settings !== settings
+                ? 'Saving draft…'
+                : saveResult.ok
+                  ? 'Draft saved in this browser for 24 hours.'
+                  : 'Browser storage unavailable. Your draft isn’t saved.'}
               <button type="button" onClick={discard}>
                 Discard draft
               </button>

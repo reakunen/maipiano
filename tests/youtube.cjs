@@ -16,7 +16,7 @@ window.YT = { Player: class {
       else options.events.onReady({ target: this })
     }, 10)
   }
-  getDuration() { return 680 }
+  getDuration() { return this.options.videoId === 'ShortVideo1' ? 86 : 680 }
   loadVideoById(args) { window.selection = args; this.options.events.onStateChange({target: this, data: 1}) }
   pauseVideo() { this.options.events.onStateChange({target: this, data: 2}) }
   destroy() { this.element.remove(); window.preview = null }
@@ -30,6 +30,7 @@ async function run() {
     const page = await browser.newPage()
     const errors = []
     page.on('pageerror', (error) => errors.push(error.message))
+    page.on('filechooser', () => errors.push('Replace opened a file picker'))
     let requests = 0
     await page.route('https://www.youtube.com/iframe_api', (route) => {
       requests++
@@ -109,6 +110,8 @@ async function run() {
         await file.setInputFiles({ name: 'Recording.wav', mimeType: 'audio/wav', buffer })
       }
       await wav(1)
+      await expect(page.locator('main [role=alert]')).toContainText('starts after')
+      await wav(4)
       await expect(page.locator('main [role=alert]')).toContainText('ends before')
       if (width === 375 && process.env.TEST_TONE_VIDEO) {
         await file.setInputFiles(process.env.TEST_TONE_VIDEO)
@@ -120,14 +123,65 @@ async function run() {
       }
       assert.equal(await page.evaluate(() => window.preview), null)
       assert.equal(requests, before + 1)
+      await button('Replace').click()
+      await expect(button('Choose a file')).toBeVisible()
+      await expect(link).toBeVisible()
+      await expect(slider('Trim start')).toHaveCount(0)
+      await expect(page.getByLabel('Score title')).toHaveCount(0)
+      await link.fill('https://youtu.be/ShortVideo1')
+      await button('Preview').click()
+      await expect(slider('Clip end')).toHaveAttribute('aria-valuetext', '0:30.0')
+
+      await page.goto(origin + '/mp3-converter')
+      await expect(link).toBeVisible()
+      if (process.env.TEST_SCREENSHOTS)
+        await page.screenshot({ path: process.env.TEST_SCREENSHOTS + '/converter-' + width + '.png' })
+      await link.fill('https://youtu.be/Test_ID-123?t=1&end=4')
+      await button('Preview').click()
+      await expect(slider('Clip end')).toHaveAttribute('aria-valuetext', '0:04.0')
+      await slider('Clip end').press('End')
+      await expect(slider('Clip end')).toHaveAttribute('aria-valuetext', '10:01.0')
+      await expect(button('Choose trimmed clip')).toBeVisible()
+      await button('Back to converter').click()
+      await link.fill('https://youtu.be/Test_ID-123?t=1&end=4')
+      await link.press('Enter')
+      await expect(button('Choose matching file')).toBeVisible()
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      if (process.env.TEST_SCREENSHOTS)
+        await page.screenshot({ path: process.env.TEST_SCREENSHOTS + '/converter-clip-' + width + '.png' })
+      if (width === 375 && process.env.TEST_TONE_VIDEO) await file.setInputFiles(process.env.TEST_TONE_VIDEO)
+      else await wav(6)
+      await expect(slider('Trim start')).toHaveAttribute('aria-valuetext', '0:01.0')
+      await expect(slider('Trim end')).toHaveAttribute('aria-valuetext', '0:04.0')
+      assert.equal(await page.evaluate(() => window.preview), null)
+      await page.getByLabel('Bitrate').selectOption('320')
+      await button('Convert clip to MP3').click()
+      const download = page.getByRole('link', { name: 'Download MP3' })
+      const clip = await download.evaluate(async (anchor) => {
+        const bytes = await (await fetch(anchor.href)).arrayBuffer()
+        const size = bytes.byteLength
+        const audio = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(bytes)
+        return { duration: audio.duration, size, peak: Math.max(...audio.getChannelData(0).slice(10000, 12000)) }
+      })
+      assert(Math.abs(clip.duration - 3) < 0.1 && clip.size > 119000 && clip.peak > 0.05)
+      await button('Replace').click()
+      await expect(link).toBeVisible()
+      await expect(download).toHaveCount(0)
+      await link.fill('https://youtu.be/ShortVideo1')
+      await button('Preview').click()
+      await expect(slider('Clip end')).toHaveAttribute('aria-valuetext', '1:26.0')
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      assert.equal(requests, before + 2)
     }
     assert.deepEqual(errors, [])
-    console.log('YouTube preview and local clip handoff passed on desktop and mobile.')
+    console.log('YouTube preview, transcription handoff and MP3 export passed on desktop and mobile.')
   } finally {
     await browser.close()
   }
 }
-run().catch((error) => {
-  console.error(error)
-  process.exitCode = 1
-})
+module.exports = { api }
+if (require.main === module)
+  run().catch((error) => {
+    console.error(error)
+    process.exitCode = 1
+  })

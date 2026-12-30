@@ -34,4 +34,5 @@ test('clip defaults to 30s, respects end and fits inside the recording and five-
   assert.deepEqual(initialClip(video, 5), { start: 0, end: 5 })
   assert.deepEqual(initialClip({ ...video, end: 23 }, 80), { start: 10, end: 23 })
   assert.deepEqual(initialClip({ ...video, end: 700 }, 800), { start: 10, end: 310 })
+  assert.deepEqual(initialClip({ ...video, end: 700 }, 800, 600), { start: 10, end: 610 })
 })
