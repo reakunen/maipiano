@@ -10,8 +10,8 @@ import { specialists } from '../lib/notation.ts'
 import { quantize } from '../lib/quantize.ts'
 import { pianoReduction } from '../lib/recording-type.ts'
 import { arrangeScore } from '../lib/arrangement.ts'
-import { levelSettings, resolveLevel } from '../lib/adaptive-level.ts'
-import { levelChoices } from '../lib/score.ts'
+import { resolveLevel } from '../lib/adaptive-level.ts'
+import { playingLevels } from '../lib/score.ts'
 import { compare, scoreMetrics } from './score-metrics.mjs'
 
 const endpoint = inferenceEndpoint()?.endpoint
@@ -26,7 +26,7 @@ const spec = z
       file: z.string(),
       channels: z.union([z.literal(1), z.literal(2)]),
       route: z.enum(specialists),
-      level: z.enum(levelChoices).default('Adaptive'),
+      level: z.enum(['Adaptive', ...playingLevels]).default('Adaptive'),
       scoreOffsetSeconds: z.number().nonnegative().default(0),
       notes: z
         .array(
@@ -88,7 +88,7 @@ for (const [index, c] of cases.entries()) {
     for (let j = 0; j < 2 * c.channels; j++) sum += source[i * 2 * c.channels + j]
     return sum / (65536 * c.channels)
   })
-  const seed = { title: 'Benchmark', composer: '', ...levelSettings(c.level) }
+  const seed = { title: 'Benchmark', composer: '', ...(c.level === 'Adaptive' ? { adaptive: true } : { level: c.level }) }
   const mix = c.route === 'arrange'
   for (const detector of ['basic', c.route]) {
     const start = performance.now()
@@ -111,7 +111,7 @@ for (const [index, c] of cases.entries()) {
     const methods = detector === 'arrange' ? ['arrange-raw', 'arrange'] : [detector]
     for (const method of methods) {
       const beforeScore = performance.now()
-      let printed
+      let printed, arrangementApplied
       if (raw?.notes.length) {
         try {
           let score
@@ -121,6 +121,7 @@ for (const [index, c] of cases.entries()) {
           } else {
             const performance =
               method === 'arrange' && c.level !== 'Advanced' ? clarifyMix(raw, pcm, c.channels) : raw
+            if (method === 'arrange') arrangementApplied = performance !== raw
             score = scorePerformance(seed, performance, mix)
           }
           printed = arrangeScore(resolveLevel(score))
@@ -134,6 +135,7 @@ for (const [index, c] of cases.entries()) {
         goal: c.route,
         method,
         requestedLevel: c.level,
+        arrangementApplied,
         resolvedLevel: printed?.level,
         seconds: (detectorMs + performance.now() - beforeScore) / 1000,
         printed: printed?.notes.length ?? 0,

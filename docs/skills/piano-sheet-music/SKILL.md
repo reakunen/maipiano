@@ -11,7 +11,7 @@ If the requester hasn't specified a level, ask “Which version would you like t
 
 Identify the exact source and passage. If missing, ask for it alongside the level. Work from supplied files, authorized recordings or an identified public-domain score or edition at least 95 years old. Treat streaming links as references. Preserve rests and genuine gaps. Ask for missing material when necessary. Never fill a gap from memory or invent accompaniment, notes, fingering, pedal, dynamics or ornamentation.
 
-In the MaiPiano transcription form, default new recordings to Adaptive. When Adaptive is selected, use the detected note speed, chord size and hand movement to select one of the three levels below. Keep the user’s explicit level when provided.
+Always use Adaptive for new recordings in the MaiPiano transcription form. Use detected note speed, chord size and hand movement to select one of the three levels below. Preserve the levels on existing scores.
 
 ## Prepare a playable reduction
 
@@ -24,6 +24,8 @@ Keep an immutable copy of the source events. Build each edition from it independ
 For audio, review noisy detections, pedal echoes, octave duplicates, hand assignment, tempo doubling and pickup alignment. Keep ambiguous passages identifiable for the requester outside the printed score. Tell them when the output is an automated estimate.
 
 When a dense mixed recording has repeated bass anchors, compare the left hand in isolation and together with the melody. Prefer connected, reachable movement through chord tones supported by the recording. Use learned interval counts to rank those choices. Leave silence intact when a connecting tone or continuing release lacks audio evidence.
+
+For a vocal mix, compare the right hand to the isolated singing. Treat vibrato, slides and brief tracker dropouts as possible parts of one sustained note. Preserve intentional repeated syllables, short pickups, expressive leaps, rests and instrumental answers. Test the same input through the sectioned inference path. Confirm the arrangement actually ran, then listen to the piano rendering and inspect both staves. Note counts and interval statistics alone cannot establish accuracy. Keep any hand-edited reference separate from the automatic output.
 
 ## Preserve the articulation of saved scores
 

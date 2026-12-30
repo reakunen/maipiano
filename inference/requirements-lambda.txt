@@ -59,3 +59,5 @@ treetable==0.2.6
 typing-extensions==4.16.0
 tzdata==2026.6
 urllib3==2.8.1
+torchcrepe==0.0.24
+resampy==0.4.3

@@ -5,3 +5,5 @@ numpy==1.26.4
 librosa==0.10.2.post1
 piano-transcription-inference==0.0.6
 demucs==4.0.1
+torchcrepe==0.0.24
+resampy==0.4.3

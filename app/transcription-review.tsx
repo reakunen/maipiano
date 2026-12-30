@@ -17,7 +17,6 @@ type Props = {
   audio: PreparedAudio
   trim?: Trim
   recordingType: RecordingType
-  level: string
   specialist?: import('@/lib/notation').Specialist
   hybrid: boolean
   checking: boolean
@@ -33,7 +32,6 @@ export function Checkout({
   audio,
   trim,
   recordingType,
-  level,
   hybrid,
   specialist,
   checking,
@@ -79,10 +77,6 @@ export function Checkout({
             <div>
               <dt>Recording</dt>
               <dd>{recordingLabels[recordingType]}</dd>
-            </div>
-            <div>
-              <dt>Playing level</dt>
-              <dd>{level}</dd>
             </div>
             <div>
               <dt>Transcription</dt>

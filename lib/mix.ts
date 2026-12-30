@@ -1,4 +1,5 @@
 import FFT from 'fft.js'
+import { arrangeVocals } from './vocal-arrangement'
 import { connectionProbability } from './bass-phrasing'
 import { mixChords, voiceBass } from './mix-harmony'
 import { strongestLead, type Performance } from './performance'
@@ -168,11 +169,13 @@ function accompaniment(frames: Float64Array[], slots: Map<number, Event[]>, firs
 }
 
 export function clarifyMix(p: Performance, pcm: ArrayBuffer, channels: 1 | 2): Performance {
+  const samples = new Int16Array(pcm)
+  const end = samples.length / channels / 44100
+  const vocal = arrangeVocals(p, end, (times,tick) => measure(samples,channels,times,tick))
+  if (vocal) return vocal
   const grid = steadyGrid(p)
   if (!grid) return p
   const { origin, tick } = grid
-  const samples = new Int16Array(pcm)
-  const end = samples.length / channels / 44100
   const slots = new Map<number, Event[]>()
   for (const n of p.notes) {
     const i = Math.round((n.start - (n.source === 'bass' ? p.beats[0] : origin)) / tick)

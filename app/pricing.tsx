@@ -98,7 +98,7 @@ export function Pricing() {
           </p>
           <ul>
             <li>
-              <Check /> One piano score at your playing level
+              <Check /> One piano score
             </li>
             <li>
               <Check /> One payment, no subscription

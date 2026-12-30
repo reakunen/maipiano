@@ -17,5 +17,17 @@ export function pianoReduction(notes: Score['notes']) {
     }
     start = end
   }
-  return result
+  // A faint, short octave above the same sustained voice is often a
+  // partial. Require a held fundamental and a clear return to it on
+  // the next attack. Preserve detached, accented and independent notes.
+  return result.filter((note, i) => {
+    if (note.duration > 0.25 || note.velocity >= 0.45 || note.pitch < 72) return true
+    const lower = note.pitch - 12
+    const supported = (n: Score['notes'][number]) => n.pitch === lower && n.velocity > note.velocity * 1.5
+    const before = result
+      .slice(Math.max(0, i - 8), i)
+      .some((n) => supported(n) && n.start < note.start && n.start + n.duration >= note.start + note.duration)
+    if (!before) return true
+    return !result.slice(i + 1, i + 9).some((n) => supported(n) && n.start === note.start + note.duration)
+  })
 }

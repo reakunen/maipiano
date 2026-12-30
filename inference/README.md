@@ -4,7 +4,7 @@ This CPU service is for evaluation. It runs one request at a time on loopback. N
 
 ## Install
 
-Use Python 3.11 with a dedicated virtual environment. Linux can use the matching CPU wheels for torch and torchaudio. The model files are large. The server verifies the expected SHA-256 digests before loading the piano model and before the first separation.
+Use Python 3.11 with a dedicated virtual environment. Linux can use the matching CPU wheels for torch and torchaudio. The model files are large. The server verifies the expected SHA-256 digests before loading the piano model and before the first separation. Full-song arrangements also verify the CREPE tiny weights bundled with torchcrepe. Install the new requirements in both local and packaged runtimes. No inference-time model download is needed for the vocal tracker.
 
 ```sh
 export PIANO_TMP="$HOME/.cache/maipiano-inference"

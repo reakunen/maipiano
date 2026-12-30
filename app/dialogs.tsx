@@ -6,7 +6,7 @@ import {
   CircleHelp,
   Check,
   Music2,
-  AudioWaveform,
+  Monitor,
   Download,
   LockKeyhole,
   FileMusic,
@@ -16,19 +16,12 @@ import {
   Headphones,
   ArrowUpRight,
   CloudUpload,
-  ChevronDown,
 } from 'lucide-react'
 import { useShop } from './shop-context'
 import { WaveformSkeleton } from './skeletons'
 import Link from 'next/link'
 import { referenceURL } from '@/lib/reference'
-import {
-  recordingTypes,
-  recordingLabels,
-  type RecordingType,
-  levelChoices,
-  type LevelChoice,
-} from '@/lib/score'
+import { recordingTypes, recordingLabels, type RecordingType } from '@/lib/score'
 import { catalog } from '@/lib/catalog'
 import {
   pendingReview,
@@ -125,6 +118,58 @@ const sources = {
   unsure: { icon: CircleHelp, hint: 'Use standard note detection in your browser.' },
 }
 
+const methods = {
+  browser: { icon: Monitor, label: 'In browser', hint: 'Detect notes on this device with Basic Pitch.' },
+  piano: { icon: Piano, label: 'Solo piano', hint: 'Capture both hands in a solo piano recording.' },
+  arrange: { icon: Music2, label: 'Full song for piano', hint: 'Arrange the melody and bass for two hands.' },
+  isolate: { icon: Piano, label: 'Isolate piano', hint: 'Pick out just the piano from the mix.' },
+}
+
+const soloMethods = ['browser', 'piano'] as const
+const mixMethods = ['browser', 'arrange', 'isolate'] as const
+
+function RecordingChoice({
+  group,
+  value,
+  label,
+  hint,
+  icon: Icon,
+  checked,
+  onChange,
+}: {
+  group: string
+  value: string
+  label: string
+  hint: string
+  icon: typeof Piano
+  checked: boolean
+  onChange: () => void
+}) {
+  const description = group + '-' + value
+  return (
+    <label>
+      <input
+        type="radio"
+        name={group}
+        value={value}
+        required
+        checked={checked}
+        onChange={onChange}
+        aria-label={label}
+        aria-describedby={description}
+      />
+      <Icon size={24} strokeWidth={1.7} aria-hidden="true" />
+      <span>
+        <strong>{label}</strong>
+        <small id={description}>{hint}</small>
+      </span>
+      <i aria-hidden="true">
+        <Check size={13} strokeWidth={3} />
+      </i>
+    </label>
+  )
+}
+
 function RecordingForm({
   draft,
   prepareConversion,
@@ -144,7 +189,6 @@ function RecordingForm({
   const [trim, setTrim] = useState<Trim | undefined>(draft?.trim)
   const [decodeError, setDecodeError] = useState('')
   const [recordingType, setRecordingType] = useState<RecordingType | undefined>(draft?.recordingType)
-  const [level, setLevel] = useState<LevelChoice>(draft?.level ?? 'Adaptive')
   const [specialist, setSpecialist] = useState<Draft['specialist']>(
     store.specialist ? draft?.specialist : undefined,
   )
@@ -222,7 +266,6 @@ function RecordingForm({
     setReview(false)
     setSpecialist(undefined)
     setRecordingType(undefined)
-    if (file) setLevel('Adaptive')
     setFile(undefined)
     setAudio(undefined)
     setDecodeError('')
@@ -245,7 +288,6 @@ function RecordingForm({
       file,
       trim,
       recordingType,
-      level,
       hybrid: review && !!audioReview,
       specialist,
       sample,
@@ -253,19 +295,7 @@ function RecordingForm({
       composer,
       digest: audio?.digest,
     }),
-    [
-      file,
-      trim,
-      recordingType,
-      level,
-      review,
-      specialist,
-      audioReview,
-      sample,
-      name,
-      composer,
-      audio?.digest,
-    ],
+    [file, trim, recordingType, review, specialist, audioReview, sample, name, composer, audio?.digest],
   )
 
   useEffect(() => {
@@ -353,7 +383,6 @@ function RecordingForm({
         title={name.trim() || file.name}
         composer={composer.trim()}
         recordingType={recordingType}
-        level={level}
         specialist={settings.specialist}
         hybrid={settings.hybrid}
         checking={checking}
@@ -513,125 +542,57 @@ function RecordingForm({
         <fieldset className={offer.sources}>
           <legend>What’s in your recording?</legend>
           <div>
-            {recordingTypes.map((value) => {
-              const { icon: Icon, hint } = sources[value]
-              return (
-                <label key={value}>
-                  <input
-                    type="radio"
-                    name="recording-type"
-                    value={value}
-                    required
-                    checked={recordingType === value}
-                    onChange={() => {
-                      if (specialist) setReview(false)
-                      setSpecialist(undefined)
-                      setRecordingType(value)
-                    }}
-                    aria-label={recordingLabels[value]}
-                    aria-describedby={'source-' + value}
-                  />
-                  <Icon size={24} strokeWidth={1.7} aria-hidden="true" />
-                  <span>
-                    <strong>{recordingLabels[value]}</strong>
-                    <small id={'source-' + value}>
-                      {value === 'unsure' && settings.hybrid
-                        ? 'Let GPT listen for a solo instrument or a mix.'
-                        : hint}
-                    </small>
-                  </span>
-                  <i>
-                    <Check size={13} strokeWidth={3} aria-hidden="true" />
-                  </i>
-                </label>
-              )
-            })}
+            {recordingTypes.map((value) => (
+              <RecordingChoice
+                key={value}
+                group="recording-type"
+                value={value}
+                label={recordingLabels[value]}
+                icon={sources[value].icon}
+                hint={
+                  value === 'unsure' && settings.hybrid
+                    ? 'Let GPT listen for a solo instrument or a mix.'
+                    : sources[value].hint
+                }
+                checked={recordingType === value}
+                onChange={() => {
+                  if (specialist) setReview(false)
+                  setSpecialist(undefined)
+                  setRecordingType(value)
+                }}
+              />
+            ))}
           </div>
         </fieldset>
       )}
       {store.specialist && audio && recordingType && recordingType !== 'unsure' && (
-        <div className={offer.method}>
-          <label className={offer.option}>
-            Transcription method
-            <select
-              value={specialist ?? ''}
-              onChange={(e) => {
-                setReview(false)
-                setSpecialist((e.target.value || undefined) as Draft['specialist'])
-              }}
-            >
-              <option value="">Basic Pitch in this browser</option>
-              {recordingType === 'solo' ? (
-                <option value="piano">Solo piano</option>
-              ) : (
-                <>
-                  <option value="arrange">Full song for piano (recommended)</option>
-                  <option value="isolate">Isolate the piano part</option>
-                </>
-              )}
-            </select>
-            <ChevronDown size={16} aria-hidden="true" />
-          </label>
-          <small>
-            {specialist
-              ? 'MaiPiano processes the selected clip on its server and deletes the temporary audio after processing.'
-              : recordingType === 'mix'
-                ? 'Choose Full song for piano to separate the melody and bass on MaiPiano’s server.'
-                : 'For a single instrument or a quick piano reduction.'}
-          </small>
-        </div>
-      )}
-      <div className={offer.settings}>
-        <fieldset className="playing-level">
-          <legend>Playing level</legend>
+        <fieldset className={offer.sources}>
+          <legend>Transcription method</legend>
           <div>
-            {levelChoices.map((option, index) => (
-              <label key={option}>
-                <input
-                  type="radio"
-                  name="playing-level"
-                  value={option}
-                  checked={level === option}
-                  onChange={() => setLevel(option)}
-                />
-                <span>
-                  {option === 'Adaptive' ? (
-                    <AudioWaveform size={17} aria-hidden="true" />
-                  ) : (
-                    <b className="bars" aria-hidden="true">
-                      {[0, 1, 2].map((bar) => (
-                        <i key={bar} className={bar < index ? 'lit' : ''} />
-                      ))}
-                    </b>
-                  )}
-                  {option}
-                </span>
-              </label>
+            {(recordingType === 'solo' ? soloMethods : mixMethods).map((value) => (
+              <RecordingChoice
+                key={value}
+                group="transcription-method"
+                value={value}
+                {...methods[value]}
+                checked={(specialist ?? 'browser') === value}
+                onChange={() => {
+                  setReview(false)
+                  setSpecialist(value === 'browser' ? undefined : value)
+                }}
+              />
             ))}
           </div>
-          <small aria-live="polite">
-            {level === 'Beginner'
-              ? 'Easy melody with a lighter bass line.'
-              : level === 'Intermediate'
-                ? 'More rhythmic detail and smaller chords.'
-                : level === 'Advanced'
-                  ? recordingType === 'mix'
-                    ? 'Keep the full piano arrangement.'
-                    : 'All detected notes and chords.'
-                  : 'We’ll choose a level based on the speed and complexity of your music.'}
-          </small>
         </fieldset>
-        {audioReview && (
-          <div className={offer.preferences}>
-            <label className="archive">
-              <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} />
-              {specialist
-                ? 'Send one uncertain passage to OpenAI for GPT review'
-                : 'Send audio to OpenAI for GPT piano transcription'}
-            </label>
-          </div>
-        )}
-      </div>
+      )}
+      {audio && audioReview && (
+        <label className={offer.preferences}>
+          <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} />
+          {specialist
+            ? 'Send one uncertain passage to OpenAI for GPT review'
+            : 'Send audio to OpenAI for GPT piano transcription'}
+        </label>
+      )}
       <div className={offer.submit}>
         <div className={offer.privacy}>
           <p className="note">
@@ -640,9 +601,8 @@ function RecordingForm({
               {!owner
                 ? 'Sign in to generate and save your score.'
                 : specialist
-                  ? settings.hybrid
-                    ? 'OpenAI can receive up to 12 seconds for note corrections.'
-                    : 'Your selection goes to MaiPiano only.'
+                  ? 'MaiPiano processes your clip on its server, then deletes it.' +
+                    (settings.hybrid ? ' OpenAI can receive up to 12 seconds for note corrections.' : '')
                   : settings.hybrid
                     ? 'OpenAI receives only your selection. If GPT is unavailable, we’ll keep the score created in your browser.'
                     : 'Audio stays in this browser. Your score and piano MP3 go to My Library.'}
@@ -678,7 +638,7 @@ function RecordingForm({
                 <div>
                   <strong>{transcriptionPrice}</strong> per file
                 </div>
-                <span>One playing level</span>
+                <span>One piano score</span>
               </>
             )}
           </div>

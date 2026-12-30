@@ -235,3 +235,14 @@ test('all three playing levels keep the tune and the bass on their intended beat
     }
   }
 })
+
+test('dense review uses one shorter clip, keeps the weakest onset and never truncates a chord', () => {
+  const pcm = new ArrayBuffer(30 * sampleRate * 2)
+  const notes = Array.from({ length: 200 }, (_, i) => note(i / 10, 60, 'piano', i === 145 ? 0.2 : 0.6))
+  const window = passage(events(...notes), pcm)
+  assert(window.clip.byteLength < 12 * sampleRate * 2)
+  assert(window.eligible.has(145))
+  assert(JSON.stringify(window.rows).length <= 2048)
+  assert(window.rows.some(([id, , , , editable]) => id === 145 && editable))
+  assert.equal(passage(events(...notes.map(n => ({...n, start: 14}))), pcm), undefined)
+})

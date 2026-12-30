@@ -252,22 +252,13 @@
   gap: 12px 20px;
   margin-top: 16px;
 }
-.method {
-  margin: 20px 0;
-  max-width: 36rem;
-}
-.method small {
-  color: var(--muted);
-}
-.labels label,
-.option {
+.labels label {
   display: block;
   min-width: 0;
   font-weight: 600;
   font-size: 14px;
 }
-.labels input,
-.option select {
+.labels input {
   display: block;
   background: var(--panel);
   border: 1px solid var(--field-edge);
@@ -279,28 +270,10 @@
   font-size: 16px;
   margin-top: 8px;
 }
-.option {
-  position: relative;
-  margin-bottom: 8px;
-}
-.option select {
-  appearance: none;
-  padding-right: 36px;
-}
-.option svg {
-  position: absolute;
-  bottom: 22px;
-  transform: translateY(50%);
-  right: 12px;
-  color: var(--muted);
-  pointer-events: none;
-}
-.labels input:hover,
-.option select:hover {
+.labels input:hover {
   border-color: var(--muted);
 }
-.labels input:focus-visible,
-.option select:focus-visible {
+.labels input:focus-visible {
   outline: 2px solid var(--violet);
   outline-offset: 2px;
 }
@@ -322,88 +295,24 @@
 .tools :global(.inline-link):hover {
   color: var(--violet);
 }
-.settings {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  margin-top: var(--section-gap);
-}
-.settings :global(.playing-level) {
-  margin: 0;
-}
-.settings :global(.playing-level) div {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin: 0 0 8px;
-}
-.settings :global(.playing-level) span {
-  min-height: 44px;
-  padding: 4px;
-  border-radius: 6px;
-  border-color: var(--control);
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-}
-.settings :global(.bars) {
-  gap: 2px;
-  height: 14px;
-}
-.settings :global(.bars) i {
-  width: 3px;
-}
-.settings :global(.bars) i:nth-child(2) {
-  height: 9px;
-}
-.settings :global(.bars) i:nth-child(3) {
-  height: 14px;
-}
-.settings :global(.playing-level) label:hover input:not(:checked) + span {
-  background: var(--raised);
-  color: var(--ink);
-}
-.settings :global(.playing-level) input:checked + span {
-  box-shadow: inset 0 0 0 1px var(--violet);
-}
 .preferences {
-  grid-column: 1 / -1;
   display: flex;
-  flex-wrap: wrap;
-  gap: 12px 32px;
-}
-.preferences :global(.archive) {
-  margin: 0;
-  gap: 12px;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  margin-top: 16px;
+  min-height: 44px;
+  font-size: 14px;
   font-weight: 500;
-  line-height: 1.45;
-}
-.preferences input[type='checkbox'] {
-  appearance: none;
-  flex: none;
-  width: 36px;
-  height: 24px;
-  background: var(--field-edge);
-  border-radius: 16px;
-  padding: 4px;
   cursor: pointer;
 }
-.preferences input::before {
-  content: '';
-  display: block;
-  border-radius: 50%;
-  width: 16px;
-  height: 16px;
-  background: var(--on-action);
-  transition: transform var(--dur-micro) var(--ease-out);
-}
-.preferences input:checked {
-  background: var(--action);
-}
-.preferences input:checked::before {
-  transform: translateX(12px);
+.preferences input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--action);
+  cursor: pointer;
 }
 .submit {
   margin-top: var(--section-gap);
@@ -447,9 +356,6 @@
   .page h1 {
     font-size: 48px;
     margin-bottom: 4px;
-  }
-  .settings {
-    row-gap: 12px;
   }
   .page:has(.loaded) h1 {
     font-size: 40px;
@@ -523,14 +429,6 @@
     gap: 4px;
   }
 
-  .settings :global(.playing-level) div {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .settings :global(.playing-level) span {
-    gap: 7px;
-    font-size: 14px;
-  }
   .submit {
     grid-template-columns: minmax(0, 1fr);
     padding-top: 16px;
@@ -551,17 +449,9 @@
   .tools {
     column-gap: 8px;
   }
-  .labels input,
-  .option select {
+  .labels input {
     padding-inline: 8px;
   }
-  .option select {
-    padding-right: 24px;
-  }
-  .option svg {
-    right: 6px;
-  }
-
   .replace,
   .exportClip {
     padding: 8px;
@@ -583,7 +473,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .preferences input::before,
   .recording :global(.drop):not(.loaded) {
     transition: none;
   }
@@ -806,7 +695,6 @@
   border: 0;
   margin: var(--section-gap) 0 0;
 }
-.settings :global(.playing-level) legend,
 .sources legend {
   padding: 0;
   margin-bottom: 16px;
@@ -815,7 +703,8 @@
 }
 .sources > div {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 12px;
 }
 .sources label {
@@ -876,14 +765,13 @@
 }
 @media (max-width: 960px) {
   .sources > div {
-    grid-template-columns: 1fr;
+    grid-auto-flow: row;
     gap: 8px;
   }
   .sources label {
     padding: 12px;
     gap: 12px;
   }
-  .settings :global(.playing-level) legend,
   .sources legend {
     font-size: 29px;
   }

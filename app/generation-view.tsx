@@ -16,7 +16,7 @@ import {
   type ReviewAudio,
 } from '@/lib/notation'
 import { pendingReview, time, title } from '@/lib/library'
-import { levelSettings, resolveLevel } from '@/lib/adaptive-level'
+import { resolveLevel } from '@/lib/adaptive-level'
 import { referenceURL } from '@/lib/reference'
 import styles from './generation.module.css'
 
@@ -111,7 +111,7 @@ export function GenerationView() {
       }
       const draft = await restoreDraft(user, true)
       signal.throwIfAborted()
-      if (!draft?.file || !draft.level || !draft.digest)
+      if (!draft?.file || !draft.digest)
         throw new Error('Select the same file again to continue with your purchase.')
       setPhase('listening')
       const audio = await prepareAudio(draft.file, signal)
@@ -119,7 +119,6 @@ export function GenerationView() {
       const grant = await checkTranscription(user, audio.digest, false, signal)
       signal.throwIfAborted()
       if (!('id' in grant)) throw new Error('We couldn’t verify payment yet. Try again in a moment.')
-      const selection = levelSettings(draft.level)
       const samples = selectedSamples(audio.mono, draft.trim)
       const hybrid = !!draft.hybrid && !!store.audioReview && (!draft.specialist || !!store.specialist)
       const seconds = samples.length / sampleRate
@@ -162,7 +161,7 @@ export function GenerationView() {
           await queueRecording(grant.id, user, input, {
             title: draft.title?.trim() || draft.file.name.slice(0, 100),
             composer: draft.composer?.trim() || '',
-            ...selection,
+            adaptive: true,
             recordingType: draft.recordingType,
           })
           signal.throwIfAborted()
@@ -170,7 +169,7 @@ export function GenerationView() {
         } else {
           const score = resolveLevel({
             ...local,
-            ...selection,
+            adaptive: true,
             title: draft.title?.trim() || local.title,
             composer: draft.composer?.trim() || '',
           })

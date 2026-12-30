@@ -10,25 +10,32 @@ export function passage(p: Performance, pcm: ArrayBuffer) {
   const candidates = p.notes.map((n, id) => ({ n, id })).filter(({ n }) => n.confidence < 0.65)
   if (!candidates.length) return
   const weakest = candidates.reduce((a, b) => (a.n.confidence < b.n.confidence ? a : b))
-  const start = Math.floor(weakest.n.start / 10) * 10
-  const from = Math.max(0, start - 1)
-  const end = start + 10
-  const eligible = new Set(candidates.filter(({ n }) => n.start >= start && n.start < end).map((e) => e.id))
-  const rows = p.notes.flatMap((n, id) =>
-    n.start >= from && n.start < end + 1
-      ? [
-          [
-            id,
-            Math.round((n.start - from) * 1000),
-            Math.round(n.duration * 1000),
-            n.pitch,
-            eligible.has(id) ? 1 : 0,
-          ],
-        ]
-      : [],
-  )
-  if (rows.length > 180 || JSON.stringify(rows).length > 2048) return
-  return { clip: pcm.slice(from * sampleRate * 2, (end + 1) * sampleRate * 2), rows, eligible }
+  // Dense passages may exceed the request budget. Shrink around the
+  // same uncertain onset, leaving context and original event IDs intact.
+  for (const width of [10, 5, 2, 1]) {
+    const start =
+      width === 10
+        ? Math.floor(weakest.n.start / 10) * 10
+        : Math.max(0, Math.floor(weakest.n.start) - Math.floor(width / 2))
+    const from = Math.max(0, start - 1)
+    const end = start + width
+    const eligible = new Set(candidates.filter(({ n }) => n.start >= start && n.start < end).map((e) => e.id))
+    const rows = p.notes.flatMap((n, id) =>
+      n.start >= from && n.start < end + 1
+        ? [
+            [
+              id,
+              Math.round((n.start - from) * 1000),
+              Math.round(n.duration * 1000),
+              n.pitch,
+              eligible.has(id) ? 1 : 0,
+            ],
+          ]
+        : [],
+    )
+    if (rows.length <= 180 && JSON.stringify(rows).length <= 2048)
+      return { clip: pcm.slice(from * sampleRate * 2, (end + 1) * sampleRate * 2), rows, eligible }
+  }
 }
 export function applyCorrections(p: Performance, eligible: Set<number>, raw: unknown) {
   const notes = p.notes.slice()

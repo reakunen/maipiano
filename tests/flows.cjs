@@ -119,7 +119,6 @@ exports.verifyTranscription = async function verifyTranscription(page, mp3, payI
       buffer: Buffer.from('invalid'),
     })
     await expect(button('Create sheet music')).toBeDisabled()
-    await page.getByRole('radio', { name: 'Advanced' }).check()
     await expect(page.locator('main [role=alert]')).toContainText('could not be decoded')
     await expect(button('Create sheet music')).toBeDisabled()
     // A longer clip exercises paging in a saved score.
@@ -129,7 +128,6 @@ exports.verifyTranscription = async function verifyTranscription(page, mp3, payI
       buffer: mp3.subarray(0, 1280000),
     })
     await expect(button('Create sheet music')).toBeDisabled()
-    await page.getByRole('radio', { name: 'Advanced' }).check()
     await page.getByRole('radio', { name: 'I’m not sure' }).check()
     await button('Create sheet music').click()
     await payIfNeeded()
@@ -159,8 +157,7 @@ exports.verifyTranscription = async function verifyTranscription(page, mp3, payI
     await button('Try a 30-second sample of Für Elise').click()
     await expect(page.locator('.sample-credit')).toContainText('3/8')
     await expect(page.getByRole('radio', { name: 'One instrument' })).toBeChecked()
-    await page.getByRole('radio', { name: 'Beginner' }).check()
-    await shot('levels')
+    await shot('recording-options')
     await button('Create sheet music').click()
     await payIfNeeded()
     await expectReader()
@@ -171,7 +168,7 @@ exports.verifyTranscription = async function verifyTranscription(page, mp3, payI
     await button('Reset zoom').click()
     await expect(button('Reset zoom')).toHaveText('100%')
     await expect(page.locator('a.source')).toHaveCount(0)
-    await expect(details).toContainText('Beginner')
+    await expect(details).toContainText('Adaptive')
     await shot('result-mobile')
     const sample = await file('PDF')
     if (evidence) await fs.writeFile(evidence + '/beginner.pdf', sample)

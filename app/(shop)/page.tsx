@@ -27,7 +27,7 @@ export default function HomePage() {
             <br />
             piano sheet music
           </h1>
-          <p>Choose your playing level and get a printable PDF and editable MusicXML.</p>
+          <p>Get a printable PDF, editable MusicXML and piano playback.</p>
           <Link className="btn primary hero-upload" href="/transcribe">
             <Upload size={19} aria-hidden="true" />
             Upload audio

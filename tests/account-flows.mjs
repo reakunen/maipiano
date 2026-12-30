@@ -314,16 +314,24 @@ try {
     await expect(trimEnd).toHaveAttribute('aria-valuetext', '0:04.1')
   }
   await checkClip()
-  const adaptive = page.getByRole('radio', { name: 'Adaptive' })
-  await expect(adaptive).toBeChecked()
+  const levelPicker = page.locator('input[name="playing-level"]')
+  await expect(levelPicker).toHaveCount(0)
   const mix = page.getByRole('radio', { name: 'Multiple instruments' })
   await expect(mix).not.toBeChecked()
   await mix.check()
+  const methods = page.getByRole('group', { name: 'Transcription method' })
+  const method = (name) => methods.getByRole('radio', { name })
+  await expect(method('In browser')).toBeChecked()
+  await method('Full song for piano').check()
+  await expect(method('Full song for piano')).toBeChecked()
   await page.screenshot({ path: 'test-results/workbench/sources.png', fullPage: true })
   await page.setViewportSize({ width: 375, height: 812 })
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
   await page.getByRole('group', { name: 'What’s in your recording?' }).scrollIntoViewIfNeeded()
-  await page.screenshot({ path: 'test-results/workbench/sources-mobile.png' })
+  await page.screenshot({ path: 'test-results/workbench/sources-mobile.png', fullPage: true })
+  await method('Isolate piano').check()
+  await expect(method('Isolate piano')).toBeChecked()
+  await method('In browser').check()
   await page.setViewportSize({ width: 1280, height: 800 })
   const sendAudio = page.getByLabel(/Send audio to OpenAI/)
   await expect(sendAudio).not.toBeChecked()
@@ -331,7 +339,6 @@ try {
   await expect(page.getByLabel('Piano style')).toHaveCount(0)
   await page.getByLabel('Composer / Artist', { exact: true }).fill('Test pianist')
   await expect(page.getByLabel(/Save original audio/)).toHaveCount(0)
-  await page.getByRole('radio', { name: 'Intermediate' }).check()
   await button('Create sheet music').click()
   const payIfNeeded = async (cancelFirst = false) => {
     const pay = button('Pay $4.99 with Stripe')
@@ -376,7 +383,7 @@ try {
       await expect(sendAudio).toBeChecked()
       await expect(mix).toBeChecked()
       await expect(page.getByLabel('Piano style')).toHaveCount(0)
-      await expect(page.getByRole('radio', { name: 'Intermediate' })).toBeChecked()
+      await expect(levelPicker).toHaveCount(0)
       await expect(page.getByLabel('PDF spacing')).toHaveCount(0)
       assert.equal((await model(checkout.sessions.get('cs_test_0').metadata.order)).status(), 403)
       assert.equal((await items()).length, 0)
@@ -426,7 +433,7 @@ try {
   await expect(page).toHaveURL(scoreURL, { timeout: 25000 })
   await expect(page.locator('dialog')).toHaveCount(0)
   await expect(page.getByText('Saved', { exact: true })).toBeVisible()
-  await expect(page.locator('aside[aria-label="Score details"]')).toContainText('Intermediate')
+  await expect(page.locator('aside[aria-label="Score details"]')).toContainText('Adaptive')
   await expect(page.locator('aside[aria-label="Score details"]')).toContainText('3/8')
   await expect(page.locator('.info')).toContainText('GPT transcription')
   const details = page.locator('aside[aria-label="Score details"]')
@@ -521,12 +528,11 @@ try {
     mimeType: 'audio/mpeg',
     buffer: bytes,
   })
-  await page.getByRole('radio', { name: 'Advanced' }).check()
   await expect(button('Create sheet music')).toBeDisabled()
   await page.getByRole('radio', { name: 'I’m not sure' }).check()
   await button('Create sheet music').click()
   await expect(page).toHaveURL(scoreURL)
-  await expect(details).toContainText('Intermediate')
+  await expect(details).toContainText('Adaptive')
   await expect(page.locator('dialog')).toHaveCount(0)
   assert.equal(checkout.sessions.size, 1)
   // Simulate a recording archived before the upload option was retired.
@@ -544,7 +550,7 @@ try {
   await expect(page.locator('.record')).toContainText('My test')
   const card = page.locator('.personal article')
   await expect(card.locator('.record-preview img')).toBeVisible({ timeout: 15000 })
-  await expect(card).toContainText('Intermediate')
+  await expect(card).toContainText(/Beginner|Intermediate|Advanced/)
   await expect(card).toContainText('Original audio')
   await expect(card).toContainText('GPT transcription')
   await page.locator('.record').click()
@@ -566,6 +572,7 @@ try {
   const originalId = (await items())[0].id
   assert.equal(originalId, checkout.sessions.get('cs_test_0').metadata.order)
   const originalScore = (await library.get(originalId)).score
+  assert.equal(originalScore.adaptive, true)
   assert.equal(originalScore.recordingType, 'mix')
   assert.equal(originalScore.style, undefined)
   assert.equal(originalScore.bpm, 96)
@@ -593,7 +600,11 @@ try {
       headers: { origin, 'x-piano-user': user.id },
       data: {
         action,
-        item: { id: originalId, created: Date.now(), score: { ...originalScore, level: 'Beginner' } },
+        item: {
+          id: originalId,
+          created: Date.now(),
+          score: { ...originalScore, level: originalScore.level === 'Beginner' ? 'Advanced' : 'Beginner' },
+        },
       },
     })
     assert.equal(response.status(), 409)
@@ -638,7 +649,7 @@ try {
   })
   await sendAudio.check()
   await page.getByRole('radio', { name: 'One instrument' }).check()
-  await expect(adaptive).toBeChecked()
+  await expect(levelPicker).toHaveCount(0)
   await button('Create sheet music').click()
   if (queue) {
     await expect(page.locator('main')).toContainText('Queued for review', {
@@ -674,9 +685,9 @@ try {
     .locator('input[type=file]')
     .setInputFiles({ name: 'Recovery.mp3', mimeType: 'audio/mpeg', buffer: bytes })
   await page.getByRole('radio', { name: 'One instrument' }).check()
-  await expect(adaptive).toBeChecked()
+  await expect(levelPicker).toHaveCount(0)
   await sendAudio.check()
-  await page.getByLabel('Transcription method').selectOption('piano')
+  await method('Solo piano').check()
   await expect(page.getByRole('checkbox', { name: /uncertain passage/ })).not.toBeChecked()
   await button('Create sheet music').click()
   if (queue) {
@@ -817,9 +828,9 @@ try {
     buffer: Buffer.concat([bytes, Buffer.alloc(8)]),
   })
   await page.getByRole('radio', { name: 'One instrument' }).check()
-  await expect(adaptive).toBeChecked()
+  await expect(levelPicker).toHaveCount(0)
   await button('Create sheet music').click()
-  await expect(page.getByText('Adaptive', { exact: true })).toBeVisible()
+  await expect(page.getByText('Playing level', { exact: true })).toHaveCount(0)
   await button('Use 1 recording').click()
   await page.waitForURL(/\/library\/[a-f0-9-]+/, { timeout: 40000 })
   await page.goto(origin + '/pricing')

@@ -20,3 +20,14 @@ test('mix reduction keeps outer voices, strong inner tones and sparse attacks wi
   }
   assert.equal(scoreSchema.safeParse({ ...score, recordingType: 'invalid' }).success, false)
 })
+
+test('browser mix only removes a weak octave echo over a continuing voice', () => {
+  const notes = [
+    { pitch: 60, start: 0, duration: 0.75, velocity: 0.85 },
+    { pitch: 72, start: 0.5, duration: 0.25, velocity: 0.32 },
+    { pitch: 60, start: 0.75, duration: 0.25, velocity: 0.8 },
+  ]
+  assert.deepEqual(pianoReduction(notes), [notes[0], notes[2]])
+  assert.equal(pianoReduction([{ ...notes[0], duration: 0.5 }, ...notes.slice(1)]).length, 3)
+  assert.equal(pianoReduction([notes[0], { ...notes[1], velocity: 0.72 }, notes[2]]).length, 3)
+})

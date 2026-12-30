@@ -1,10 +1,4 @@
-import { handSplit, type LevelChoice, type PlayingLevel, type Score } from './score'
-
-// A recovery job may have no browser notes. Carry the preference separately
-// until a detector has produced a score that we can evaluate.
-export function levelSettings(choice: LevelChoice) {
-  return choice === 'Adaptive' ? { adaptive: true as const } : { level: choice }
-}
+import { handSplit, type PlayingLevel, type Score } from './score'
 
 type Attack = { low: number; high: number; keys: number }
 

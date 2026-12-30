@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { estimateLevel, levelSettings, resolveLevel } from '../lib/adaptive-level.ts'
+import { estimateLevel, resolveLevel } from '../lib/adaptive-level.ts'
 import { scoreSchema } from '../lib/score-schema.ts'
 import { editorCopy } from '../lib/score-editor.ts'
 import { playingLevels } from '../lib/score.ts'
@@ -32,7 +32,7 @@ test('Adaptive counts repeated chord shapes, large reaches and leaps without tre
 
 test('Adaptive follows revised notes, preserves detections and leaves explicit levels and older scores alone', () => {
   const source = { title: 'Test', composer: '', bpm: 120, beats: 4, notes: pattern(1) }
-  const initial = resolveLevel({ ...source, ...levelSettings('Adaptive') })
+  const initial = resolveLevel({ ...source, adaptive: true })
   assert.equal(initial.level, 'Beginner')
   assert.equal(initial.notes, source.notes)
   const revised = resolveLevel({ ...scoreSchema.parse(initial), notes: pattern(0.25) })
@@ -40,7 +40,7 @@ test('Adaptive follows revised notes, preserves detections and leaves explicit l
   assert.equal(editorCopy(revised).adaptive, undefined)
   assert.equal(resolveLevel(source), source)
   for (const choice of playingLevels) {
-    const chosen = { ...source, ...levelSettings(choice) }
+    const chosen = { ...source, level: choice }
     assert.equal(resolveLevel(chosen), chosen)
     assert.equal(chosen.level, choice)
   }

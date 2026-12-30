@@ -12,6 +12,7 @@ import torch
 from demucs.apply import apply_model
 from demucs.pretrained import get_model
 from piano_transcription_inference import PianoTranscription
+from scipy.ndimage import median_filter
 from scipy.signal import resample_poly
 
 
@@ -33,6 +34,58 @@ def line(signal, source, low, high, floor):
     return [dict(source=source, pitch=int(pitches[i]), start=int(i)*.02, duration=int(j-i)*.02,
                  velocity=min(1., .5 + float(rms[i:j].mean()) * 3), confidence=float(prob[i:j].mean()))
             for i, j in zip(edges, edges[1:]) if pitches[i] and j-i >= 4]
+
+
+def vocal_events(signal, strength, floor):
+    """Turn 10 ms CREPE estimates into stable sung pitches, preserving separate attacks."""
+    peak = strength.argmax(axis=1)
+    confidence = strength.max(axis=1)
+    # Interpolate around the strongest peak only. Averaging across competing
+    # harmonics would create a pitch that neither voice actually sang.
+    bins = np.clip(peak[:, None] + np.arange(-4, 5), 0, strength.shape[1] - 1)
+    weights = np.take_along_axis(strength, bins, axis=1)
+    center = (weights * bins).sum(axis=1) / np.maximum(weights.sum(axis=1), 1e-9)
+    midi = 69 + 12 * np.log2(10 / 440) + (1997.379408 + 20 * center) / 100
+    rms = librosa.feature.rms(y=signal, frame_length=640, hop_length=160)[0]
+    key = np.rint(median_filter(midi, size=5))
+    supported = ((confidence >= .5) & (rms >= floor) & (abs(midi - key) < .65)
+                 & (key >= 39) & (key <= 84))
+    pitches = np.where(supported, key, 0)
+    edges = np.flatnonzero(np.diff(pitches, prepend=-1, append=-1))
+    events = []
+    for i, j in zip(edges, edges[1:]):
+        if not pitches[i] or j-i < 5:
+            continue
+        # Rejoin vibrato and brief pitch-tracker dropouts. A real break
+        # in the vocal energy preserves repeated syllables at the same pitch.
+        if events and events[-1][2] == pitches[i]:
+            a, b, pitch = events[-1]
+            if i-b <= 6 and rms[b-1:i+1].min() > .55 * min(rms[a:b].max(), rms[i:j].max()):
+                events[-1] = (a, j, pitch)
+                continue
+        events.append((i, j, pitches[i]))
+    result = []
+    for i, j, pitch in events:
+        quality = float(confidence[i:j].mean())
+        if j-i < 8 and quality < .75:
+            continue
+        result.append(dict(source='lead', pitch=int(pitch), start=int(i)*.01,
+                           duration=min(int(j)*.01, len(signal)/16000)-int(i)*.01,
+                           velocity=min(1., .5 + float(rms[i:j].mean()) * 3), confidence=quality))
+    return result
+
+
+def vocal_line(signal, floor):
+    if len(signal) < 2048 or np.max(np.abs(signal)) < floor:
+        return []
+    import torchcrepe
+    if not hasattr(torchcrepe.infer, 'model'):
+        check(Path(torchcrepe.__file__).parent/'assets/tiny.pth',
+              'd4993eea36ed1a0ad9ac549c740dae5265b049ce72004f00c2f59e01c0be8432')
+    frames = torchcrepe.preprocess(torch.from_numpy(signal)[None, :], 16000,
+                                  hop_length=160, batch_size=128)
+    strength = torch.cat([torchcrepe.infer(batch, 'tiny') for batch in frames])
+    return vocal_events(signal, strength.numpy(), floor)
 
 
 class Detector:
@@ -71,7 +124,7 @@ class Detector:
             piano = resample_poly(parts['piano'], 160, 441)
             if route == 'arrange':
                 threshold = float(scale) * .08
-                notes += line(resample_poly(parts['vocals'], 160, 441), 'lead', 80, 1100, threshold)
+                notes += vocal_line(resample_poly(parts['vocals'], 160, 441), threshold)
                 notes += line(resample_poly(parts['bass'], 160, 441), 'bass', 33, 280, threshold)
                 piano += resample_poly(parts['guitar'] + parts['other'], 160, 441)
         result = self.piano.transcribe(piano, None)

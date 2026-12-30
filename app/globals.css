@@ -2,11 +2,9 @@
  * paper: oklch(100% 0 0) · accent: oklch(51% 0.23 287) · display: Instrument Serif · body: DM Sans · hero: kept · nav: kept · footer: kept · signature: the opening spread of Clair de Lune
  * axes: light/serif/violet · posture: restrained · surface: absolute · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: E, align controls to a 4px rhythm and increase field contrast */
-/* Hallmark · reworded "Choose a playing level for your recording. Get a printable PDF and editable MusicXML." to "Choose your playing level and get a printable PDF and editable MusicXML." · 58, shorter hero */
 /* Hallmark · waive 7b · pure white paper and reversed type · Keep white notation pages continuous with the original PDF and print canvas. */
 /* Hallmark · waive 39b · editor and score reader controls · Compact piano tools share a row while the audio drop target needs room for a file. */
 /* Hallmark · waive 59 · the score carousel follows the upload panel · Keep playable scores visible alongside the upload action on laptop screens. */
-/* Hallmark · answered F19 · The extra weight distinguishes upload labels from hints and the selected level. */
 /* Hallmark · finish-review: subagent · 1 finding · 1 resolved, higher contrast seek track */
 @import './tokens.css';
 @import './base.css';
@@ -1624,21 +1622,6 @@ dialog h3 {
   font-weight: 650;
   margin-left: 4px;
 }
-.archive {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 16px 0 0;
-  font-size: 14px;
-  font-weight: 580;
-  cursor: pointer;
-}
-.archive input {
-  accent-color: var(--violet);
-  width: 16px;
-  height: 16px;
-  margin: 0;
-}
 .original {
   justify-content: center;
   margin: 16px auto 0;
@@ -1967,55 +1950,6 @@ dialog h3 {
 .sample-credit {
   display: block;
   margin-bottom: 12px;
-}
-.playing-level {
-  border: 0;
-  padding: 0;
-  margin: 16px 0 12px;
-  min-width: 0;
-}
-.playing-level legend {
-  font-size: 14px;
-  padding: 0;
-  font-weight: 650;
-}
-.playing-level div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin: 8px 0;
-}
-.playing-level label {
-  flex: 1;
-  position: relative;
-  cursor: pointer;
-}
-.playing-level input {
-  position: absolute;
-  opacity: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  cursor: pointer;
-}
-.playing-level span {
-  display: block;
-  padding: 12px 4px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  text-align: center;
-  font-size: 13px;
-  font-weight: 600;
-}
-.playing-level input:checked + span,
-.playing-level label:hover span {
-  background: var(--soft);
-  border-color: var(--violet);
-  color: var(--violet);
-}
-.playing-level input:focus-visible + span {
-  outline: 2px solid var(--violet);
-  outline-offset: 2px;
 }
 .auth-panel .profile-appearance {
   margin: 16px 0 0;

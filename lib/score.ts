@@ -34,8 +34,6 @@ export const recordingLabels: Record<RecordingType, string> = {
 }
 export const playingLevels = ['Beginner', 'Intermediate', 'Advanced'] as const
 export type PlayingLevel = (typeof playingLevels)[number]
-export const levelChoices = ['Adaptive', ...playingLevels] as const
-export type LevelChoice = (typeof levelChoices)[number]
 
 /** Times and bpm are in quarter-note beats. Beats counts denominator units per measure. Velocity is normalized to [0,1]. */
 export type Score = {

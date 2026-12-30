@@ -20,7 +20,8 @@ const performance = z.strictObject({
   pedals: z.array(z.tuple([seconds, seconds])).max(4000),
 })
 type Event = z.infer<typeof event>
-export type Performance = z.infer<typeof performance>
+// Only the local arrangement pass can infer pickup timing, never a remote response.
+export type Performance = z.infer<typeof performance> & { pickupBeats?: number }
 
 // Keep the actual attacks in seconds separate from the beat-aligned score.
 export function readPerformance(raw: unknown, length: number): Performance {
@@ -134,5 +135,9 @@ export function scorePerformance(source: Score, performance: Performance, mix: b
   const result = quantize(notes, undefined, performance.beats)
   // Harmony estimates are made on complete four-beat windows only.
   const chords = mix && result.beats === 4 ? performance.chords : undefined
-  return scoreSchema.parse({ ...source, ...result, chords, pickup: false, denominator: 4 })
+  const pickup = !!(mix && result.beats === 4 && performance.pickupBeats)
+  if (pickup) {
+    for (const n of result.notes) n.start += 4 - performance.pickupBeats!
+  }
+  return scoreSchema.parse({ ...source, ...result, chords: pickup ? chords?.map(c => ({...c,bar:c.bar+1})) : chords, pickup, denominator: 4 })
 }
