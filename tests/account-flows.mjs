@@ -145,14 +145,15 @@ try {
     ).status(),
     401,
   )
+  assert.equal((await api.post(origin + '/api/download', { data: { url: 'https://youtu.be/Test_ID-123' } })).status(), 403)
   assert.equal(
     (
       await api.post(origin + '/api/download', {
         headers: { origin },
-        data: { url: 'https://youtu.be/Test_ID-123' },
+        data: { url: 'https://example.com/watch?v=test' },
       })
     ).status(),
-    404,
+    400,
   )
   assert.equal(
     (

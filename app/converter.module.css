@@ -115,6 +115,19 @@
   padding: 0 12px;
   font-size: 13px;
 }
+.link {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+}
+.link label {
+  font-size: 14px;
+  font-weight: 600;
+}
+.link button {
+  width: fit-content;
+  height: 44px;
+}
 .settings {
   min-width: 0;
   border: 0;
