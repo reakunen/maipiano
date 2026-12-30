@@ -18,8 +18,6 @@ type Props = {
   trim?: Trim
   recordingType: RecordingType
   level: string
-  style: string
-  layout: string
   specialist?: import('@/lib/notation').Specialist
   hybrid: boolean
   checking: boolean
@@ -36,8 +34,6 @@ export function Checkout({
   trim,
   recordingType,
   level,
-  style,
-  layout,
   hybrid,
   specialist,
   checking,
@@ -87,14 +83,6 @@ export function Checkout({
             <div>
               <dt>Playing level</dt>
               <dd>{level}</dd>
-            </div>
-            <div>
-              <dt>Piano style</dt>
-              <dd>{style}</dd>
-            </div>
-            <div>
-              <dt>PDF spacing</dt>
-              <dd>{layout}</dd>
             </div>
             <div>
               <dt>Transcription</dt>

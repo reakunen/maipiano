@@ -12,7 +12,7 @@ import assert from 'node:assert/strict'
 import Stripe from 'stripe'
 import { chromium, expect } from '@playwright/test'
 import { renderMp3 } from '../lib/piano.ts'
-import { pianoStyles, pianoStyleGuide } from '../lib/score.ts'
+import { playingLevels } from '../lib/score.ts'
 import { readFile } from 'node:fs/promises'
 
 const mock = await fixture()
@@ -150,8 +150,8 @@ try {
   assert.equal((await model(order.id)).status(), 401)
   assert.equal((await api.get(origin + '/model/model.json')).status(), 404)
   await page.getByRole('link', { name: 'Upload audio', exact: true }).click()
-  await page.getByLabel('Piano style').selectOption('Classical piano')
-  await page.getByLabel('PDF spacing').selectOption('Compact')
+  await expect(page.getByLabel('Piano style')).toHaveCount(0)
+  await expect(page.getByLabel('PDF spacing')).toHaveCount(0)
   await button('Sign in to transcribe').click()
   await expect(page.getByRole('heading', { name: 'Sign in to transcribe' })).toBeVisible()
   await expect(button('Continue with Google')).toBeVisible()
@@ -222,8 +222,8 @@ try {
   await expect(button('Your account')).toBeVisible({ timeout: 20000 })
   await page.waitForURL((url) => url.pathname === '/transcribe' && !url.hash, { timeout: 20000 })
   await expect(page.getByRole('heading', { name: 'Upload audio' })).toBeVisible()
-  await expect(page.getByLabel('Piano style')).toHaveValue('Classical piano')
-  await expect(page.getByLabel('PDF spacing')).toHaveValue('Compact')
+  await expect(page.getByLabel('Piano style')).toHaveCount(0)
+  await expect(page.getByLabel('PDF spacing')).toHaveCount(0)
   await page.locator('header .library').click()
   assert.equal((await model(order.id)).status(), 403)
   assert.equal((await review(origin)).status(), 402)
@@ -314,6 +314,8 @@ try {
     await expect(trimEnd).toHaveAttribute('aria-valuetext', '0:04.1')
   }
   await checkClip()
+  const adaptive = page.getByRole('radio', { name: 'Adaptive' })
+  await expect(adaptive).toBeChecked()
   const mix = page.getByRole('radio', { name: 'Multiple instruments' })
   await expect(mix).not.toBeChecked()
   await mix.check()
@@ -326,12 +328,7 @@ try {
   const sendAudio = page.getByLabel(/Send audio to OpenAI/)
   await expect(sendAudio).not.toBeChecked()
   await sendAudio.check()
-  for (const style of pianoStyles) {
-    await page.getByLabel('Piano style').selectOption(style)
-    await expect(page.getByText(pianoStyleGuide[style], { exact: true })).toBeVisible()
-  }
-  await page.getByLabel('Piano style').selectOption('Jazz piano')
-  await page.getByLabel('PDF spacing').selectOption('Spacious')
+  await expect(page.getByLabel('Piano style')).toHaveCount(0)
   await page.getByLabel('Composer / Artist', { exact: true }).fill('Test pianist')
   await expect(page.getByLabel(/Save original audio/)).toHaveCount(0)
   await page.getByRole('radio', { name: 'Intermediate' }).check()
@@ -339,6 +336,8 @@ try {
   const payIfNeeded = async (cancelFirst = false) => {
     const pay = button('Pay $4.99 with Stripe')
     await expect(pay).toBeVisible()
+    await expect(page.getByText('Piano style')).toHaveCount(0)
+    await expect(page.getByText('PDF spacing')).toHaveCount(0)
     if (cancelFirst) {
       await page.screenshot({ path: 'test-results/paywall.png' })
       await expect(page.getByText('Multiple instruments', { exact: true })).toBeVisible()
@@ -376,8 +375,9 @@ try {
       await checkClip()
       await expect(sendAudio).toBeChecked()
       await expect(mix).toBeChecked()
-      await expect(page.getByLabel('Piano style')).toHaveValue('Jazz piano')
-      await expect(page.getByLabel('PDF spacing')).toHaveValue('Spacious')
+      await expect(page.getByLabel('Piano style')).toHaveCount(0)
+      await expect(page.getByRole('radio', { name: 'Intermediate' })).toBeChecked()
+      await expect(page.getByLabel('PDF spacing')).toHaveCount(0)
       assert.equal((await model(checkout.sessions.get('cs_test_0').metadata.order)).status(), 403)
       assert.equal((await items()).length, 0)
       await button('Create sheet music').click()
@@ -395,9 +395,30 @@ try {
   if (queue) {
     await expect(page.locator('main')).toContainText('You can close this tab')
     await expect(page.locator('main')).toContainText('about 1 minute')
+    const steps = page.getByRole('list', { name: 'Transcription progress' })
+    await expect(steps.getByRole('listitem')).toHaveText([
+      'File received',
+      'Listening',
+      'Detecting notes',
+      'Creating score',
+    ])
+    await expect(steps.locator('[aria-current=step]')).toContainText('Creating score')
+    await expect(page.getByRole('timer')).toContainText(/Elapsed \d+:\d{2}/)
     await page.screenshot({ path: 'test-results/workbench/generating.png' })
+    await page.setViewportSize({ width: 375, height: 812 })
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+    await page.screenshot({
+      path: 'test-results/workbench/generating-mobile.png',
+      fullPage: true,
+    })
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.emulateMedia({
+      colorScheme: 'light',
+      reducedMotion: 'no-preference',
+    })
     await page.reload({ waitUntil: 'networkidle' })
-    await expect(page.locator('main')).toContainText('Waiting to transcribe')
+    await expect(page.locator('main')).toContainText('Queued for review')
     await expect(page.locator('main progress')).toHaveCount(0)
     await queue.deliver(user.id)
   }
@@ -409,7 +430,9 @@ try {
   await expect(page.locator('aside[aria-label="Score details"]')).toContainText('3/8')
   await expect(page.locator('.info')).toContainText('GPT transcription')
   const details = page.locator('aside[aria-label="Score details"]')
-  for (const value of ['Jazz piano', 'Spacious', 'No sharps or flats', '96 BPM'])
+  await expect(details).not.toContainText('PDF spacing')
+  await expect(details).not.toContainText('Piano style')
+  for (const value of ['No sharps or flats', '96 BPM'])
     await expect(details).toContainText(value)
   await expect(details.locator('select')).toHaveCount(0)
   await expect(button('Adjust score')).toHaveCount(0)
@@ -486,11 +509,11 @@ try {
   assert.equal(originalId, checkout.sessions.get('cs_test_0').metadata.order)
   const originalScore = (await library.get(originalId)).score
   assert.equal(originalScore.recordingType, 'mix')
-  assert.equal(originalScore.style, 'Jazz piano')
+  assert.equal(originalScore.style, undefined)
   assert.equal(originalScore.bpm, 96)
   assert.equal(originalScore.notes[0].staff, 2)
   assert.equal(originalScore.notes.length, 4)
-  assert.equal(originalScore.layout, 'Spacious')
+  assert.equal(originalScore.layout, 'Standard')
   assert.equal(originalScore.composer, 'Test pianist')
   const exportsFor = (id) => [...mock.objects.keys()].filter((path) => path.includes('/exports/' + id + '/'))
   assert.equal(exportsFor(originalId).length, 3)
@@ -555,16 +578,22 @@ try {
   })
   await sendAudio.check()
   await page.getByRole('radio', { name: 'One instrument' }).check()
-  await page.getByRole('radio', { name: 'Intermediate' }).check()
+  await expect(adaptive).toBeChecked()
   await button('Create sheet music').click()
   if (queue) {
-    await expect(page.locator('main')).toContainText('Waiting to transcribe', { timeout: 40000 })
+    await expect(page.locator('main')).toContainText('Queued for review', {
+      timeout: 40000,
+    })
     await queue.deliver(user.id)
   }
   await expect(page).toHaveURL(scoreURL, { timeout: 45000 })
   await expect(page.locator('dialog')).toHaveCount(0)
   await expect(page.locator('aside[aria-label="Score details"]')).toContainText('4/4')
   await expect(page.locator('.info')).toContainText('Cloud review unavailable')
+  await expect(page.getByLabel('Score settings')).toContainText('Adaptive')
+  const fallback = await library.get(originalId)
+  assert.equal(fallback.score.adaptive, true)
+  assert.ok(playingLevels.includes(fallback.score.level))
   assert.equal(reservedCents(), 13)
   const [localPdf] = await Promise.all([page.waitForEvent('download'), button('PDF').click()])
   assert.equal((await readFile(await localPdf.path())).subarray(0, 4).toString(), '%PDF')
@@ -584,20 +613,45 @@ try {
     .locator('input[type=file]')
     .setInputFiles({ name: 'Recovery.mp3', mimeType: 'audio/mpeg', buffer: bytes })
   await page.getByRole('radio', { name: 'One instrument' }).check()
-  await page.getByRole('radio', { name: 'Intermediate' }).check()
+  await expect(adaptive).toBeChecked()
   await sendAudio.check()
   await page.getByLabel('Transcription method').selectOption('piano')
   await expect(page.getByRole('checkbox', { name: /uncertain passage/ })).not.toBeChecked()
   await button('Create sheet music').click()
   if (queue) {
-    await expect(page.locator('main')).toContainText('Waiting to transcribe', { timeout: 40000 })
+    await expect(page.locator('main')).toContainText('Waiting to transcribe', {
+      timeout: 40000,
+    })
+    await expect(page.locator('main')).toContainText('about 2 minutes')
+    await expect(page.locator('main [aria-current=step]')).toContainText('Detecting notes')
+    await page.evaluate(() => {
+      const state = history.state
+      history.replaceState(
+        {
+          ...state,
+          generation: {
+            ...state.generation,
+            opened: Date.now() - 185000,
+            started: Date.now() - 180000,
+          },
+        },
+        '',
+      )
+    })
+    await page.reload({ waitUntil: 'networkidle' })
+    await expect(page.locator('main')).toContainText('My Library will update when your score is ready')
+    await expect(page.locator('main')).not.toContainText('longer than expected')
+    await expect(page.getByRole('timer')).toContainText('Elapsed 3:')
     assert.equal(await library.get(originalId), undefined)
     assert.equal((await items())[0].awaitingScore, true)
     await queue.deliver(user.id, 2)
   }
   await expect(page).toHaveURL(scoreURL, { timeout: 45000 })
   await expect(page.locator('.info')).toContainText('Piano model')
-  assert.equal((await library.get(originalId)).review, 'specialist')
+  const recovered = await library.get(originalId)
+  assert.equal(recovered.review, 'specialist')
+  assert.equal(recovered.score.adaptive, true)
+  assert.ok(playingLevels.includes(recovered.score.level))
   assert.equal(reservedCents(), 13)
   assert.equal(checkout.sessions.size, 1)
   await page.unroute(modelRoute)
@@ -702,8 +756,9 @@ try {
     buffer: Buffer.concat([bytes, Buffer.alloc(8)]),
   })
   await page.getByRole('radio', { name: 'One instrument' }).check()
-  await page.getByRole('radio', { name: 'Intermediate' }).check()
+  await expect(adaptive).toBeChecked()
   await button('Create sheet music').click()
+  await expect(page.getByText('Adaptive', { exact: true })).toBeVisible()
   await button('Use 1 recording').click()
   await page.waitForURL(/\/library\/[a-f0-9-]+/, { timeout: 40000 })
   await page.goto(origin + '/pricing')

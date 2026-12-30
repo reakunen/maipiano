@@ -23,6 +23,10 @@ Parameters:
     Type: String
     Default: ''
     AllowedPattern: '(^$|arn:aws:secretsmanager:us-west-2:[0-9]{12}:secret:[a-zA-Z0-9/_+=.@-]+)'
+  ScoreReadyEmails:
+    Type: String
+    Default: '0'
+    AllowedValues: ['0', '1']
   MonthlyBudgetUsd:
     Type: Number
     Default: 90
@@ -124,6 +128,12 @@ Resources:
                   Resource: !Ref PianoModelArn
                 - !Ref AWS::NoValue
               - Effect: Allow
+                Action: ses:SendEmail
+                Resource: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/maipiano.com'
+                Condition:
+                  StringEquals:
+                    ses:FromAddress: scores@maipiano.com
+              - Effect: Allow
                 Action: [sqs:ReceiveMessage, sqs:DeleteMessage, sqs:GetQueueAttributes]
                 Resource: !GetAtt ReviewQueue.Arn
               - Effect: Allow
@@ -170,6 +180,7 @@ Resources:
         LogGroup: !Ref WorkerLogs
       Environment:
         Variables:
+          SCORE_READY_EMAILS: !Ref ScoreReadyEmails
           PIANO_MODEL_ARN: !Ref PianoModelArn
           PIANO_INFERENCE_URL: !If [UsePianoService, !Ref PianoInferenceUrl, '']
           PIANO_INFERENCE_TOKEN: !If [UsePianoService, !Sub '{{resolve:secretsmanager:${PianoTokenSecretArn}:SecretString}}', '']

@@ -402,6 +402,7 @@ export function Storefront({
     try {
       await changeLibrary(owner, {
         action: generated ? 'save' : 'import',
+        final: generated && !reviewPCM,
         item: record,
       })
       if (reviewPCM) {

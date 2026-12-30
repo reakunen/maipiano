@@ -2,6 +2,7 @@ import { paidScore } from '@/lib/transcription'
 import { account, failure, json, sameSite } from '@/lib/account'
 import { maxAudioBytes, maxStereoBytes, specialists } from '@/lib/notation'
 import { recordingTypes, playingLevels, pianoStyles, scoreLayouts } from '@/lib/score'
+import { scoreRecipient } from '@/lib/score-email'
 import { after } from 'next/server'
 import { runTranscription } from '@/worker/review'
 
@@ -50,10 +51,12 @@ const submission = z.discriminatedUnion('action', [
         title: z.string().trim().min(1).max(100),
         composer: z.string().max(100),
         recordingType: z.enum(recordingTypes).optional(),
-        level: z.enum(playingLevels),
-        style: z.enum(pianoStyles).optional(),
-        layout: z.enum(scoreLayouts).optional(),
+        level: z.enum(playingLevels).optional(),
+        adaptive: z.literal(true).optional(),
+        style: z.enum(pianoStyles).optional(), // Accepted for older clients only.
+        layout: z.enum(scoreLayouts).optional(), // Accepted for older clients only.
       })
+      .refine((seed) => !!seed.level !== !!seed.adaptive)
       .optional(),
   }),
   z.object({ action: z.literal('submit'), job: z.uuid() }),
@@ -101,7 +104,11 @@ async function queued(request: Request) {
           ? {
               ...input.processing,
               size: input.size,
-              seed: input.seed,
+              seed: input.seed && {
+                ...input.seed,
+                style: 'Original',
+                layout: 'Standard',
+              },
               live: /^[sr]k_live_/.test(process.env.STRIPE_SECRET_KEY ?? ''),
             }
           : undefined,
@@ -121,7 +128,9 @@ async function queued(request: Request) {
       return failure('GPT unavailable.', 503)
     if (!(await paidScore(owner, entry.id, entry.options?.seed ? 'model' : 'submit', job)))
       return failure('Paid score required.', 402)
-    if (!(await library.transition(job, 'uploading', 'queued'))) return failure('Job unavailable.', 409)
+    const recipient = scoreRecipient(session.user.email)
+    if (!(await library.transition(job, 'uploading', 'queued', recipient)))
+      return failure('Job unavailable.', 409)
     try {
       if (queueEnabled()) await enqueueReview(owner, job, !!entry.options)
       else

@@ -1,6 +1,6 @@
 import type { Specialist } from './notation'
 import { del, get, set, keys, createStore, promisifyRequest } from 'idb-keyval'
-import type { RecordingType, PlayingLevel, ScoreLayout, PianoStyle } from './score'
+import type { RecordingType, LevelChoice } from './score'
 import type { SampleSettings, Trim } from './transcribe'
 
 export type Draft = {
@@ -8,9 +8,7 @@ export type Draft = {
   trim?: Trim
   digest?: string
   recordingType?: RecordingType
-  level?: PlayingLevel
-  style?: PianoStyle
-  layout?: ScoreLayout
+  level?: LevelChoice
   title?: string
   composer?: string
   hybrid: boolean

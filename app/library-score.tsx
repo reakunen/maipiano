@@ -146,20 +146,18 @@ export function Transcription({ item, sidebar }: { item: Upload; sidebar?: (shee
               <RecordingFiles item={item} retry={retry} />
             </div>
             <dl className={styles.settings} aria-label="Score settings">
+              {score.adaptive && (
+                <div>
+                  <dt>Level selection</dt>
+                  <dd>Adaptive</dd>
+                </div>
+              )}
               {score.recordingType && (
                 <div>
                   <dt>Recording</dt>
                   <dd>{recordingLabels[score.recordingType]}</dd>
                 </div>
               )}
-              <div>
-                <dt>Piano style</dt>
-                <dd>{score.style ?? 'Original'}</dd>
-              </div>
-              <div>
-                <dt>PDF spacing</dt>
-                <dd>{score.layout ?? 'Standard'}</dd>
-              </div>
               <div>
                 <dt>Time signature</dt>
                 <dd>

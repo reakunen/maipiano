@@ -2,7 +2,7 @@ import type { Score } from './score'
 
 export const specialists = ['piano', 'isolate', 'arrange'] as const
 export type Specialist = (typeof specialists)[number]
-export type Seed = Pick<Score, 'title' | 'composer' | 'recordingType' | 'style' | 'level' | 'layout'>
+export type Seed = Pick<Score, 'title' | 'composer' | 'recordingType' | 'style' | 'level' | 'adaptive' | 'layout'>
 export type Processing = { specialist?: Specialist; gpt: boolean; channels: 1 | 2 }
 export type ReviewAudio = Processing & { pcm: ArrayBuffer }
 export const maxStereoBytes = Math.ceil(300.1 * 44100) * 4
@@ -10,6 +10,14 @@ export const maxStereoBytes = Math.ceil(300.1 * 44100) * 4
 export const meters = ['2/4', '3/4', '4/4', '3/8', '6/8', '9/8', '12/8'] as const
 export const sampleRate = 22050
 export const maxAudioBytes = Math.ceil(300.1 * sampleRate) * 2
+
+// A check-back estimate, not a timeout. The private model runs up to three
+// 28-second sections together. Allow for cold start and optional passage review.
+export function reviewMinutes(seconds: number, specialist?: Specialist, gpt = false) {
+  if (!specialist) return Math.max(1, Math.ceil(seconds / 45))
+  const batches = Math.ceil(seconds / (28 * 3))
+  return 1 + batches * (specialist === 'piano' ? 1 : 2) + (gpt ? 1 : 0)
+}
 
 // Make a signed 16-bit little-endian copy before the worker takes the samples.
 export function encodePCM(mono: Float32Array) {

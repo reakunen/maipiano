@@ -19,7 +19,7 @@ export function inferenceEndpoint() {
 
 // Each section owns its onsets. One second of context on either side lets
 // the detector see attacks and releases across the cut without double counting.
-async function inferSections(
+export async function inferSections(
   frames: number,
   rate: number,
   run: (offset: number, length: number) => Promise<Performance>,

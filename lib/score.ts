@@ -1,3 +1,4 @@
+// Legacy score values. New recordings use the original articulation.
 export const pianoStyles = [
   'Original',
   'Classical piano',
@@ -33,6 +34,8 @@ export const recordingLabels: Record<RecordingType, string> = {
 }
 export const playingLevels = ['Beginner', 'Intermediate', 'Advanced'] as const
 export type PlayingLevel = (typeof playingLevels)[number]
+export const levelChoices = ['Adaptive', ...playingLevels] as const
+export type LevelChoice = (typeof levelChoices)[number]
 
 /** Times and bpm are in quarter-note beats. Beats counts denominator units per measure. Velocity is normalized to [0,1]. */
 export type Score = {
@@ -41,6 +44,7 @@ export type Score = {
   recordingType?: RecordingType
   /** Level reduction applies only to playback and export. */
   level?: PlayingLevel
+  adaptive?: true
   style?: PianoStyle
   layout?: ScoreLayout
   /** Leading padding in the first bar represents a documented anacrusis. */
@@ -50,4 +54,9 @@ export type Score = {
   denominator?: 4 | 8
   fifths?: number
   notes: { pitch: number; start: number; duration: number; velocity: number; staff?: 1 | 2 }[]
+}
+
+// Share wide unstaffed chords between hands, even on one side of middle C.
+export function handSplit(low: number, high: number) {
+  return high - low > 12 ? (high + low) / 2 : 60
 }

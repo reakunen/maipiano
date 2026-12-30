@@ -6,6 +6,7 @@ import {
   CircleHelp,
   Check,
   Music2,
+  AudioWaveform,
   Download,
   LockKeyhole,
   FileMusic,
@@ -25,13 +26,8 @@ import {
   recordingTypes,
   recordingLabels,
   type RecordingType,
-  playingLevels,
-  type PlayingLevel,
-  pianoStyles,
-  pianoStyleGuide,
-  scoreLayouts,
-  type PianoStyle,
-  type ScoreLayout,
+  levelChoices,
+  type LevelChoice,
 } from '@/lib/score'
 import { catalog } from '@/lib/catalog'
 import {
@@ -144,13 +140,11 @@ function RecordingForm({
   const [checking, setChecking] = useState(false)
   const [name, setName] = useState(draft?.title ?? '')
   const [composer, setComposer] = useState(draft?.composer ?? '')
-  const [style, setStyle] = useState<PianoStyle>(draft?.style ?? 'Original')
-  const [layout, setLayout] = useState<ScoreLayout>(draft?.layout ?? 'Standard')
   const [audio, setAudio] = useState<PreparedAudio>()
   const [trim, setTrim] = useState<Trim | undefined>(draft?.trim)
   const [decodeError, setDecodeError] = useState('')
   const [recordingType, setRecordingType] = useState<RecordingType | undefined>(draft?.recordingType)
-  const [level, setLevel] = useState<PlayingLevel | undefined>(draft?.level)
+  const [level, setLevel] = useState<LevelChoice>(draft?.level ?? 'Adaptive')
   const [specialist, setSpecialist] = useState<Draft['specialist']>(
     store.specialist ? draft?.specialist : undefined,
   )
@@ -228,7 +222,7 @@ function RecordingForm({
     setReview(false)
     setSpecialist(undefined)
     setRecordingType(undefined)
-    if (file) setLevel(undefined)
+    if (file) setLevel('Adaptive')
     setFile(undefined)
     setAudio(undefined)
     setDecodeError('')
@@ -257,8 +251,6 @@ function RecordingForm({
       sample,
       title: name,
       composer,
-      style,
-      layout,
       digest: audio?.digest,
     }),
     [
@@ -272,8 +264,6 @@ function RecordingForm({
       sample,
       name,
       composer,
-      style,
-      layout,
       audio?.digest,
     ],
   )
@@ -306,7 +296,7 @@ function RecordingForm({
 
   async function run(usePlan = false) {
     if (!owner) return signIn(settings)
-    if (!file || !audio || !recordingType || !level || checking) return
+    if (!file || !audio || !recordingType || checking) return
     setError('')
     const controller = new AbortController()
     abort.current = controller
@@ -355,7 +345,7 @@ function RecordingForm({
       setChecking(false)
     }
   }
-  if (quote && file && recordingType && level && audio)
+  if (quote && file && recordingType && audio)
     return (
       <Checkout
         audio={audio}
@@ -364,8 +354,6 @@ function RecordingForm({
         composer={composer.trim()}
         recordingType={recordingType}
         level={level}
-        style={style}
-        layout={layout}
         specialist={settings.specialist}
         hybrid={settings.hybrid}
         checking={checking}
@@ -577,7 +565,7 @@ function RecordingForm({
                 <option value="piano">Solo piano</option>
               ) : (
                 <>
-                  <option value="arrange">Full song for piano</option>
+                  <option value="arrange">Full song for piano (recommended)</option>
                   <option value="isolate">Isolate the piano part</option>
                 </>
               )}
@@ -587,16 +575,17 @@ function RecordingForm({
           <small>
             {specialist
               ? 'MaiPiano processes the selected clip on its server and deletes the temporary audio after processing.'
-              : 'For a single instrument or a quick piano reduction.'}
+              : recordingType === 'mix'
+                ? 'Choose Full song for piano to separate the melody and bass on MaiPiano’s server.'
+                : 'For a single instrument or a quick piano reduction.'}
           </small>
         </div>
       )}
       <div className={offer.settings}>
-        <h2>Score settings</h2>
         <fieldset className="playing-level">
           <legend>Playing level</legend>
           <div>
-            {playingLevels.map((option, index) => (
+            {levelChoices.map((option, index) => (
               <label key={option}>
                 <input
                   type="radio"
@@ -606,11 +595,15 @@ function RecordingForm({
                   onChange={() => setLevel(option)}
                 />
                 <span>
-                  <b className="bars" aria-hidden="true">
-                    {[0, 1, 2].map((bar) => (
-                      <i key={bar} className={bar <= index ? 'lit' : ''} />
-                    ))}
-                  </b>
+                  {option === 'Adaptive' ? (
+                    <AudioWaveform size={17} aria-hidden="true" />
+                  ) : (
+                    <b className="bars" aria-hidden="true">
+                      {[0, 1, 2].map((bar) => (
+                        <i key={bar} className={bar < index ? 'lit' : ''} />
+                      ))}
+                    </b>
+                  )}
                   {option}
                 </span>
               </label>
@@ -625,40 +618,9 @@ function RecordingForm({
                   ? recordingType === 'mix'
                     ? 'Keep the full piano arrangement.'
                     : 'All detected notes and chords.'
-                  : 'Choose a playing level for this score.'}
+                  : 'We’ll choose a level based on the speed and complexity of your music.'}
           </small>
         </fieldset>
-
-        <div>
-          <label className={offer.option}>
-            Piano style
-            <select value={style} onChange={(e) => setStyle(e.target.value as PianoStyle)}>
-              {pianoStyles.map((value) => (
-                <option key={value}>{value}</option>
-              ))}
-            </select>
-            <ChevronDown size={17} aria-hidden="true" />
-          </label>
-          <small aria-live="polite">{pianoStyleGuide[style]}</small>
-        </div>
-        <div>
-          <label className={offer.option}>
-            PDF spacing
-            <select value={layout} onChange={(e) => setLayout(e.target.value as ScoreLayout)}>
-              {scoreLayouts.map((value) => (
-                <option key={value}>{value}</option>
-              ))}
-            </select>
-            <ChevronDown size={17} aria-hidden="true" />
-          </label>
-          <small>
-            {layout === 'Standard'
-              ? 'Balanced spacing for everyday playing.'
-              : layout === 'Spacious'
-                ? 'More room between notes and staves for practice marks.'
-                : 'Fit more music on each page for fewer page turns.'}
-          </small>
-        </div>
         {audioReview && (
           <div className={offer.preferences}>
             <label className="archive">
@@ -723,7 +685,7 @@ function RecordingForm({
         )}
         <button
           className="btn primary full"
-          disabled={checking || (!!file && !audio) || (!!owner && (!file || !recordingType || !level))}
+          disabled={checking || (!!file && !audio) || (!!owner && (!file || !recordingType))}
           onClick={() => run()}
         >
           <FileMusic size={18} aria-hidden="true" />

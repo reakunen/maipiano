@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { encodePCM } from '../lib/notation.ts'
+import { encodePCM, reviewMinutes } from '../lib/notation.ts'
 import { analyzeAudio } from '../lib/openai-notation.ts'
 import { musicXML } from '../lib/musicxml.ts'
 import { hybridScore } from '../lib/hybrid-score.ts'
@@ -13,6 +13,15 @@ const draft = {
 }
 const valid = { meter: '4/4', fifths: 0, bpm: 120, pickup: false, notes: [[0, 4, 67, 92, 1]] }
 const pcm = new ArrayBuffer(44100)
+
+test('check-back estimates allow for parallel model sections and optional GPT review', () => {
+  assert.equal(reviewMinutes(40), 1)
+  assert.equal(reviewMinutes(40, 'piano'), 2)
+  assert.equal(reviewMinutes(40, 'isolate'), 3)
+  assert.equal(reviewMinutes(40, 'arrange', true), 4)
+  assert.equal(reviewMinutes(84, 'arrange'), 3)
+  assert.equal(reviewMinutes(85, 'arrange'), 5)
+})
 
 test('PCM matches the inline audio format and clamps samples', () => {
   const bytes = encodePCM(new Float32Array([-2, -0.5, 0, 0.5, 1.1]))

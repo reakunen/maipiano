@@ -4,7 +4,7 @@
 
 ## Implementation status
 
-The [local CPU service](../inference/README.md), [comparison runner](../scripts/benchmark-transcription.mjs), [worker pipeline](../worker/pipeline.ts), consent controls and paid recovery are implemented behind the [pilot flags](backend.md#optional-piano-service-pilot). The browser detector and quantization code are shared with the runner. The flow below describes the longer-term target.
+The [local CPU service](../inference/README.md), [comparison runner](../scripts/benchmark-transcription.mjs), [worker pipeline](../worker/pipeline.ts), consent controls and paid recovery are implemented behind the [pilot flags](backend.md#optional-piano-service-pilot). The runner shares browser detection and quantization with the app. Its Intermediate arrangement route also runs the worker’s [mixed recording pass](../lib/mix.ts) on eligible clips. The [duration model](../scripts/train-rhythm.mjs) uses only note timing from public-domain scores. Training an audio detector or learning arrangements from paired recordings and scores remains future work. The flow below describes the longer-term target.
 
 The pilot uses a 44.1 kHz selection, Kong piano detection, optional Demucs six-source separation, pYIN for vocals and bass, and a beat-aligned score adapter. It handles a single meter and BPM. One optional GPT request can check pitches in a ten-second window with up to one second of context on each side. The selection uses the weakest onset activation. Coverage and reach checks are heuristics. Passing them does not establish transcription accuracy. The service returns pedal intervals but the printed adapter does not yet use them.
 

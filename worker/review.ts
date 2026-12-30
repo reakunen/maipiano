@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { collection } from '../lib/collection'
 import { maxAudioBytes } from '../lib/notation'
+import { notifyScoreReady } from '../lib/score-email'
+import { resolveLevel } from '../lib/adaptive-level'
 import { runPipeline } from './pipeline'
 import { jobAuthorized, recoveryWrites } from '../lib/job-access'
 import { readPCM, removeObject, reviewAudioKey } from '../lib/storage'
@@ -37,6 +39,7 @@ export async function runTranscription(owner: string, job: string) {
     if (!(await library.jobEntry(job))) await removeObject(key)
     return
   }
+  let ready = false
   try {
     // Jobs start with the original, unadjusted detector score.
     if (item.score.bpm < 50 || item.score.bpm > 175) return
@@ -45,20 +48,23 @@ export async function runTranscription(owner: string, job: string) {
     const started = Date.now()
     const result = await runPipeline(pcm, item.score, options, key).catch(() => undefined)
     if (!result) {
+      ready = !options?.seed && (!authorized || (await authorized()))
       console.info('MAIPIANO_TRANSCRIPTION_FALLBACK', options?.specialist ?? 'gpt')
       return
     }
     const published = await library.completeReview(
       job,
-      { ...item, score: result.score, detectedTempo: result.score.bpm },
+      { ...item, score: resolveLevel(result.score), detectedTempo: result.score.bpm },
       result.outcome,
       authorized,
       options?.seed ? () => recoveryWrites(owner, item.id, job, options.live) : undefined,
     )
+    ready = published
     if (published) console.info('MAIPIANO_TRANSCRIPTION_COMPLETED', result.outcome, Date.now() - started)
   } finally {
     await library.transition(job, 'processing', 'unavailable')
     await removeObject(key)
+    if (ready) await notifyScoreReady(owner, entry.id, entry.recipient)
   }
 }
 

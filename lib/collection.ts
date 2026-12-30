@@ -16,12 +16,14 @@ import {
 } from './storage'
 export type JobOptions = Processing & { size: number; live: boolean; seed?: Seed }
 type Job = {
+  recipient?: string
   options?: JobOptions
   id: string
   state: 'uploading' | 'queued' | 'processing'
   at: number
 }
 type Entry = {
+  noticeClaimed?: boolean
   job?: Job
   review?: ReviewState
   id: string
@@ -84,7 +86,7 @@ export function collection(user: string) {
       (row) => row.file || reviewState(row) === 'unavailable' || (row.job && row.job.state !== 'uploading'),
     )
     return {
-      items: visible.slice(offset, offset + 100).map(({ file, job, ...item }) => ({
+      items: visible.slice(offset, offset + 100).map(({ file, job, noticeClaimed: _private, ...item }) => ({
         ...item,
         ...(!file ? { awaitingScore: true } : {}),
         review: reviewState({ ...item, job, file }),
@@ -185,6 +187,7 @@ export function collection(user: string) {
             file,
             revision,
             audioExt: old?.audioExt,
+            noticeClaimed: old?.noticeClaimed,
           }
           data.items = [entry, ...data.items.filter((row) => row.id !== id)]
           return true
@@ -267,7 +270,12 @@ export function collection(user: string) {
     return job
   }
 
-  async function transition(job: string, from: Job['state'], to: 'queued' | 'processing' | 'unavailable') {
+  async function transition(
+    job: string,
+    from: Job['state'],
+    to: 'queued' | 'processing' | 'unavailable',
+    recipient?: string,
+  ) {
     return update(({ items }) => {
       const row = items.find((x) => x.job?.id === job)
       if (!row?.job || row.job.state !== from) return false
@@ -276,6 +284,7 @@ export function collection(user: string) {
         delete row.job
       } else {
         row.job = { ...row.job, state: to, at: Date.now() }
+        if (to === 'queued' && recipient) row.job.recipient = recipient
       }
       return true
     })
@@ -283,7 +292,24 @@ export function collection(user: string) {
 
   async function jobEntry(job: string) {
     const row = (await read()).items.find((x) => x.job?.id === job)
-    return row && { id: row.id, state: reviewState(row), options: row.job?.options, created: row.created }
+    return (
+      row && {
+        id: row.id,
+        state: reviewState(row),
+        options: row.job?.options,
+        recipient: row.job?.recipient,
+        created: row.created,
+      }
+    )
+  }
+
+  async function claimNotice(id: string, revision: string) {
+    return update(({ items }) => {
+      const row = items.find((item) => item.id === id)
+      if (!row?.file || row.revision !== revision || row.job || row.noticeClaimed) return false
+      row.noticeClaimed = true
+      return true
+    })
   }
 
   async function completeReview(
@@ -308,5 +334,6 @@ export function collection(user: string) {
     transition,
     jobEntry,
     completeReview,
+    claimNotice,
   }
 }

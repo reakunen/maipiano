@@ -1,3 +1,5 @@
+import { after } from 'next/server'
+import { notifyScoreReady, scoreRecipient } from '@/lib/score-email'
 import { finishPlanScore } from '@/lib/membership'
 import { isDeepStrictEqual } from 'node:util'
 import { paidScore } from '@/lib/transcription'
@@ -24,7 +26,7 @@ const action = z.discriminatedUnion('action', [
     piece: z.string().refine((s) => catalog.some((p) => p.id === s)),
     active: z.boolean(),
   }),
-  z.object({ action: z.literal('save'), item: document }),
+  z.object({ action: z.literal('save'), item: document, final: z.boolean().optional() }),
   z.object({ action: z.literal('import'), item: document }),
   z.object({ action: z.literal('delete'), id }),
   z.object({ action: z.literal('download'), id }),
@@ -78,21 +80,34 @@ export async function POST(request: Request) {
         return json({ ok: true, count: likes?.[input.piece] })
       }
       case 'save':
-      case 'import':
+      case 'import': {
         // Imported notation and editor copies don't initiate audio detection or AI review.
         if (input.action === 'save' && !(await paidScore(session.user.id, input.item.id, 'save')))
           return failure('Payment required.', 402)
-        if (input.action === 'import') input.item.review = undefined
+        const item =
+          input.action === 'save'
+            ? { ...input.item, score: { ...input.item.score, layout: 'Standard' as const } }
+            : { ...input.item, review: undefined }
         if (input.item.reference && !referenceURL(input.item.reference))
           return failure('Invalid reference.', 400)
         // Only the worker may replace a draft. The editor always creates a new copy.
-        if (!(await library.create(input.item))) {
+        if (!(await library.create(item))) {
           const saved = await library.get(input.item.id)
-          if (!saved || !isDeepStrictEqual(saved.score, input.item.score))
+          // An identical retry from an older client may predate standard spacing.
+          if (
+            !saved ||
+            (!isDeepStrictEqual(saved.score, item.score) && !isDeepStrictEqual(saved.score, input.item.score))
+          )
             return failure('This score is read-only. Save a copy instead.', 409)
         }
-        if (input.action === 'save') await finishPlanScore(session.user.id, input.item.id)
+        if (input.action === 'save') {
+          await finishPlanScore(session.user.id, input.item.id)
+          // A browser draft with a pending cloud pass is not the final score.
+          const recipient = input.final && scoreRecipient(session.user.email)
+          if (recipient) after(() => notifyScoreReady(session.user.id, input.item.id, recipient))
+        }
         break
+      }
       case 'delete':
         await library.remove(input.id)
         break

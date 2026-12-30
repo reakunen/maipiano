@@ -1,4 +1,4 @@
-import type { Score } from './score'
+import { handSplit, type Score } from './score'
 
 type Note = Score['notes'][number]
 type Staff = 1 | 2
@@ -91,7 +91,7 @@ function reduceScore(source: Score): Score {
     // wide intervals between hands even if both notes lie above middle C.
     const low = group[0].pitch
     const high = group[group.length - 1].pitch
-    const split = high - low > 12 ? (high + low) / 2 : 60
+    const split = handSplit(low, high)
     const upper: Note[] = []
     const lower: Note[] = []
     for (const n of group) {
@@ -113,7 +113,7 @@ function reduceScore(source: Score): Score {
   return { ...score, notes: notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch) }
 }
 
-// Apply articulation after the hand reduction. Only shorten held notes,
+// Honor articulation on previously saved scores after hand reduction. Only shorten held notes,
 // keeping all detected pitches, rests, attacks and the original score intact.
 export function arrangeScore(source: Score): Score {
   const score = reduceScore(source)

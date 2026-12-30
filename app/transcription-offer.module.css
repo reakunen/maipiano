@@ -324,21 +324,18 @@
 }
 .settings {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, 1fr);
-  gap: 20px 24px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
   margin-top: var(--section-gap);
-}
-.settings h2 {
-  grid-column: 1 / -1;
-  margin: 0;
-  font-size: 32px;
 }
 .settings :global(.playing-level) {
   margin: 0;
 }
 .settings :global(.playing-level) div {
-  gap: 8px;
-  margin: 8px 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 8px;
 }
 .settings :global(.playing-level) span {
   min-height: 44px;
@@ -465,25 +462,11 @@
   }
 }
 @media (max-width: 1100px) {
-  .settings {
-    column-gap: 16px;
-  }
-  .settings :global(.playing-level) span {
-    font-size: 13px;
-    gap: 4px;
-  }
   .submit {
     gap: 16px;
   }
 }
 @media (max-width: 960px) {
-  .settings {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 16px;
-  }
-  .settings :global(.playing-level) {
-    grid-column: 1 / -1;
-  }
   .formats {
     display: none;
   }
@@ -540,9 +523,13 @@
     gap: 4px;
   }
 
+  .settings :global(.playing-level) div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
   .settings :global(.playing-level) span {
-    flex-direction: column;
-    padding-block: 8px;
+    gap: 7px;
+    font-size: 14px;
   }
   .submit {
     grid-template-columns: minmax(0, 1fr);
@@ -558,7 +545,6 @@
   .labels input {
     text-overflow: ellipsis;
   }
-  .settings,
   .labels {
     column-gap: 12px;
   }
@@ -575,9 +561,7 @@
   .option svg {
     right: 6px;
   }
-  .settings :global(.playing-level) span {
-    font-size: 12px;
-  }
+
   .replace,
   .exportClip {
     padding: 8px;
@@ -594,7 +578,6 @@
   .labels input {
     text-overflow: ellipsis;
   }
-  .settings,
   .labels {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -823,6 +806,7 @@
   border: 0;
   margin: var(--section-gap) 0 0;
 }
+.settings :global(.playing-level) legend,
 .sources legend {
   padding: 0;
   margin-bottom: 16px;
@@ -899,6 +883,7 @@
     padding: 12px;
     gap: 12px;
   }
+  .settings :global(.playing-level) legend,
   .sources legend {
     font-size: 29px;
   }

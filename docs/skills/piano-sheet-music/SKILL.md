@@ -11,6 +11,8 @@ If the requester hasn't specified a level, ask “Which version would you like t
 
 Identify the exact source and passage. If missing, ask for it alongside the level. Work from supplied files, authorized recordings or an identified public-domain score or edition at least 95 years old. Treat streaming links as references. Preserve rests and genuine gaps. Ask for missing material when necessary. Never fill a gap from memory or invent accompaniment, notes, fingering, pedal, dynamics or ornamentation.
 
+In the MaiPiano transcription form, default new recordings to Adaptive. When Adaptive is selected, use the detected note speed, chord size and hand movement to select one of the three levels below. Keep the user’s explicit level when provided.
+
 ## Prepare a playable reduction
 
 Keep an immutable copy of the source events. Build each edition from it independently. Preserve the key, meter, pickup, phrasing, essential rhythm and recognizable melody. Prefer documented score markings over estimates. If major/minor is ambiguous, use the supported key signature without claiming a mode.
@@ -21,9 +23,9 @@ Keep an immutable copy of the source events. Build each edition from it independ
 
 For audio, review noisy detections, pedal echoes, octave duplicates, hand assignment, tempo doubling and pickup alignment. Keep ambiguous passages identifiable for the requester outside the printed score. Tell them when the output is an automated estimate.
 
-## Apply the requested piano style
+## Preserve the articulation of saved scores
 
-Offer the style separately from playing level. Use Original unless the pianist chooses a treatment. Analyze tempo, key and meter from the source before applying the style. Apply it once to a fresh level reduction. Keep pitches, onset times, hand assignments, meter and genuine silence intact. Shape the balance with playback velocity and shorten releases only where supported. Never invent a bass pattern, swing subdivision, chord, ornament or performance marking to suggest a genre.
+Use Original for all new MaiPiano transcriptions. Do not prompt for piano style. Honor stored treatments only when playing, editing or exporting older scores. Analyze tempo, key and meter from the source before applying the style. Apply it once to a fresh level reduction. Keep pitches, onset times, hand assignments, meter and genuine silence intact. Shape the balance with playback velocity and shorten releases only where supported. Never invent a bass pattern, swing subdivision, chord, ornament or performance marking to suggest a genre.
 
 - **Original** — Keep the timing and dynamics of the detected notes.
 - **Classical piano** — Bring out the upper melody and soften the accompaniment.
@@ -37,7 +39,7 @@ Offer the style separately from playing level. Use Original unless the pianist c
 
 Treat the highest simultaneous right-hand note as the melody. Use the recorded pulse for accents and count dotted-quarter pulses in compound eighth-note meters. With a sparse source, let the treatment remain subtle. Compare the styled edition with Original at the same level and check that shortened releases leave correctly notated rests in both staves.
 
-When adding or changing a MaiPiano style, update the style list and guidance in `lib/score.ts`, its treatment in `lib/arrangement.ts`, and this guide together. Verify the same choices in Transcribe and Adjust score. Run the arrangement tests before shipping.
+When adding or changing a MaiPiano style, update the style list and guidance in `lib/score.ts`, its treatment in `lib/arrangement.ts`, and this guide together. Verify that previously styled scores still play as saved. Run the arrangement tests before shipping.
 
 ## Engrave and verify
 

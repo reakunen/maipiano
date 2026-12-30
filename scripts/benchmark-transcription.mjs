@@ -3,12 +3,16 @@ import { dirname, resolve } from 'node:path'
 import * as tf from '@tensorflow/tfjs'
 import { z } from 'zod'
 import { detect } from '../lib/detection.ts'
-import { infer, inferenceEndpoint } from '../lib/specialist.ts'
+import { infer, inferenceEndpoint, inferSections } from '../lib/specialist.ts'
+import { clarifyMix } from '../lib/mix.ts'
 import { scorePerformance } from '../lib/performance.ts'
 import { specialists } from '../lib/notation.ts'
 import { quantize } from '../lib/quantize.ts'
 import { pianoReduction } from '../lib/recording-type.ts'
 import { arrangeScore } from '../lib/arrangement.ts'
+import { levelSettings, resolveLevel } from '../lib/adaptive-level.ts'
+import { levelChoices } from '../lib/score.ts'
+import { compare, scoreMetrics } from './score-metrics.mjs'
 
 const endpoint = inferenceEndpoint()?.endpoint
 if (!endpoint || endpoint.hostname !== '127.0.0.1')
@@ -22,9 +26,12 @@ const spec = z
       file: z.string(),
       channels: z.union([z.literal(1), z.literal(2)]),
       route: z.enum(specialists),
+      level: z.enum(levelChoices).default('Adaptive'),
+      scoreOffsetSeconds: z.number().nonnegative().default(0),
       notes: z
         .array(
           z.object({
+            staff: z.union([z.literal(1), z.literal(2)]).optional(),
             pitch: z.int().min(21).max(108),
             start: z.number().nonnegative(),
             duration: z.number().positive(),
@@ -43,7 +50,14 @@ function probes() {
         phase = 2 * Math.PI * 440 * 2 ** ((pitch - 69) / 12) * t
       out[i + 11025] = 12000 * Math.exp(-3 * t) * (Math.sin(phase) + 0.25 * Math.sin(2 * phase))
     }
-    return { pcm: out.buffer, channels: 1, route: 'piano', notes: [{ pitch, start: 0.25, duration: 1 }] }
+    return {
+      pcm: out.buffer,
+      channels: 1,
+      route: 'piano',
+      level: 'Adaptive',
+      scoreOffsetSeconds: 0.25,
+      notes: [{ pitch, start: 0.25, duration: 1 }],
+    }
   })
 }
 const cases = manifest === '--synthetic' ? probes() : spec.parse(JSON.parse(await readFile(manifest, 'utf8')))
@@ -56,32 +70,6 @@ const model = tf.loadGraphModel('https://local.invalid/model.json', {
   },
 })
 await model
-// Ordered one-to-one matches per key, with 50 ms onset tolerance.
-function compare(reference, detected) {
-  const keys = new Map()
-  for (const note of [...detected].sort((a, b) => a.start - b.start)) {
-    if (!keys.has(note.pitch)) keys.set(note.pitch, [])
-    keys.get(note.pitch).push(note)
-  }
-  let hits = 0,
-    offsets = 0
-  for (const n of reference.slice().sort((a, b) => a.start - b.start)) {
-    const q = keys.get(n.pitch)
-    while (q?.length && q[0].start < n.start - 0.05) q.shift()
-    if (q?.length && q[0].start <= n.start + 0.05) {
-      const hit = q.shift()
-      hits++
-      if (Math.abs(hit.start + hit.duration - n.start - n.duration) <= Math.max(0.05, n.duration * 0.2))
-        offsets++
-    }
-  }
-  return {
-    precision: hits / (detected.length || 1),
-    recall: hits / reference.length,
-    onsetF1: (2 * hits) / (reference.length + detected.length),
-    offsetF1: (2 * offsets) / (reference.length + detected.length),
-  }
-}
 const reports = []
 for (const [index, c] of cases.entries()) {
   const pcm = c.pcm ?? new Uint8Array(await readFile(resolve(dirname(manifest), c.file))).buffer
@@ -89,6 +77,7 @@ for (const [index, c] of cases.entries()) {
   if (
     !Number.isInteger(frames) ||
     frames < 1 ||
+    c.scoreOffsetSeconds >= frames / 44100 ||
     frames > 44100 * 300 ||
     c.notes.some((n) => n.start + n.duration > frames / 44100 + 0.05)
   )
@@ -99,35 +88,59 @@ for (const [index, c] of cases.entries()) {
     for (let j = 0; j < 2 * c.channels; j++) sum += source[i * 2 * c.channels + j]
     return sum / (65536 * c.channels)
   })
-  for (const method of ['basic', c.route]) {
+  const seed = { title: 'Benchmark', composer: '', ...levelSettings(c.level) }
+  const mix = c.route === 'arrange'
+  for (const detector of ['basic', c.route]) {
     const start = performance.now()
-    let events = [],
-      printed = 0
+    let raw
     try {
-      const seed = { title: 'Benchmark', composer: '', level: 'Intermediate' }
-      let score
-      if (method === 'basic') {
-        events = await detect(mono, model, () => {})
-        score = { ...seed, ...quantize(events) }
-        if (c.route !== 'piano') score.notes = pianoReduction(score.notes)
-      } else {
-        const p = await infer(pcm, c.route, 44100, c.channels)
-        events = p.notes
-        if (events.length) score = scorePerformance(seed, p, c.route === 'arrange')
-      }
-      if (score) printed = arrangeScore(score).notes.length
+      const stride = 2 * c.channels
+      raw =
+        detector === 'basic'
+          ? { notes: await detect(mono, model, () => {}) }
+          : await inferSections(frames, 44100, (offset, length) =>
+              infer(pcm.slice(offset * stride, (offset + length) * stride), c.route, 44100, c.channels),
+            )
     } catch (e) {
-      console.error('Case', index, method, 'failed', e.name)
+      console.error('Case', index, detector, 'failed', e.name)
       process.exitCode = 1
     }
-    reports.push({
-      index,
-      goal: c.route,
-      method,
-      seconds: (performance.now() - start) / 1000,
-      printed,
-      ...compare(c.notes, events),
-    })
+    const detectorMs = performance.now() - start
+    const detection = compare(c.notes, raw?.notes ?? [])
+    // Use identical detector events for both versions of the mix arrangement.
+    const methods = detector === 'arrange' ? ['arrange-raw', 'arrange'] : [detector]
+    for (const method of methods) {
+      const beforeScore = performance.now()
+      let printed
+      if (raw?.notes.length) {
+        try {
+          let score
+          if (method === 'basic') {
+            score = { ...seed, ...quantize(raw.notes) }
+            if (c.route !== 'piano') score.notes = pianoReduction(score.notes)
+          } else {
+            const performance =
+              method === 'arrange' && c.level !== 'Advanced' ? clarifyMix(raw, pcm, c.channels) : raw
+            score = scorePerformance(seed, performance, mix)
+          }
+          printed = arrangeScore(resolveLevel(score))
+        } catch (e) {
+          console.error('Case', index, method, 'failed', e.name)
+          process.exitCode = 1
+        }
+      }
+      reports.push({
+        index,
+        goal: c.route,
+        method,
+        requestedLevel: c.level,
+        resolvedLevel: printed?.level,
+        seconds: (detectorMs + performance.now() - beforeScore) / 1000,
+        printed: printed?.notes.length ?? 0,
+        ...detection,
+        score: scoreMetrics(c.notes, printed, c.scoreOffsetSeconds),
+      })
+    }
   }
 }
 console.log(JSON.stringify({ synthetic: manifest === '--synthetic', reports }, null, 2))

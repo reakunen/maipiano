@@ -1,6 +1,7 @@
 import { analyzeAudio, checkPassage, ReviewRejected } from '../lib/openai-notation'
 import { reserveReview } from '../lib/review-budget'
 import { infer } from '../lib/specialist'
+import { clarifyMix } from '../lib/mix'
 import { scorePerformance } from '../lib/performance'
 import { applyCorrections, passage, safeRevision } from '../lib/passage'
 import type { JobOptions } from '../lib/collection'
@@ -36,8 +37,9 @@ function mono22(pcm: ArrayBuffer, channels: 1 | 2) {
 
 export async function runPipeline(pcm: ArrayBuffer, draft: Score, opts?: JobOptions, key?: string) {
   if (opts?.specialist) {
-    const performance = await infer(pcm, opts.specialist, 44100, opts.channels, key)
+    const raw = await infer(pcm, opts.specialist, 44100, opts.channels, key)
     const mix = opts.specialist === 'arrange'
+    const performance = mix && (draft.adaptive || draft.level !== 'Advanced') ? clarifyMix(raw, pcm, opts.channels) : raw
     const score = scorePerformance(draft, performance, mix)
     // The isolated piano can legitimately cover just part of a recording.
     if (opts.specialist !== 'isolate') {

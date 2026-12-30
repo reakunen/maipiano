@@ -13,6 +13,7 @@ export const scoreSchema = z
     title: z.string().trim().min(1).max(100),
     recordingType: z.enum(recordingTypes).optional(),
     level: z.enum(playingLevels).optional(),
+    adaptive: z.literal(true).optional(),
     style: z.enum(pianoStyles).optional(),
     layout: z.enum(scoreLayouts).optional(),
     pickup: z.boolean().optional(),

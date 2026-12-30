@@ -3,18 +3,27 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useEffectEvent, useState, type CSSProperties } from 'react'
-import { ArrowRight, Check, CircleAlert } from 'lucide-react'
+import { ArrowRight, Check, CircleAlert, Clock3, Ellipsis } from 'lucide-react'
 import { useShop } from './shop-context'
 import { checkTranscription, clearDraft, discardProgress, restoreDraft } from '@/lib/transcription-checkout'
 import { prepareAudio, selectedSamples, transcribe } from '@/lib/transcribe'
-import { encodePCM, sampleRate, queueRecording, specialistAudio, type ReviewAudio } from '@/lib/notation'
+import {
+  encodePCM,
+  reviewMinutes,
+  sampleRate,
+  queueRecording,
+  specialistAudio,
+  type ReviewAudio,
+} from '@/lib/notation'
 import { pendingReview, time, title } from '@/lib/library'
+import { levelSettings, resolveLevel } from '@/lib/adaptive-level'
 import { referenceURL } from '@/lib/reference'
 import styles from './generation.module.css'
 
 type Task = {
   id: string
   seconds: number
+  minutes?: number
   hybrid: boolean
   title: string
   monthly?: boolean
@@ -34,15 +43,46 @@ function Piano() {
   )
 }
 
+const steps = ['File received', 'Listening', 'Detecting notes', 'Creating score']
+
+function GenerationSteps({ current }: { current: number }) {
+  return (
+    <ol className={styles.steps} aria-label="Transcription progress">
+      {steps.map((label, index) => {
+        const complete = index < current
+        const active = index === current
+        return (
+          <li
+            key={label}
+            aria-current={active ? 'step' : undefined}
+            data-complete={complete}
+            aria-label={complete ? label + ', complete' : label}
+          >
+            <span className={styles.marker} aria-hidden="true">
+              {complete ? <Check size={18} /> : active ? <Ellipsis size={20} /> : index + 1}
+            </span>
+            {label}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
 export function GenerationView() {
   const router = useRouter()
   const { store, ready, generate, track, uploads, syncing, failed } = useShop()
   const owner = store.user?.id
   const [task, setTask] = useState<Task>()
   const [progress, setProgress] = useState(0)
-  const [submitted, setSubmitted] = useState(false)
+  const [phase, setPhase] = useState<'checking' | 'listening' | 'detecting' | 'saving' | 'recovering'>(
+    'checking',
+  )
+  const [startedAt, setStartedAt] = useState(0)
+  const [submittedAt, setSubmittedAt] = useState(0)
+  const submitted = submittedAt > 0
   const [error, setError] = useState('')
-  const [elapsed, setElapsed] = useState(0)
+  const [now, setNow] = useState(0)
   const save = useEffectEvent(generate)
   const watch = useEffectEvent(track)
   const row = uploads.find((item) => item.id === task?.id)
@@ -56,42 +96,50 @@ export function GenerationView() {
     const controller = new AbortController()
     const { signal } = controller
     async function start(user: string) {
+      const opened = Date.now()
+      setStartedAt(opened)
       const resume = new URLSearchParams(location.search).get('score')
       if (resume) {
         // This ID only selects a status from the authenticated user's library.
         const saved = history.state?.generation
         const seconds = saved?.id === resume && Number.isFinite(saved.seconds) ? saved.seconds : 0
-        setTask({ id: resume, seconds, title: '', hybrid: false, resumed: true })
-        setSubmitted(true)
+        const minutes = saved?.id === resume && Number.isFinite(saved.minutes) ? saved.minutes : undefined
+        setTask({ id: resume, seconds, minutes, title: '', hybrid: false, resumed: true })
+        if (saved?.id === resume && Number.isFinite(saved.opened)) setStartedAt(saved.opened)
+        setSubmittedAt(saved?.id === resume && Number.isFinite(saved.started) ? saved.started : opened)
         return
       }
       const draft = await restoreDraft(user, true)
       signal.throwIfAborted()
       if (!draft?.file || !draft.level || !draft.digest)
         throw new Error('Select the same file again to continue with your purchase.')
+      setPhase('listening')
       const audio = await prepareAudio(draft.file, signal)
       if (audio.digest !== draft.digest) throw new Error('Select the original recording to continue.')
       const grant = await checkTranscription(user, audio.digest, false, signal)
       signal.throwIfAborted()
       if (!('id' in grant)) throw new Error('We couldn’t verify payment yet. Try again in a moment.')
+      const selection = levelSettings(draft.level)
       const samples = selectedSamples(audio.mono, draft.trim)
       const hybrid = !!draft.hybrid && !!store.audioReview && (!draft.specialist || !!store.specialist)
       const seconds = samples.length / sampleRate
+      const specialist = store.specialist ? draft.specialist : undefined
+      const minutes = grant.existing ? undefined : reviewMinutes(seconds, specialist, hybrid)
       setTask({
         id: grant.id,
         monthly: grant.monthly,
         seconds,
+        minutes,
         digest: audio.digest,
         title: draft.title || draft.file.name,
         hybrid: !!draft.hybrid || !!draft.specialist,
       })
       if (!grant.existing) {
-        const specialist = store.specialist ? draft.specialist : undefined
+        setPhase('detecting')
         let local
         try {
           local = await transcribe(draft.file.name, samples, grant.id, setProgress, signal, {
             sample: draft.sample && draft.trim?.start ? { ...draft.sample, pickupOffset: 0 } : draft.sample,
-            level: draft.level,
             recordingType: draft.recordingType,
           })
         } catch (error) {
@@ -99,7 +147,7 @@ export function GenerationView() {
           if (!store.recovery || (!hybrid && !specialist)) throw error
         }
         signal.throwIfAborted()
-        setProgress(1)
+        setPhase(local ? 'saving' : 'recovering')
         let input: ReviewAudio | undefined
         if (specialist) {
           try {
@@ -114,21 +162,18 @@ export function GenerationView() {
           await queueRecording(grant.id, user, input, {
             title: draft.title?.trim() || draft.file.name.slice(0, 100),
             composer: draft.composer?.trim() || '',
-            style: draft.style,
-            layout: draft.layout,
-            level: draft.level,
+            ...selection,
             recordingType: draft.recordingType,
           })
           signal.throwIfAborted()
           await watch(grant.id, user)
         } else {
-          const score = {
+          const score = resolveLevel({
             ...local,
+            ...selection,
             title: draft.title?.trim() || local.title,
             composer: draft.composer?.trim() || '',
-            style: draft.style,
-            layout: draft.layout,
-          }
+          })
           await save(
             {
               id: grant.id,
@@ -143,12 +188,13 @@ export function GenerationView() {
         }
         signal.throwIfAborted()
       }
+      const started = Date.now()
       history.replaceState(
-        { generation: { id: grant.id, seconds, started: Date.now() } },
+        { generation: { id: grant.id, seconds, minutes, opened, started } },
         '',
         '?score=' + encodeURIComponent(grant.id),
       )
-      setSubmitted(true)
+      setSubmittedAt(started)
     }
     start(owner).catch((reason) => {
       if (!signal.aborted)
@@ -173,15 +219,6 @@ export function GenerationView() {
     return () => window.removeEventListener('beforeunload', warn)
   }, [busy, error, owner])
 
-  useEffect(() => {
-    if (!pending || busy) return
-    const start = history.state?.generation?.started ?? Date.now()
-    const update = () => setElapsed(Math.max(0, Math.floor((Date.now() - start) / 60000)))
-    update()
-    const timer = setInterval(update, 15000)
-    return () => clearInterval(timer)
-  }, [pending, busy])
-
   const problem =
     error ||
     (ready && !owner
@@ -200,33 +237,47 @@ export function GenerationView() {
     if (destination) router.replace(destination)
   }, [destination, router])
 
-  const minutes = Math.max(1, Math.ceil((task?.seconds ?? 0) / 45))
-  const stage = !task
-    ? 'Checking your recording'
-    : done
-      ? 'Opening your score'
-      : !busy
-        ? row?.review === 'queued'
-          ? 'Waiting to transcribe'
-          : 'Writing your score'
-        : progress < 1
-          ? 'Finding the notes'
-          : task.hybrid
-            ? 'Sending your selection'
-            : 'Preparing your files'
+  useEffect(() => {
+    if (!startedAt || problem || done) return
+    const update = () => setNow(Date.now())
+    update()
+    const timer = setInterval(update, 1000)
+    return () => clearInterval(timer)
+  }, [startedAt, problem, done])
+
+  const elapsed = Math.max(0, Math.floor((now - startedAt) / 1000))
+  const waitMinutes = submitted ? Math.max(0, Math.floor((now - submittedAt) / 60000)) : 0
+  const remaining = (task?.minutes ?? 0) - waitMinutes
+  // A queued recovery has no detected notes until the server produces a score.
+  function status(): [number, string] {
+    if (done) return [steps.length, 'Opening your score']
+    if (submitted) {
+      if (row?.review === 'queued') return awaiting ? [2, 'Waiting to transcribe'] : [3, 'Queued for review']
+      return awaiting ? [2, 'Analyzing your recording'] : [3, 'Refining your score']
+    }
+    switch (phase) {
+      case 'checking':
+        return [0, 'Checking your recording']
+      case 'listening':
+        return [1, 'Preparing your audio']
+      case 'detecting':
+        return [2, 'Finding the notes']
+      case 'recovering':
+        return [2, 'Sending your selection']
+      case 'saving':
+        return [3, task?.hybrid ? 'Sending your selection' : 'Preparing your files']
+    }
+  }
+  const [step, stage] = status()
   const message =
     problem ||
     (done
       ? 'Saved to My Library.'
       : busy
         ? 'Keep this tab open while we prepare your recording.'
-        : !task?.seconds
-          ? 'You can close this tab and check My Library later.'
-          : elapsed >= minutes
-            ? 'This is taking longer than expected. You can close this tab and check My Library later.'
-            : 'You can close this tab. Check My Library in about ' +
-              (minutes - elapsed) +
-              (minutes - elapsed === 1 ? ' minute.' : ' minutes.'))
+        : remaining > 0
+          ? `You can close this tab. Check My Library in about ${remaining} ${remaining === 1 ? 'minute' : 'minutes'}.`
+          : 'You can close this tab. My Library will update when your score is ready.')
 
   return (
     <section className={styles.page} data-active={!problem && !done}>
@@ -248,11 +299,19 @@ export function GenerationView() {
         {task?.seconds ? ' · ' + time(task.seconds) : ''}
       </p>
       <Piano />
-      {!problem && !done && (
-        <div className={styles.progress}>
-          <strong role="status">{stage}</strong>
-          {progress > 0 && progress < 1 && <span>{Math.floor(progress * 100)}%</span>}
-        </div>
+      {!problem && (
+        <>
+          <GenerationSteps current={step} />
+          <div className={styles.progress}>
+            <strong role="status">{stage}</strong>
+            {phase === 'detecting' && progress > 0 && progress < 1 && (
+              <span>{Math.floor(progress * 100)}%</span>
+            )}
+            <span className={styles.elapsed} role="timer">
+              <Clock3 size={15} aria-hidden="true" /> Elapsed {time(elapsed)}
+            </span>
+          </div>
+        </>
       )}
       <p className={styles.message} role={problem ? 'alert' : undefined}>
         {message}

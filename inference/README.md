@@ -39,10 +39,14 @@ kill "$piano_pid"
 The synthetic smoke test uses three isolated decaying tones. Each manifest entry for real evaluation needs explicit authorization, a path relative to the manifest for headerless signed little-endian 16-bit PCM at 44,100 Hz, channel count (1 or 2, interleaved), a route (`piano`, `arrange` or `isolate`) and time-aligned reference notes. A minimal example for one calibration pulse follows.
 
 ```json
-[{"authorized":true,"file":"pulse.pcm","channels":1,"route":"piano","notes":[{"pitch":60,"start":0.25,"duration":1}]}]
+[{"authorized":true,"file":"pulse.pcm","channels":1,"route":"piano","level":"Adaptive","scoreOffsetSeconds":0.25,"notes":[{"pitch":60,"start":0.25,"duration":1,"staff":1}]}]
 ```
 
-Both detectors receive the same selection. The Node baseline uses the browser's detector on a simple downsample rather than the browser's Web Audio decoder. Each report includes elapsed seconds, printed note count at Intermediate and raw detector metrics. Exact MIDI pitch and onset within 50 ms match once per reference. Offset F1 additionally requires release within 50 ms or 20% of reference duration, whichever is greater. Empty detections count as misses. Timing includes quantization and loading any lazy model weights. These metrics cannot evaluate the usefulness of an arrangement. For mixed tracks use role-specific references and a blind listening and editing review as described in the [pilot plan](../docs/transcription-architecture.md).
+Use seconds from the start of the trimmed audio for all note starts and durations. The optional `scoreOffsetSeconds` places beat zero of the printed score on that clock. It defaults to zero. If a reference MIDI starts on beat zero after an audio lead-in, add that lead-in to each reference start and use it as the offset for all methods. Keep the same alignment throughout the clip. Choose `Beginner`, `Intermediate` or `Advanced` to compare a fixed level with a matching reference. The default `Adaptive` evaluates each result independently.
+
+Both detectors receive the same selection. The Node baseline uses a simple downsample in place of Web Audio. The specialist uses the AWS section boundaries and overlap. For mixes, `arrange-raw` and `arrange` reuse one inference and report its time in both totals. The first bypasses cleanup and the second follows the worker’s level rules. The runner excludes GPT, queueing and export time.
+
+Top-level metrics compare detector events. The nested `score` metrics compare the final arranged notes at the output tempo. Exact MIDI pitch and onset within 50 ms match once per reference. Offset F1 also requires release within 50 ms or 20% of reference duration, whichever is greater. Missing output counts as misses. Set `staff` on every reference note (1 for right, 2 for left) to measure the highest right-hand and lowest left-hand attacks separately. `melodyPitchClass` also accepts octave differences. A role absent on both sides returns null. Treat these outer voices as estimates and include a blind listening and editing review as described in the [pilot plan](../docs/transcription-architecture.md).
 
 ## Optional integration
 
