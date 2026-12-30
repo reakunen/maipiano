@@ -100,7 +100,7 @@ The key ends in `.video` for originals. For each scope an existing `.mp3` takes 
 
 Both pages send `POST /api/download` with a JSON `url` field on the configured `STORE_ORIGIN`. The link identifies the imported recording in S3. A request without `x-piano-user` reads only published media. A request with that header requires a matching verified session. A successful response streams the original media as an attachment. A 404 means no accessible recording was found. Check the import, video ID and scope before retrying. A 401 requires signing in again, and a 403 indicates an origin mismatch.
 
-On either page, paste a supported link and optionally trim it. **Convert to MP3** encodes the selection immediately. **Transcribe audio** checks sign-in and purchase status before processing. Signed-in users can opt into GPT when available. A video that has no authorized recording on the site shows an unavailable message. The visitor never needs to choose a matching file. The standalone command does not publish its output.
+On either page, paste a supported link and optionally trim it. **Convert to MP3** encodes the selection from a linked recording. In the converter, **Use a file from this device** skips the lookup and applies the selected times to a local audio or video file. This becomes the primary action after a 404. The standalone command does not publish its output. **Transcribe audio** still reports an unavailable recording before sign-in and checks sign-in and purchase status before processing. Signed-in users can opt into GPT when available.
 
 ## 2. Firebase Authentication
 

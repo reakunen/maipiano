@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Link2, Pause, Play } from 'lucide-react'
-import { convertMP3, decodeForMP3, maxConverterMinutes } from '@/lib/convert-mp3'
+import { convertMP3, decodeForMP3, formats, maxConverterMinutes } from '@/lib/convert-mp3'
 import { recordingLabels, recordingTypes, type RecordingType } from '@/lib/score'
 import { useShop } from './shop-context'
 import type { Trim } from '@/lib/transcribe'
@@ -104,6 +104,7 @@ export function YouTubeClip({ video, owner, onBack, onChoose, onConvert }: ClipP
   const converter = !!onConvert
   const limit = converter ? maxConverterMinutes * 60 : maxClipSeconds
   const container = useRef<HTMLDivElement>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
   const { openAccount, store } = useShop()
   const player = useRef<Player | null>(null)
   const [duration, setDuration] = useState(0)
@@ -186,17 +187,17 @@ export function YouTubeClip({ video, owner, onBack, onChoose, onConvert }: ClipP
   const { start, end } = clip
   const tooLate = end > maxConverterMinutes * 60
 
-  async function prepare() {
+  async function prepare(localFile?: File) {
     if (busy || tooLate) return
     if (playing) player.current?.pauseVideo()
     const controller = new AbortController()
     task.current = controller
     const { signal } = controller
-    setBusy('Downloading recording…')
-    setMissing(false)
+    setBusy(localFile ? 'Reading file…' : 'Downloading recording…')
+    if (!localFile) setMissing(false)
     setError('')
     try {
-      const file = await downloadRecording(owner, video.id, signal)
+      const file = localFile ?? (await downloadRecording(owner, video.id, signal))
       signal.throwIfAborted()
       if (!file) {
         setMissing(true)
@@ -327,12 +328,36 @@ export function YouTubeClip({ video, owner, onBack, onChoose, onConvert }: ClipP
           )}
           {tooLate ? (
             <p role="status">Move the selection within the first {maxConverterMinutes} minutes.</p>
+          ) : converter && missing ? (
+            <p role="status">Choose your audio or video file to convert this selection on your device.</p>
           ) : (
             <button className="btn primary" disabled={!!busy} onClick={() => void prepare()}>
               {busy || (converter ? 'Convert to MP3' : 'Transcribe audio')}
             </button>
           )}
-          {missing && !tooLate && !busy && (
+          {converter && !tooLate && (
+            <>
+              <input
+                hidden
+                ref={fileInput}
+                type="file"
+                accept={formats}
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  event.target.value = ''
+                  if (file) void prepare(file)
+                }}
+              />
+              <button
+                className={missing ? 'btn primary' : 'inline-link'}
+                disabled={!!busy}
+                onClick={() => fileInput.current?.click()}
+              >
+                {missing && busy ? busy : 'Use a file from this device'}
+              </button>
+            </>
+          )}
+          {!converter && missing && !tooLate && !busy && (
             <div className={styles.missing} role="status">
               <p>This link has no recording in MaiPiano’s library.</p>
               <button className="inline-link" onClick={onBack}>

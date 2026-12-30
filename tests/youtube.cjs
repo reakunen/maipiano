@@ -71,7 +71,8 @@ async function run() {
     })
     const errors = []
     page.on('pageerror', (error) => errors.push(error.message))
-    page.on('filechooser', () => errors.push('Replace opened a file picker'))
+    let filePickers = 0
+    page.on('filechooser', () => filePickers++)
     let requests = 0
     await page.route('https://www.youtube.com/iframe_api', (route) => {
       requests++
@@ -85,6 +86,7 @@ async function run() {
       await page.goto(origin + '/transcribe')
       const before = requests
       const lookups = reads
+      const pickers = filePickers
       available = 0
       await link.fill('https://www.youtube.com.example.com/watch?v=Test_ID-123')
       await button('Preview').click()
@@ -189,7 +191,8 @@ async function run() {
       await link.fill('https://youtu.be/Test_ID-123?t=1&end=4')
       await link.press('Enter')
       await expect(button('Convert to MP3')).toBeVisible()
-      await expect(page.locator('main input[type=file]')).toHaveCount(0)
+      const useFile = button('Use a file from this device')
+      await expect(useFile).toBeVisible()
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       if (process.env.TEST_SCREENSHOTS)
         await page.screenshot({ path: process.env.TEST_SCREENSHOTS + '/converter-clip-' + width + '.png' })
@@ -197,14 +200,38 @@ async function run() {
       assert.equal(reads, lookups + 4, 'Preview should not download a recording')
       available = 0
       await button('Convert to MP3').click()
-      await expect(page.getByText('This link has no recording in MaiPiano’s library.')).toBeVisible()
-      await expect(page.getByRole('link', { name: 'Download MP3' })).toHaveCount(0)
+      await expect(page.getByText(/Choose your audio or video file/)).toBeVisible()
+      await expect(page.locator('main')).not.toContainText('This link has no recording')
+      await expect(button('Sign in to check your private recordings')).toHaveCount(0)
+      assert.equal(filePickers, pickers)
+      const [picker] = await Promise.all([page.waitForEvent('filechooser'), useFile.click()])
+      await picker.setFiles({ name: 'short.wav', mimeType: 'audio/wav', buffer: wav(2) })
+      await expect(page.locator('main [role=alert]')).toContainText('ends before')
+      await expect(slider('Clip start')).toHaveAttribute('aria-valuetext', '0:01.0')
+      const localFile = useVideo
+        ? { name: 'own.mp4', mimeType: 'video/mp4', buffer: video }
+        : { name: 'own.wav', mimeType: 'audio/wav', buffer: wav(6) }
+      await page.locator('main input[type=file]').setInputFiles(localFile)
+      const download = page.getByRole('link', { name: 'Download MP3' })
+      await expect(download).toHaveAttribute('download', 'My clip.mp3')
+      await expect(slider('Trim start')).toHaveAttribute('aria-valuetext', '0:01.0')
+      await expect(slider('Trim end')).toHaveAttribute('aria-valuetext', '0:04.0')
+      await button('Replace').click()
+      await link.fill('https://youtu.be/Test_ID-123?t=1&end=4')
+      await link.press('Enter')
+      await expect(slider('Clip end')).toHaveAttribute('aria-valuetext', '0:04.0')
+      await page.locator('main input[type=file]').setInputFiles(localFile)
+      await expect(download).toBeVisible()
+      assert.equal(reads, lookups + 5, 'Local files must bypass the recording lookup')
+      await button('Replace').click()
+      await page.getByLabel('File name').fill('My clip')
+      await link.fill('https://youtu.be/Test_ID-123?t=1&end=4')
+      await link.press('Enter')
       available = 6
       await button('Convert to MP3').click()
       await expect(slider('Trim start')).toHaveAttribute('aria-valuetext', '0:01.0')
       await expect(slider('Trim end')).toHaveAttribute('aria-valuetext', '0:04.0')
       assert.equal(await page.evaluate(() => window.preview), null)
-      const download = page.getByRole('link', { name: 'Download MP3' })
       await expect(download).toHaveAttribute('download', 'My clip.mp3')
       assert(workers > encoders, 'MP3 encoding must run in the browser worker')
       assert.equal(reads, lookups + 6)
@@ -227,6 +254,7 @@ async function run() {
       await expect(slider('Clip end')).toHaveAttribute('aria-valuetext', '1:26.0')
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       assert.equal(requests, before + 2)
+      assert.equal(filePickers, pickers + 1)
     }
     assert.deepEqual(errors, [])
     console.log('YouTube preview, transcription handoff and MP3 export passed on desktop and mobile.')
