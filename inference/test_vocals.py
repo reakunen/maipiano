@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from server import vocal_events
+from server import bass_attacks, reliable_beats, vocal_events
 
 
 class VocalTest(unittest.TestCase):
@@ -14,6 +14,22 @@ class VocalTest(unittest.TestCase):
 
     def notes(self):
         return vocal_events(self.audio, self.activation, .01)
+
+    def test_bass_onset_needs_energy_and_a_quiet_gap(self):
+        event = dict(start=.26, duration=.48)
+        self.assertAlmostEqual(bass_attacks(self.audio, [event])[0]['start'], .26)
+        self.audio[:3200] = 0
+        note = bass_attacks(self.audio, [event])[0]
+        self.assertAlmostEqual(note['start'], .20)
+        self.assertAlmostEqual(note['start']+note['duration'], .74)
+        self.assertEqual(event['start'], .26)
+
+    def test_cover_timing_rejects_noisy_downbeat_clusters(self):
+        pulse = np.arange(0, 16, .5)
+        self.assertTrue(reliable_beats(pulse, pulse[::4]))
+        self.assertFalse(reliable_beats(pulse, pulse))
+        self.assertFalse(reliable_beats(pulse / 3, pulse[::4] / 3))
+        self.assertFalse(reliable_beats(pulse[:3], []))
 
     def test_tracker_dropout_without_fresh_attack(self):
         self.activation[44:49] = 0

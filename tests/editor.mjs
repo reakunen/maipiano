@@ -114,7 +114,7 @@ try {
   await input.setInputFiles({
     name: 'sample.musicxml',
     mimeType: 'application/xml',
-    buffer: Buffer.from(musicXML(score)),
+    buffer: Buffer.from(musicXML({ ...score, tempos: [{ start: 6, bpm: 93 }] })),
   })
   await ready()
   await editorPage()
@@ -182,6 +182,7 @@ try {
   const xml = (await file('MusicXML')).toString()
   assert(xml.includes('Für Elise &amp; test &lt;edit&gt;'))
   assert(!xml.includes('id="mp-'))
+  assert.match(xml, /<sound tempo="93"/)
   assert.match(
     xml,
     /<step>D<\/step><alter>1<\/alter><octave>5<\/octave><\/pitch><duration>1<\/duration><voice>2<\/voice>/,

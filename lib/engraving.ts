@@ -56,6 +56,20 @@ export function layoutScore(wasm: VerovioModule, score: Score, xml: string) {
     if (!toolkit.loadData(xml) || !toolkit.getPageCount()) {
       throw new Error('Unable to lay out the score.')
     }
+    // A tempo marking can push one system onto a nearly empty final page.
+    // Try a small vertical adjustment while keeping the same staff size.
+    if (score.arrangement === 'cover' && !compact && !spacious && toolkit.getPageCount() > 1) {
+      const count = toolkit.getPageCount()
+      const last = toolkit.renderToSVG(count)
+      if (last.match(/class="system"/g)?.length === 1) {
+        toolkit.setOptions({ spacingSystem: 10, spacingStaff: 9 })
+        if (!toolkit.loadData(xml) || !toolkit.getPageCount()) throw new Error('Unable to lay out the score.')
+        if (toolkit.getPageCount() >= count) {
+          toolkit.setOptions({ spacingSystem: 12, spacingStaff: 10 })
+          if (!toolkit.loadData(xml) || !toolkit.getPageCount()) throw new Error('Unable to lay out the score.')
+        }
+      }
+    }
     return toolkit
   } catch (error) {
     toolkit.destroy()

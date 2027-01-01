@@ -122,6 +122,8 @@ export function GenerationView() {
       signal.throwIfAborted()
       if (!('id' in grant)) throw new Error('We couldn’t verify payment yet. Try again in a moment.')
       const samples = selectedSamples(audio.mono, draft.trim)
+      if (!grant.existing && draft.specialist === 'cover' && (!store.cover || draft.recordingType !== 'mix'))
+        throw new Error('Piano Cover is unavailable. Return to Transcribe to choose another method for this purchase.')
       const specialist = store.specialist ? draft.specialist : undefined
       const hybrid = !!store.audioReview && !specialist
       const seconds = samples.length / sampleRate
@@ -205,7 +207,7 @@ export function GenerationView() {
         setError(reason instanceof Error ? reason.message : 'Please try again with the same file.')
     })
     return () => controller.abort()
-  }, [owner, ready, store.audioReview, store.specialist, store.recovery])
+  }, [owner, ready, store.audioReview, store.specialist, store.cover, store.recovery])
 
   useEffect(() => {
     if (!submitted || !owner || !task?.digest || !row || awaiting || failed[row.id]) return

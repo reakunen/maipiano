@@ -76,7 +76,7 @@ function tempo(attacks: number[]) {
 
 // Choose a key signature that minimizes written accidentals. Relative major
 // and minor keys share the same signature, so this does not assume a mode.
-function keySignature(notes: Notes) {
+export function keySignature(notes: Notes) {
   if (notes.length < 8) return 0
   const counts = new Array<number>(12).fill(0)
   for (const note of notes) counts[note.pitch % 12]++

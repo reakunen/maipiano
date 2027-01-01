@@ -112,7 +112,7 @@ export function Transcription({ item, sidebar }: { item: Upload; sidebar?: (shee
             </div>
             <dl className={styles.stats}>
               <div>
-                <dt>Tempo</dt>
+                <dt>{score.tempos?.length ? 'Initial tempo' : 'Tempo'}</dt>
                 <dd>{score.bpm} BPM</dd>
               </div>
               <div>
@@ -161,6 +161,12 @@ export function Transcription({ item, sidebar }: { item: Upload; sidebar?: (shee
                   <dd>Adaptive</dd>
                 </div>
               )}
+              {score.arrangement && (
+                <div>
+                  <dt>Arrangement</dt>
+                  <dd>{score.arrangement === 'cover' ? 'Piano Cover' : 'Detected parts only'}</dd>
+                </div>
+              )}
               {score.recordingType && (
                 <div>
                   <dt>Recording</dt>
@@ -178,6 +184,12 @@ export function Transcription({ item, sidebar }: { item: Upload; sidebar?: (shee
                 <dd>{fifths === 0 ? 'No sharps or flats' : Math.abs(fifths) + (fifths < 0 ? ' ♭' : ' ♯')}</dd>
               </div>
             </dl>
+            {score.arrangement === 'faithful' && (
+              <p className={styles.tip}>
+                We couldn’t identify enough of the accompaniment to write a cover. This score keeps the
+                parts we could detect.
+              </p>
+            )}
             <ReviewInfo item={item} />
             {!syncing && (
               <div className="manage">

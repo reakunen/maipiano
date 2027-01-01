@@ -27,6 +27,8 @@ export async function inferSections(
   if (frames <= 30 * rate) return run(0, frames)
   const count = Math.ceil(frames / (28 * rate))
   const parts: Performance[] = []
+  const rightEdges: Performance[] = []
+  const seams: { cut: number; context: Performance }[] = []
   let next = 0
   async function consume() {
     while (next < count) {
@@ -38,9 +40,34 @@ export async function inferSections(
       const result = await run(offset, length)
       const owns = (t: number) => t >= (start - offset) / rate && t < (stop - offset) / rate
       const shift = (t: number) => t + offset / rate
+      const move = <T extends Performance['notes'][number]>(n: T) => ({ ...n, start: shift(n.start) })
+      if (index + 1 < count) {
+        const nearCut = (n: Performance['notes'][number]) =>
+          shift(n.start) >= stop / rate && shift(n.start) < stop / rate + 0.04
+        rightEdges[index] = {
+          version: 1,
+          beats: [],
+          pedals: [],
+          notes: result.notes.filter(nearCut).map(move),
+          candidates: result.candidates?.filter(nearCut).map(move),
+        }
+      }
+      if (index)
+        seams[index] = {
+          cut: start / rate,
+          context: {
+            version: 1,
+            beats: [],
+            pedals: [],
+            notes: result.notes.filter((n) => !owns(n.start) && shift(n.start) < start / rate).map(move),
+            candidates: result.candidates?.filter((n) => shift(n.start) < start / rate).map(move),
+          },
+        }
       parts[index] = {
         version: 1,
-        notes: result.notes.filter((n) => owns(n.start)).map((n) => ({ ...n, start: shift(n.start) })),
+        notes: result.notes.filter((n) => owns(n.start)).map(move),
+        candidates: result.candidates?.filter((n) => owns(n.start)).map(move),
+        downbeats: result.downbeats?.filter(owns).map(shift),
         beats: result.beats.filter(owns).map(shift),
         pedals: result.pedals.filter(([a]) => owns(a)).map(([a, b]) => [shift(a), shift(b)]),
       }
@@ -51,10 +78,60 @@ export async function inferSections(
   } finally {
     next = count
   }
+  // A sustained note can run beyond the previous section's right context.
+  // Extend only a clipped tail with continuous evidence from the overlap.
+  function stitch<T extends Performance['notes'][number]>(select: (p: Performance) => T[] | undefined) {
+    const joined: T[] = []
+    for (const [index, part] of parts.entries()) {
+      const incoming = select(part) ?? []
+      if (index) {
+        const { cut, context } = seams[index]
+        const overlap = select(context) ?? []
+        for (const note of joined) {
+          const end = note.start + note.duration
+          if (end < cut + 0.9) continue
+          const same = (n: T) => n.pitch === note.pitch && n.source === note.source
+          const continuation = overlap.find(
+            (n) =>
+              same(n) &&
+              n.start + n.duration > end &&
+              (Math.abs(n.start - note.start) <= 0.08 || (note.start < cut - 1 && n.start < cut - 0.88)),
+          )
+          if (!continuation) continue
+          const next = incoming.filter(same).reduce((t, n) => Math.min(t, n.start), Infinity)
+          note.duration = Math.min(continuation.start + continuation.duration, next) - note.start
+        }
+        // If both estimates land just outside their section, retain one
+        // only when the two detectors agree on pitch and source.
+        for (const a of select(rightEdges[index - 1]) ?? []) {
+          const same = (n: T) =>
+            Math.abs(n.start - a.start) <= 0.04 && n.pitch === a.pitch && n.source === a.source
+          if (incoming.some(same) || joined.some(same)) continue
+          const b = overlap.find(same)
+          if (b) joined.push({ ...b, duration: Math.max(b.duration, a.start + a.duration - b.start) })
+        }
+        // Two estimates of one attack may straddle the ownership boundary.
+        for (const n of incoming) {
+          if (n.start >= cut + 0.04) continue
+          const prior = joined.find(
+            (a) => a.start >= n.start - 0.04 && a.pitch === n.pitch && a.source === n.source,
+          )
+          if (!prior) continue
+          prior.duration = Math.max(prior.duration, n.start + n.duration - prior.start)
+          prior.confidence = Math.max(prior.confidence, n.confidence)
+          n.duration = 0
+        }
+      }
+      for (const n of incoming) if (n.duration > 0) joined.push(n)
+    }
+    return joined
+  }
   return readPerformance(
     {
       version: 1,
-      notes: parts.flatMap((p) => p.notes),
+      notes: stitch((p) => p.notes),
+      ...(parts.some((p) => p.candidates) ? { candidates: stitch((p) => p.candidates) } : {}),
+      ...(parts.some((p) => p.downbeats) ? { downbeats: parts.flatMap((p) => p.downbeats ?? []) } : {}),
       beats: parts.flatMap((p) => p.beats),
       pedals: parts.flatMap((p) => p.pedals),
     },
@@ -68,7 +145,7 @@ export async function infer(
   rate: number,
   channels: number,
   key?: string,
-) {
+): Promise<Performance> {
   const functionArn = process.env.PIANO_MODEL_ARN
   if (functionArn) {
     if (!key || rate !== 44100) throw new Error('Missing job selection')
@@ -105,6 +182,12 @@ export async function infer(
     }
   }
 
+  if (route === 'cover' && pcm.byteLength > 30 * rate * channels * 2) {
+    const stride = 2 * channels
+    return inferSections(pcm.byteLength / stride, rate, (offset, length) =>
+      infer(pcm.slice(offset * stride, (offset + length) * stride), route, rate, channels),
+    )
+  }
   const config = inferenceEndpoint()
   if (!config) throw new Error('Specialist unavailable')
   const response = await fetch(new URL('/' + route, config.endpoint), {

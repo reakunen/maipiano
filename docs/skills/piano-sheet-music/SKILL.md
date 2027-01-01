@@ -9,7 +9,7 @@ description: Prepare, simplify or professionally engrave piano sheet music from 
 
 If the requester hasn't specified a level, ask “Which version would you like to play — Beginner (easy), Intermediate, or Advanced?” Wait for their choice before making a reduction. Accept “easy” as Beginner. If they request all three, produce separate labeled editions. Honor any hand, reach, notation or page-size preferences they already supplied.
 
-Identify the exact source and passage. If missing, ask for it alongside the level. Work from supplied files, authorized recordings or an identified public-domain score or edition at least 95 years old. Treat streaming links as references. Preserve rests and genuine gaps. Ask for missing material when necessary. Never fill a gap from memory or invent accompaniment, notes, fingering, pedal, dynamics or ornamentation.
+Identify the exact source and passage. If missing, ask for it alongside the level. Work from supplied files, authorized recordings or an identified public-domain score or edition at least 95 years old. Treat streaming links as references. Preserve rests and genuine gaps. Ask for missing material when necessary. Never fill a gap from memory. For faithful transcription, never invent accompaniment, notes, fingering, pedal, dynamics or ornamentation.
 
 Always use Adaptive for new recordings in the MaiPiano transcription form. Use detected note speed, chord size and hand movement to select one of the three levels below. Preserve the levels on existing scores.
 
@@ -26,6 +26,12 @@ For audio, review noisy detections, pedal echoes, octave duplicates, hand assign
 When a dense mixed recording has repeated bass anchors, compare the left hand in isolation and together with the melody. Prefer connected, reachable movement through chord tones supported by the recording. Use learned interval counts to rank those choices. Leave silence intact when a connecting tone or continuing release lacks audio evidence.
 
 For a vocal mix, compare the right hand to the isolated singing. Treat vibrato, slides and brief tracker dropouts as possible parts of one sustained note. Preserve intentional repeated syllables, short pickups, expressive leaps, rests and instrumental answers. Test the same input through the sectioned inference path. Confirm the arrangement actually ran, then listen to the piano rendering and inspect both staves. Note counts and interval statistics alone cannot establish accuracy. Keep any hand-edited reference separate from the automatic output.
+
+### Piano Cover for mixed recordings
+
+Only an explicit Piano Cover request permits writing new accompaniment. Keep the detected melody intact. Prefer a quiet bass, a broken chord or a small chordal answer within the reach of one hand. Require a supported pulse, stable bass, clear chord quality and room below the sounding melody. Preserve long holds, changes of root, breaks and ambiguous passages with the detected material. Keep **Full song for piano** available for faithful reductions.
+
+Use Adaptive and Original as usual. Write the part once before level reduction. Do not regenerate it on playback or export. Compare both requests on the same authorized clip through overlapping sections. Verify the actual pass, fallback locations, pickup, tempo changes, sustained pitches and releases on both staves. Listen to each hand separately and together. Report a missing part even if the pipeline succeeded.
 
 ## Preserve the articulation of saved scores
 

@@ -214,7 +214,7 @@ export function musicXML(score: Score, editable = false) {
     }
   }
 
-  const tempo = Number(score.bpm.toFixed(2))
+  const changes = new Map(score.tempos?.map(t => [t.start, t.bpm]))
   const attributes = `<attributes>
     <divisions>${divisions}</divisions>
     <key><fifths>${fifths}</fifths></key>
@@ -222,11 +222,15 @@ export function musicXML(score: Score, editable = false) {
     <staves>2</staves>
     <clef number="1"><sign>G</sign><line>2</line></clef>
     <clef number="2"><sign>F</sign><line>4</line></clef>
-  </attributes>
-  <direction placement="above">
+  </attributes>`
+  function tempoMark(bpm?: number) {
+    if (!bpm) return ''
+    const tempo = Number(bpm.toFixed(2))
+    return `<direction placement="above">
     <direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${tempo}</per-minute></metronome></direction-type>
     <staff>1</staff><sound tempo="${tempo}"/>
   </direction>`
+  }
   const symbols = new Map(score.chords?.map((chord) => [chord.bar, chord]))
   function harmony(bar: number) {
     const symbol = symbols.get(bar)
@@ -243,6 +247,7 @@ export function musicXML(score: Score, editable = false) {
       const length = barLength - skip
       return `<measure number="${padding ? i : i + 1}"${skip ? ' implicit="yes"' : ''}>
   ${i === 0 ? attributes : ''}
+  ${tempoMark(i === 0 ? score.bpm : changes.get(i*barLength/divisions))}
   ${harmony(i)}${staffXML(treble, 1, start, length, pulse, pitches, !!skip, score.recordingType === 'mix')}
   <backup><duration>${length}</duration></backup>
   ${staffXML(bass, 2, start, length, pulse, pitches, !!skip, score.recordingType === 'mix')}

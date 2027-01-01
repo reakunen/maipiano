@@ -83,6 +83,7 @@ const server = spawn(
       ...process.env,
       TRANSCRIPTION_V2: '1',
       PIANO_SPECIALIST: '1',
+      PIANO_COVER: '1',
       STORE_ORIGIN: origin,
       CHECKOUT_FIXTURE_PORT: checkout.port,
       FIREBASE_PROJECT_ID: 'demo-maipiano',
@@ -305,7 +306,9 @@ try {
     await expect(tab.getByRole('radio', { name: 'One instrument' })).toBeChecked()
     await tab.getByRole('button', { name: 'Replace', exact: true }).click()
     await expect(tab.getByRole('button', { name: 'Choose a file' })).toBeVisible()
-    await expect(tab.getByRole('button', { name: 'Create sheet music' })).toHaveCount(0)
+    // As on a fresh visit, the empty picker keeps the create button disabled.
+    await expect(tab.getByRole('button', { name: 'Create sheet music' })).toBeDisabled()
+    await expect(tab.getByRole('group', { name: 'Transcription method' })).toHaveCount(0)
     await expect(tab.getByRole('slider', { name: 'Trim start' })).toHaveCount(0)
     assert.equal(pickerOpened, false)
     await tab.reload()
@@ -400,6 +403,12 @@ try {
   const methods = page.getByRole('group', { name: 'Transcription method' })
   const method = (name) => methods.getByRole('radio', { name })
   await expect(method('In browser')).toBeChecked()
+  await method('Piano Cover').check()
+  await expect(method('Piano Cover')).toBeChecked()
+  await page.setViewportSize({ width: 375, height: 812 })
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+  await page.screenshot({ path: 'test-results/workbench/cover-mobile.png', fullPage: true })
+  await page.setViewportSize({ width: 1280, height: 800 })
   await method('Full song for piano').check()
   await expect(method('Full song for piano')).toBeChecked()
   await method('Isolate piano').check()
@@ -830,7 +839,16 @@ try {
       },
       85,
     )
+    // These two cases exercise browser-only mode. The cloud fallback has
+    // already been tested above. Keep the normal per-account review limit.
+    const browserOnly = async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...(await response.json()), audioReview: false } })
+    }
+    await page.route('**/api/store', browserOnly)
+    await page.reload({ waitUntil: 'networkidle' })
     await verifyTranscription(page, Buffer.from(await longClip.arrayBuffer()), payIfNeeded)
+    await page.unroute('**/api/store', browserOnly)
   }
   const hook = async (type, object, invalid = false) => {
     const payload = JSON.stringify({
@@ -914,13 +932,21 @@ try {
     buffer: Buffer.concat([bytes, Buffer.alloc(8)]),
   })
   await continueForm()
-  await page.getByRole('radio', { name: 'One instrument' }).check()
+  await mix.check()
   await continueForm()
   await expect(levelPicker).toHaveCount(0)
+  await method('Piano Cover').check()
   await button('Create sheet music').click()
   await expect(page.getByText('Playing level', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('Piano Cover', { exact: true })).toBeVisible()
   await button('Use 1 recording').click()
+  if (queue) {
+    await expect(page.locator('main')).toContainText('Queued for review', { timeout: 40000 })
+    await queue.deliver(user.id, 2)
+  }
   await page.waitForURL(/\/library\/[a-f0-9-]+/, { timeout: 40000 })
+  await expect(page.getByLabel('Score settings')).toContainText('Piano Cover')
+  assert.equal(reservedCents(), 13, 'the cover must use only the specialist')
   await page.goto(origin + '/pricing')
   await expect(page.getByText('3 of 4 recordings left')).toBeVisible()
   assert.equal(await hook('invoice.paid', { customer: 'cus_plan' }), 200)

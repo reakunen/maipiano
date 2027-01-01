@@ -16,6 +16,8 @@ const performance = z.strictObject({
   version: z.literal(1),
   chords: chordSymbols,
   notes: z.array(event).max(24000),
+  candidates: z.array(event.extend({ source: z.literal('lead') })).max(8000).optional(),
+  downbeats: z.array(seconds).max(1000).optional(),
   beats: z.array(seconds).max(2000),
   pedals: z.array(z.tuple([seconds, seconds])).max(4000),
 })
@@ -27,8 +29,10 @@ export type Performance = z.infer<typeof performance> & { pickupBeats?: number }
 export function readPerformance(raw: unknown, length: number): Performance {
   const p = performance.parse(raw)
   if (
-    p.beats.some((t, i) => t > length + 0.05 || (i > 0 && t <= p.beats[i - 1])) ||
-    p.notes.some((n) => n.start >= length || n.start + n.duration > length + 0.08) ||
+    [p.beats, p.downbeats ?? []].some((times) =>
+      times.some((t, i) => t > length + 0.05 || (i > 0 && t <= times[i - 1])),
+    ) ||
+    [...p.notes, ...(p.candidates ?? [])].some((n) => n.start >= length || n.start + n.duration > length + 0.08) ||
     p.pedals.some(([a, b]) => a >= b || b > length + 0.1)
   )
     throw new Error('Invalid event timing')

@@ -289,7 +289,7 @@ export function Storefront({
       void refresh(seq)
         .catch(() => {
           if (!live || seq !== request) return
-          if (identity.current === undefined) setPreview('loading')
+          if (identity.current === undefined) setPreview((avatar) => avatar ?? 'loading')
           notify('Account unavailable. Refresh to try again.')
         })
         .finally(() => {

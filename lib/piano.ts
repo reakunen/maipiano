@@ -1,4 +1,5 @@
 import { Mp3Encoder } from '@breezystack/lamejs'
+import { scoreSeconds } from './tempo'
 import type { Score } from './score'
 
 const rate = 32000
@@ -40,14 +41,14 @@ function keyWave(bank: Awaited<ReturnType<typeof loadPiano>>, pitch: number, len
 }
 
 async function mixPiano(score: Score, maxSeconds: number) {
-  const framesPerBeat = (60 * rate) / score.bpm
+  const frame = (beat: number) => Math.round(scoreSeconds(score, beat) * rate)
   const cap = Math.ceil(maxSeconds * rate)
   const starts = new Map<number, { start: number; hold: number; velocity: number }[]>()
   let total = 0
   for (const n of score.notes) {
-    const start = Math.round(n.start * framesPerBeat)
+    const start = frame(n.start)
     if (start >= cap) continue
-    const hold = Math.round(n.duration * framesPerBeat)
+    const hold = frame(n.start + n.duration) - start
     total = Math.max(total, start + hold + release)
     const group = starts.get(n.pitch) ?? []
     group.push({ start, hold, velocity: Math.max(0, Math.min(n.velocity, 1)) })

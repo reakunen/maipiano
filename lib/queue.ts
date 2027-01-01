@@ -16,6 +16,7 @@ export const specialistEnabled = () =>
   (queueEnabled()
     ? process.env.PIANO_SPECIALIST === '1'
     : !!(localAwsProfile(siteOrigin() ?? undefined, 'loopback') && inferenceEndpoint()))
+export const coverEnabled = () => specialistEnabled() && process.env.PIANO_COVER === '1'
 let client: SQSClient | undefined
 export async function enqueueReview(owner: string, job: string, v2 = false) {
   const QueueUrl = process.env.REVIEW_QUEUE_URL?.trim()

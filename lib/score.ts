@@ -40,6 +40,8 @@ export type Score = {
   title: string
   composer: string
   recordingType?: RecordingType
+  /** Outcome of a Piano Cover request. Faithful indicates a fallback to detected material. */
+  arrangement?: 'cover' | 'faithful'
   /** Level reduction applies only to playback and export. */
   level?: PlayingLevel
   adaptive?: true
@@ -48,6 +50,8 @@ export type Score = {
   /** Leading padding in the first bar represents a documented anacrusis. */
   pickup?: boolean
   bpm: number
+  /** Subsequent tempos at complete measure boundaries, in quarter-note beats. */
+  tempos?: { start: number; bpm: number }[]
   beats: number
   denominator?: 4 | 8
   fifths?: number

@@ -36,6 +36,29 @@ def line(signal, source, low, high, floor):
             for i, j in zip(edges, edges[1:]) if pitches[i] and j-i >= 4]
 
 
+def bass_attacks(signal, events):
+    """pYIN waits for a few periods. Recover the energy attack before pitch settles."""
+    hop = 160
+    energy = librosa.feature.rms(y=signal, frame_length=320, hop_length=hop)[0]
+    refined = []
+    for note in events:
+        point = round(note['start']*100)
+        stop = note['start'] + note['duration']
+        last = refined[-1]['start'] + refined[-1]['duration'] if refined else 0
+        begin = max(0, point-10, int(np.ceil(last*100)))
+        peak = np.max(energy[point:point+5], initial=0.)
+        start = note['start']
+        # A change of pitch over sustained energy is not an earlier attack.
+        if peak and begin < point and energy[begin] < .15*peak:
+            candidates = np.flatnonzero(energy[begin:point] >= .35*peak)
+            if len(candidates):
+                i = begin + int(candidates[0])
+                if np.min(energy[i:point+1]) >= .2*peak:
+                    start = i/100
+        refined.append(dict(note, start=start, duration=stop-start))
+    return refined
+
+
 def vocal_events(signal, strength, floor):
     """Turn 10 ms CREPE estimates into stable sung pitches, preserving separate attacks."""
     peak = strength.argmax(axis=1)
@@ -88,6 +111,17 @@ def vocal_line(signal, floor):
     return vocal_events(signal, strength.numpy(), floor)
 
 
+def reliable_beats(pulse, bars):
+    """Reject rapid clusters of beat/downbeat predictions on noisy clips."""
+    if len(pulse) < 5:
+        return False
+    gaps = np.diff(pulse)
+    if np.mean((gaps >= .28) & (gaps <= 1.3)) < .85:
+        return False
+    bar_beats = np.diff(np.searchsorted(pulse, bars))
+    return len(bar_beats) < 2 or np.mean((bar_beats >= 2) & (bar_beats <= 12)) >= .8
+
+
 class Detector:
     def __init__(self):
         torch.set_num_threads(min(4, os.cpu_count() or 1))
@@ -95,6 +129,7 @@ class Detector:
         check(path, 'c3fa9730725bf4a762f1c14bc80cd5986eacda01b026f5a4a2525cd607876141')
         self.piano = PianoTranscription(checkpoint_path=str(path), device='cpu')
         self.separator = None
+        self.beat_tracker = None
 
     @torch.inference_mode()
     def analyze(self, data, route, rate, channels):
@@ -107,6 +142,8 @@ class Detector:
         if not np.any(np.abs(mono) > .0001):
             return dict(version=1, beats=[], notes=[], pedals=[])
         notes = []
+        evidence = {}
+        mix = route in ('arrange', 'cover')
         piano = resample_poly(mono, 16000, rate)
         # Preserve timing evidence from the full mix even when separating stems.
         beats = librosa.beat.beat_track(y=piano, sr=16000, hop_length=256, units='time')[1]
@@ -122,11 +159,28 @@ class Detector:
                                 overlap=.25, progress=False)[0] * scale
             parts = dict(zip(self.separator.sources, stems.mean(dim=1).numpy()))
             piano = resample_poly(parts['piano'], 160, 441)
-            if route == 'arrange':
+            if mix:
                 threshold = float(scale) * .08
                 notes += vocal_line(resample_poly(parts['vocals'], 160, 441), threshold)
-                notes += line(resample_poly(parts['bass'], 160, 441), 'bass', 33, 280, threshold)
+                bass = resample_poly(parts['bass'], 160, 441)
+                events = line(bass, 'bass', 33, 280, threshold)
+                notes += bass_attacks(bass, events) if route == 'cover' and events else events
                 piano += resample_poly(parts['guitar'] + parts['other'], 160, 441)
+                if route == 'cover':
+                    # A quiet vocal stem can mean the melody was assigned to an
+                    # instrument. Keep this competing line separate from singing.
+                    upper = piano + resample_poly(parts['vocals'], 160, 441)
+                    evidence['candidates'] = vocal_line(upper, threshold)
+                    checkpoint = os.getenv('PIANO_BEAT_CHECKPOINT')
+                    if checkpoint and duration >= 4:
+                        if self.beat_tracker is None:
+                            from beat_this.inference import Audio2Beats
+                            check(checkpoint, '8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331')
+                            self.beat_tracker = Audio2Beats(checkpoint_path=checkpoint, device='cpu', dbn=False)
+                        pulse, bars = self.beat_tracker(mono, rate)
+                        if reliable_beats(pulse, bars):
+                            beats = pulse[pulse < duration]
+                            evidence['downbeats'] = bars[bars < duration].tolist()
         result = self.piano.transcribe(piano, None)
         attacks = result['output_dict']['reg_onset_output']
         for n in result['est_note_events']:
@@ -137,19 +191,19 @@ class Detector:
                 continue
             i = int(round(start * 100))
             confidence = float(np.max(attacks[max(0, i-2):i+3, pitch-21], initial=0.))
-            notes.append(dict(source='harmony' if route == 'arrange' else 'piano',
+            notes.append(dict(source='harmony' if mix else 'piano',
                               start=start, duration=end-start, pitch=pitch,
                               velocity=min(1., max(.01, n['velocity']/127)), confidence=confidence))
         pedals = [[max(0.,float(p['onset_time'])), min(duration,float(p['offset_time']))]
-                  for p in result['est_pedal_events'] or [] if p['onset_time'] < duration and p['offset_time'] > 0] if route != 'arrange' else []
-        return dict(version=1, beats=beats.tolist(), notes=notes, pedals=pedals)
+                  for p in result['est_pedal_events'] or [] if p['onset_time'] < duration and p['offset_time'] > 0] if not mix else []
+        return dict(version=1, beats=beats.tolist(), notes=notes, pedals=pedals, **evidence)
 
 
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not hmac.compare_digest(self.headers.get('Authorization', ''), 'Bearer '+token):
             return self.send_error(403)
-        if self.path not in ('/piano', '/isolate', '/arrange'):
+        if self.path not in ('/piano', '/isolate', '/arrange', '/cover'):
             return self.send_error(404)
         try:
             length = int(self.headers['Content-Length'])

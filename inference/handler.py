@@ -38,6 +38,8 @@ def load_detector():
     os.environ.update(TORCH_HOME=str(root/'models'), PIANO_CHECKPOINT=str(root/'piano.pth'),
                       NUMBA_CACHE_DIR='/tmp/numba', MPLCONFIGDIR='/tmp/matplotlib',
                       OPENBLAS_NUM_THREADS='1', OMP_NUM_THREADS='2', XDG_CACHE_HOME='/tmp/cache')
+    if (root/'beat-this.ckpt').is_file():
+        os.environ['PIANO_BEAT_CHECKPOINT'] = str(root/'beat-this.ckpt')
     from server import Detector
     return Detector()
 
@@ -49,7 +51,7 @@ def handler(event, context):
     channels = event['channels']
     size = event['size']
     if (not re.fullmatch(r'reviews/[0-9a-f]{64}/[0-9a-f-]{36}/audio\.pcm', key)
-            or route not in ('piano', 'isolate', 'arrange') or channels not in (1, 2)
+            or route not in ('piano', 'isolate', 'arrange', 'cover') or channels not in (1, 2)
             or not 0 < size <= 300.1 * 44100 * channels * 2 or size % (channels * 2)):
         raise ValueError('Invalid job')
     offset = event.get('offset', 0)

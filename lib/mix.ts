@@ -168,11 +168,16 @@ function accompaniment(frames: Float64Array[], slots: Map<number, Event[]>, firs
   return backing
 }
 
-export function clarifyMix(p: Performance, pcm: ArrayBuffer, channels: 1 | 2): Performance {
+export function clarifyMix(
+  p: Performance, pcm: ArrayBuffer, channels: 1 | 2, applied?: (pass: 'dense' | 'vocal') => void,
+): Performance {
   const samples = new Int16Array(pcm)
   const end = samples.length / channels / 44100
   const vocal = arrangeVocals(p, end, (times,tick) => measure(samples,channels,times,tick))
-  if (vocal) return vocal
+  if (vocal) {
+    applied?.('vocal')
+    return vocal
+  }
   const grid = steadyGrid(p)
   if (!grid) return p
   const { origin, tick } = grid
@@ -513,5 +518,6 @@ export function clarifyMix(p: Performance, pcm: ArrayBuffer, channels: 1 | 2): P
   // Quantization must use the same pulse as the aligned notes. Reusing the
   // detector's original beat jitter can turn straight eighths into sixteenths.
   const beats = p.beats.map((_, i) => origin + 2 * i * tick).filter((t) => t >= 0 && t < end)
+  applied?.('dense')
   return { ...p, beats, chords, notes: [...upper, ...inner, ...lower].sort((a, b) => a.start - b.start) }
 }

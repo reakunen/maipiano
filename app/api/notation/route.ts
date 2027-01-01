@@ -10,6 +10,7 @@ import { z } from 'zod'
 import { collection } from '@/lib/collection'
 import { existingAudio, removeObject, reviewAudioKey, signAudio } from '@/lib/storage'
 import {
+  coverEnabled,
   enqueueReview,
   localReviewEnabled,
   queueEnabled,
@@ -85,6 +86,7 @@ async function queued(request: Request) {
         (input.processing && !recoveryEnabled()) ||
         (input.seed && !input.processing) ||
         (route && !specialistEnabled()) ||
+        (route === 'cover' && (!coverEnabled() || gpt || (input.seed && input.seed.recordingType !== 'mix'))) ||
         (!route && !gpt) ||
         (gpt && (!(queueEnabled() || localReviewEnabled()) || !reviewBudgetCents()))
       )
@@ -123,6 +125,7 @@ async function queued(request: Request) {
     const size = await existingAudio(key, 'pcm')
     if (!size || size % 2 || (entry.options ? size !== entry.options.size : size > maxAudioBytes))
       return failure('Invalid recording.', 400)
+    if (entry.options?.specialist === 'cover' && !coverEnabled()) return failure('Piano Cover unavailable.', 503)
     if (entry.options?.specialist && !specialistEnabled()) return failure('Specialist unavailable.', 503)
     if ((entry.options?.gpt ?? true) && (!(queueEnabled() || localReviewEnabled()) || !reviewBudgetCents()))
       return failure('GPT unavailable.', 503)

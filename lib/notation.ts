@@ -1,6 +1,6 @@
 import type { Score } from './score'
 
-export const specialists = ['piano', 'isolate', 'arrange'] as const
+export const specialists = ['piano', 'isolate', 'arrange', 'cover'] as const
 export type Specialist = (typeof specialists)[number]
 export type Seed = Pick<Score, 'title' | 'composer' | 'recordingType' | 'style' | 'level' | 'adaptive' | 'layout'>
 export type Processing = { specialist?: Specialist; gpt: boolean; channels: 1 | 2 }

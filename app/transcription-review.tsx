@@ -82,9 +82,12 @@ export function Checkout({
               <dt>Transcription</dt>
               <dd>
                 {specialist
-                  ? { piano: 'Solo piano', arrange: 'Full song arrangement', isolate: 'Isolated piano' }[
-                      specialist
-                    ]
+                  ? {
+                      piano: 'Solo piano',
+                      arrange: 'Full song arrangement',
+                      cover: 'Piano Cover',
+                      isolate: 'Isolated piano',
+                    }[specialist]
                   : hybrid
                     ? 'GPT with Basic Pitch'
                     : 'Basic Pitch in browser'}

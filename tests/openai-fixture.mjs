@@ -8,11 +8,24 @@ globalThis.fetch = async (input, init) => {
   if (url.origin === 'http://127.0.0.1:1') {
     const request = new Request(input, init)
     assert.equal(request.headers.get('authorization'), 'Bearer ' + 'x'.repeat(32))
-    assert.equal(url.pathname, '/piano')
     assert.equal(request.headers.get('x-sample-rate'), '44100')
     const length =
       (await request.arrayBuffer()).byteLength / (2 * 44100 * Number(request.headers.get('x-channels')))
     assert.ok(length > 3.9)
+    if (url.pathname === '/cover') {
+      const beats = Array.from({ length: Math.floor(length * 2) }, (_, i) => i / 2)
+      const notes = beats.flatMap((start, i) => {
+        const event = (source, pitch, duration) => ({
+          source, pitch, start, duration, confidence: 0.95, velocity: 0.8,
+        })
+        const melody = event('lead', 69 + i % 2, 0.5)
+        return i % 2 || start + 1 > length
+          ? [melody]
+          : [melody, event('bass', 41, 1), event('harmony', 57, 1), event('harmony', 60, 1)]
+      })
+      return Response.json({ version: 1, beats, pedals: [], notes })
+    }
+    assert.equal(url.pathname, '/piano')
     return Response.json({
       version: 1,
       beats: [],

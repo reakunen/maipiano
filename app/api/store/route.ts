@@ -5,7 +5,7 @@ import { openStore } from '@/lib/store'
 import { accountsEnabled, json, failure, privateHeaders } from '@/lib/account'
 import { storageReachable } from '@/lib/storage'
 import { reviewBudgetCents } from '@/lib/review-budget'
-import { localReviewEnabled, queueEnabled, recoveryEnabled, specialistEnabled } from '@/lib/queue'
+import { coverEnabled, localReviewEnabled, queueEnabled, recoveryEnabled, specialistEnabled } from '@/lib/queue'
 
 export async function HEAD() {
   const ready =
@@ -34,6 +34,7 @@ export async function GET() {
       queuedReview: !!user && queueEnabled(),
       recovery: !!user && recoveryEnabled(),
       specialist: !!user && specialistEnabled(),
+      cover: !!user && coverEnabled(),
       audioReview: !!user && (queueEnabled() || localReviewEnabled()) && reviewBudgetCents() > 0,
     })
   } catch {

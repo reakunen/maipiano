@@ -1,0 +1,156 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: MaiPiano on-demand cover training and evaluation, isolated from paid jobs
+Parameters:
+  ScoresDigest:
+    Type: String
+    AllowedPattern: '[a-f0-9]{64}'
+  ControlsDigest:
+    Type: String
+    AllowedPattern: '[a-f0-9]{64}'
+  BaselineDigest:
+    Type: String
+    AllowedPattern: '[a-f0-9]{64}'
+  TrainerDigest:
+    Type: String
+    AllowedPattern: '[a-f0-9]{64}'
+  WheelsDigest:
+    Type: String
+    AllowedPattern: '[a-f0-9]{64}'
+Resources:
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/codebuild/${AWS::StackName}-cover'
+      RetentionInDays: 14
+  TrainingRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: codebuild.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+                aws:SourceArn: !Sub 'arn:${AWS::Partition}:codebuild:${AWS::Region}:${AWS::AccountId}:project/${AWS::StackName}-cover'
+      Policies:
+        - PolicyName: FitAndEvaluate
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt Logs.Arn
+              - Sid: ReadPinnedInputs
+                Effect: Allow
+                Action: s3:GetObject
+                Resource:
+                  - !Sub
+                    - 'arn:${AWS::Partition}:s3:::${Data}/datasets/${ScoresDigest}/scores.zip'
+                    - Data: !ImportValue maipiano-training-data-Bucket
+                  - !Sub
+                    - 'arn:${AWS::Partition}:s3:::${Data}/benchmarks/${ControlsDigest}/controls.json'
+                    - Data: !ImportValue maipiano-training-data-Bucket
+                  - !Sub
+                    - 'arn:${AWS::Partition}:s3:::${Data}/models/${BaselineDigest}/cover-model.json'
+                    - Data: !ImportValue maipiano-training-data-Bucket
+                  - !Sub
+                    - 'arn:${AWS::Partition}:s3:::${Data}/sources/${TrainerDigest}/trainer.zip'
+                    - Data: !ImportValue maipiano-training-data-Bucket
+                  - !Sub
+                    - 'arn:${AWS::Partition}:s3:::${Data}/dependencies/${WheelsDigest}/wheels.zip'
+                    - Data: !ImportValue maipiano-training-data-Bucket
+              - Sid: WriteNewResultsOnly
+                Effect: Allow
+                Action: s3:PutObject
+                Resource:
+                  - !Sub
+                    - 'arn:${AWS::Partition}:s3:::${Data}/runs/*/cover-model.json'
+                    - Data: !ImportValue maipiano-training-data-Bucket
+                  - !Sub
+                    - 'arn:${AWS::Partition}:s3:::${Data}/runs/*/report.json'
+                    - Data: !ImportValue maipiano-training-data-Bucket
+                Condition:
+                  'Null':
+                    s3:if-none-match: 'false'
+  Trainer:
+    Type: AWS::CodeBuild::Project
+    Properties:
+      Name: !Sub '${AWS::StackName}-cover'
+      Description: Fit and compare the MaiPiano texture classifier. No deployment permissions.
+      ServiceRole: !GetAtt TrainingRole.Arn
+      ConcurrentBuildLimit: 1
+      QueuedTimeoutInMinutes: 5
+      TimeoutInMinutes: 10
+      Artifacts:
+        Type: NO_ARTIFACTS
+      LogsConfig:
+        CloudWatchLogs:
+          Status: ENABLED
+          GroupName: !Ref Logs
+      Environment:
+        Type: LINUX_CONTAINER
+        ComputeType: BUILD_GENERAL1_SMALL
+        Image: aws/codebuild/standard:7.0
+        PrivilegedMode: false
+        EnvironmentVariables:
+          - Name: TRAINING_BUCKET
+            Value: !ImportValue maipiano-training-data-Bucket
+          - Name: SCORES
+            Value: !Ref ScoresDigest
+          - Name: CONTROLS
+            Value: !Ref ControlsDigest
+          - Name: BASELINE
+            Value: !Ref BaselineDigest
+          - Name: TRAINER
+            Value: !Ref TrainerDigest
+          - Name: WHEELS
+            Value: !Ref WheelsDigest
+      Source:
+        Type: NO_SOURCE
+        BuildSpec: |
+          version: 0.2
+          env:
+            shell: bash
+          phases:
+            install:
+              runtime-versions:
+                python: 3.11
+                nodejs: 22
+              commands:
+                - |
+                  set -euo pipefail
+                  function read_input() {
+                    aws s3api get-object --bucket "$TRAINING_BUCKET" --key "$1/$2/$3" "$3" >/dev/null
+                    printf '%s  %s\n' "$2" "$3" | sha256sum --check
+                  }
+                  read_input sources "$TRAINER" trainer.zip
+                  read_input dependencies "$WHEELS" wheels.zip
+                  read_input datasets "$SCORES" scores.zip
+                  read_input models "$BASELINE" cover-model.json
+                  read_input benchmarks "$CONTROLS" controls.json
+                  python -m zipfile -e trainer.zip .
+                  python -m zipfile -e scores.zip scores
+                  python -m zipfile -e wheels.zip .
+                  python -m venv .venv
+                  .venv/bin/python -m pip install --no-index --find-links wheels --require-hashes --only-binary=:all: --no-compile -r training/requirements.txt
+            build:
+              commands:
+                - |
+                  set -euo pipefail
+                  export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+                  result=0
+                  .venv/bin/python -B training/run.py || result=$?
+                  test -s result/report.json
+                  for file in cover-model.json report.json; do
+                    aws s3api put-object --bucket "$TRAINING_BUCKET" --key "runs/${CODEBUILD_BUILD_ID##*:}/$file" --body "result/$file" --content-type application/json --server-side-encryption AES256 --checksum-algorithm SHA256 --if-none-match '*' >/dev/null
+                  done
+                  exit "$result"
+Outputs:
+  Project:
+    Value: !Ref Trainer
+  LogGroup:
+    Value: !Ref Logs

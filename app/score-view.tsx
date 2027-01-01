@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { scoreSeconds } from '@/lib/tempo'
 import { measureMap, type Measure } from '@/lib/measures'
 import type { PlaybackSource } from './player'
 import {
@@ -271,14 +272,13 @@ function RollView({ piece, preview }: { piece: Item; preview: boolean }) {
     async function load() {
       const score = await readScore(piece, preview)
       const playing = 'score' in piece ? (await import('@/lib/engraving')).edition(score) : score
-      const seconds = 60 / playing.bpm
       const events = playing.notes
         .filter((n) => n.pitch >= 21 && n.pitch <= 108)
         .map(({ start, duration, pitch, velocity, staff }): RollNote => ({
           pitch,
           velocity,
-          start: start * seconds,
-          end: (start + duration) * seconds,
+          start: scoreSeconds(playing, start),
+          end: scoreSeconds(playing, start + duration),
           staff: staff ?? (pitch < 60 ? 2 : 1),
         }))
         .sort((a, b) => a.start - b.start)

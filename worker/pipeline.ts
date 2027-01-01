@@ -2,7 +2,12 @@ import { analyzeAudio, checkPassage, ReviewRejected } from '../lib/openai-notati
 import { reserveReview } from '../lib/review-budget'
 import { infer } from '../lib/specialist'
 import { clarifyMix } from '../lib/mix'
-import { scorePerformance } from '../lib/performance'
+import { scorePerformance, type Performance } from '../lib/performance'
+import { stabilizeSinging } from '../lib/cover-vocals'
+import { pianoCover } from '../lib/piano-cover'
+import { coverVersion } from '../lib/cover-texture'
+import { scoreSeconds } from '../lib/tempo'
+import type { Specialist } from '../lib/notation'
 import { applyCorrections, passage, safeRevision } from '../lib/passage'
 import type { JobOptions } from '../lib/collection'
 import type { Score } from '../lib/score'
@@ -35,18 +40,61 @@ function mono22(pcm: ArrayBuffer, channels: 1 | 2) {
   return output.buffer
 }
 
+// Shared with offline A/B evaluation. Preserve the existing detector and
+// authorization boundaries regardless of which arrangement pass succeeds.
+export function specialistScore(
+  pcm: ArrayBuffer,
+  draft: Score,
+  raw: Performance,
+  specialist: Specialist,
+  channels: 1 | 2,
+  arrangeCover = pianoCover,
+) {
+  const span = (s: Score) => scoreSeconds(s, s.notes.at(-1)!.start) - scoreSeconds(s, s.notes[0].start)
+  const reference = draft.notes.length ? span(draft) : pcm.byteLength / (44100 * 2 * channels)
+  const complete = (s: Score) => span(s) + 1 >= 0.8 * reference
+  const mix = specialist === 'arrange' || specialist === 'cover'
+  const evidence = specialist === 'cover' ? stabilizeSinging(raw) : raw
+  const candidate = specialist === 'cover' ? arrangeCover(draft, evidence) : undefined
+  if (candidate && complete(candidate.score)) {
+    return { ...candidate, performance: evidence }
+  }
+  let pass = evidence === raw ? 'raw' : 'vocal-cleanup'
+  const performance =
+    mix && (draft.adaptive || draft.level !== 'Advanced')
+      ? clarifyMix(evidence, pcm, channels, (name) => {
+          pass = name
+        })
+      : evidence
+  const score = scorePerformance(draft, performance, mix)
+  if (specialist !== 'isolate' && !complete(score)) throw new Error('Incomplete performance')
+  if (specialist === 'cover') score.arrangement = 'faithful'
+  return {
+    score,
+    performance,
+    diagnostics: {
+      mode: mix ? 'faithful' : specialist,
+      pass,
+      ...(specialist === 'cover'
+        ? { model: coverVersion, reason: candidate ? 'incomplete' : 'insufficient-evidence' }
+        : {}),
+    },
+  }
+}
+
 export async function runPipeline(pcm: ArrayBuffer, draft: Score, opts?: JobOptions, key?: string) {
   if (opts?.specialist) {
+    if (opts.specialist === 'cover' && (draft.recordingType !== 'mix' || opts.gpt))
+      throw new Error('Piano Cover requires a mixed recording')
     const raw = await infer(pcm, opts.specialist, 44100, opts.channels, key)
+    const { score, performance, diagnostics } = specialistScore(
+      pcm,
+      draft,
+      raw,
+      opts.specialist,
+      opts.channels,
+    )
     const mix = opts.specialist === 'arrange'
-    const performance = mix && (draft.adaptive || draft.level !== 'Advanced') ? clarifyMix(raw, pcm, opts.channels) : raw
-    const score = scorePerformance(draft, performance, mix)
-    // The isolated piano can legitimately cover just part of a recording.
-    if (opts.specialist !== 'isolate') {
-      const span = (s: Score) => (60 * (s.notes.at(-1)!.start - s.notes[0].start)) / s.bpm
-      const reference = draft.notes.length ? span(draft) : pcm.byteLength / (44100 * 2 * opts.channels)
-      if (span(score) + 1 < 0.8 * reference) throw new Error('Incomplete performance')
-    }
     if (opts.gpt) {
       const window = passage(performance, mono22(pcm, opts.channels))
       if (window) {
@@ -60,7 +108,7 @@ export async function runPipeline(pcm: ArrayBuffer, draft: Score, opts?: JobOpti
         if (checked) return { score: checked, outcome: 'assisted' as const }
       }
     }
-    return { score, outcome: 'specialist' as const }
+    return { score, outcome: 'specialist' as const, diagnostics }
   }
   if (opts && !opts.gpt) return
   const score = await funded(pcm.byteLength, () => analyzeAudio(pcm, draft, new AbortController().signal))

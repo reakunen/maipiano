@@ -52,6 +52,16 @@ export async function runTranscription(owner: string, job: string) {
       console.info('MAIPIANO_TRANSCRIPTION_FALLBACK', options?.specialist ?? 'gpt')
       return
     }
+    if (options?.specialist === 'cover' && result.diagnostics) {
+      const d = result.diagnostics
+      console.info(
+        'MAIPIANO_COVER',
+        d.model,
+        d.pass,
+        d.mode,
+        'phrases' in d ? d.phrases.filter((p) => p.fallback).length : d.reason,
+      )
+    }
     const published = await library.completeReview(
       job,
       { ...item, score: resolveLevel(result.score), detectedTempo: result.score.bpm },

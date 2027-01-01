@@ -155,3 +155,58 @@ test('styles are distinct, reversible and export to playable notation at every l
     engine.destroy()
   }
 })
+
+test('one Piano Cover pass survives every level and a tempo change without regenerating on export', async () => {
+  const { pianoCover } = await import('../lib/piano-cover.ts')
+  const { scoreSeconds } = await import('../lib/tempo.ts')
+  const clock = (i) => Math.min(i, 16) * 0.5 + Math.max(0, i - 16) * 0.6
+  const events = []
+  for (let beat = 0; beat < 32; beat += 2) {
+    const add = (source, pitch, i, length) =>
+      events.push({
+        source,
+        pitch,
+        start: clock(i),
+        duration: clock(i + length) - clock(i),
+        confidence: 0.95,
+        velocity: 0.75,
+      })
+    add('lead', 69, beat, 1)
+    add('lead', beat % 4 ? 72 : 74, beat + 1, 1)
+    add('bass', 41, beat, 2)
+    for (const p of [53, 57, 60]) add('harmony', p, beat, 2)
+  }
+  const input = {
+    version: 1,
+    notes: events,
+    beats: Array.from({ length: 33 }, (_, i) => clock(i)),
+    pedals: [],
+    downbeats: Array.from({ length: 8 }, (_, i) => clock(4 * i)),
+  }
+  const toolkit = new VerovioToolkit(await createVerovio())
+  try {
+    toolkit.setOptions({ inputFrom: 'musicxml', svgViewBox: true })
+    for (const level of playingLevels) {
+      const { score } = pianoCover(
+        { title: 'Study', composer: '', recordingType: 'mix', style: 'Original', level },
+        input,
+      )
+      const original = structuredClone(score)
+      const edition = arrangeScore(score)
+      const xml = musicXML(edition)
+      assert.equal(scoreSeconds(edition, 32), clock(32))
+      assert.equal(edition.notes.filter((n) => n.staff === 1).length, 32)
+      assert.ok(edition.notes.every((n) => n.staff === 1 || n.pitch < 66))
+      assert.equal(
+        edition.notes.some((n) => n.staff === 2 && n.pitch !== 41),
+        level !== 'Beginner',
+      )
+      assert.equal(xml.match(/<sound tempo=/g).length, 2)
+      assert.ok(toolkit.loadData(xml))
+      assert.match(toolkit.renderToSVG(1), /class="notehead"/)
+      assert.deepEqual(score, original)
+    }
+  } finally {
+    toolkit.destroy()
+  }
+})

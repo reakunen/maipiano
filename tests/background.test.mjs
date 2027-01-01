@@ -417,3 +417,42 @@ test('feedback stays with the owning account and completed revision only', async
   assert.equal((await library.rating(id)).feedback, undefined)
   assert.equal(await library.rate(id, revision, feedback), false)
 })
+
+test('a paid Piano Cover recovery publishes once with no GPT charge or retained temporary audio', async (t) => {
+  const size = 8 * 44100 * 2
+  const { job, key } = await specialistJob(t, {
+    ...selected,
+    size,
+    specialist: 'cover',
+    seed: { title: 'Study', composer: '', recordingType: 'mix', adaptive: true, style: 'Original' },
+  })
+  const notes = []
+  for (let t = 0; t < 8; t++) {
+    const push = (source, pitch, start, duration) =>
+      notes.push({ source, pitch, start, duration, confidence: 0.9, velocity: 0.75 })
+    push('lead', 69, t, 0.5)
+    push('lead', 72, t + 0.5, 0.5)
+    push('bass', 41, t, 1)
+    for (const pitch of [53, 57, 60]) push('harmony', pitch, t, 1)
+  }
+  provider.mock.mockImplementation(async (url) => {
+    assert.equal(new URL(url).pathname, '/cover')
+    return Response.json({
+      version: 1,
+      notes,
+      beats: Array.from({ length: 16 }, (_, i) => i / 2),
+      pedals: [],
+    })
+  })
+  await deliver(job)
+  await deliver(job)
+  const saved = await library.get(id)
+  assert.equal(saved.review, 'specialist')
+  assert.equal(saved.score.arrangement, 'cover')
+  assert.equal(saved.score.adaptive, true)
+  assert.equal(saved.score.style, 'Original')
+  assert.ok(saved.score.notes.some((n) => n.staff === 2 && n.pitch !== 41))
+  assert.equal(provider.mock.callCount(), 1)
+  assert.equal(reserved(), 0)
+  assert.ok(!(await existingAudio(key, 'pcm')))
+})

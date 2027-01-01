@@ -1,8 +1,9 @@
+import { scoreSeconds } from './tempo'
 import { handSplit, type PlayingLevel, type Score } from './score'
 
 type Attack = { low: number; high: number; keys: number }
 
-export function estimateLevel({ notes, bpm }: Pick<Score, 'notes' | 'bpm'>): PlayingLevel {
+export function estimateLevel({ notes, bpm, tempos }: Pick<Score, 'notes' | 'bpm' | 'tempos'>): PlayingLevel {
   const hands = [new Map<number, Attack>(), new Map<number, Attack>()]
   const ranges = new Map<number, { low: number; high: number }>()
   for (const { start, pitch } of notes) {
@@ -32,7 +33,9 @@ export function estimateLevel({ notes, bpm }: Pick<Score, 'notes' | 'bpm'>): Pla
     let hard = 0
     for (const [i, [start, attack]] of attacks.entries()) {
       const prior = attacks[i - 1]
-      const seconds = prior ? ((start - prior[0]) * 60) / bpm : Infinity
+      const seconds = prior
+        ? scoreSeconds({ bpm, tempos }, start) - scoreSeconds({ bpm, tempos }, prior[0])
+        : Infinity
       const span = attack.high - attack.low
       const shift = prior ? Math.max(attack.low - prior[1].high, prior[1].low - attack.high) : 0
       if (seconds < 0.18 || (shift > 9 && seconds < 0.36) || span > 12 || attack.keys > 3) hard++

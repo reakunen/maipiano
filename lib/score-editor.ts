@@ -1,3 +1,4 @@
+import { scoreSeconds } from './tempo'
 import type { Score } from './score'
 import { arrangeScore } from './arrangement'
 
@@ -72,7 +73,7 @@ export function revise(score: Score, selected: number, change: Partial<Note> | n
   const note = { ...prior, ...change }
   if (!Number.isInteger(note.pitch) || note.pitch < 0 || note.pitch > 127)
     throw new Error('This pitch is outside the supported range.')
-  if (note.start < 0 || note.duration < tick || ((note.start + note.duration) * 60) / score.bpm > 310)
+  if (note.start < 0 || note.duration < tick || scoreSeconds(score, note.start + note.duration) > 310)
     throw new Error('Keep this note within the score limits.')
   const start = Math.round(note.start / tick)
   const end = start + Math.max(1, Math.round(note.duration / tick))

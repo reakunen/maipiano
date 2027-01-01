@@ -44,6 +44,7 @@ export type Account = {
 }
 export type Store = {
   specialist?: boolean
+  cover?: boolean
   recovery?: boolean
   audioReview?: boolean
   plans?: boolean

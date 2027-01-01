@@ -1,3 +1,4 @@
+import { scoreSeconds } from './tempo'
 import type { Measure } from './measures'
 import type { Score } from './score'
 import { openPreview } from './exports'
@@ -26,11 +27,10 @@ export async function renderTranscription(source: Score, signal: AbortSignal, ur
   const doc = await openPreview(source)
   try {
     const { score } = doc
-    const seconds = 60 / score.bpm
     const beats = (score.beats * 4) / (score.denominator ?? 4)
     const first = score.notes.reduce((min, note) => Math.min(min, note.start), Infinity)
     const pickup = score.pickup && first > 0 && first < beats
-    const duration = score.notes.reduce((end, n) => Math.max(end, n.start + n.duration), 0) * seconds
+    const duration = scoreSeconds(score, score.notes.reduce((end, n) => Math.max(end, n.start + n.duration), 0))
     const pages: Measure[][] = []
     const timeline: { bar: number; start: number }[] = []
     for (let page = 1; page <= doc.pages; page++) {
@@ -40,7 +40,7 @@ export async function renderTranscription(source: Score, signal: AbortSignal, ur
       const measures: Measure[] = []
       for (const bounds of measureBounds(svg)) {
         const bar = timeline.length + 1
-        const start = (bar === 1 && pickup ? first : (bar - 1) * beats) * seconds
+        const start = scoreSeconds(score, bar === 1 && pickup ? first : (bar - 1) * beats)
         timeline.push({ bar, start })
         if (bounds) measures.push({ ...bounds, bar, start, number: pickup ? bar - 1 : bar })
       }

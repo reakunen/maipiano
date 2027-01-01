@@ -118,8 +118,8 @@ export default function ScoreEditor({ source, close, save }: Props) {
             </p>
           )}
           <p>
-            Use a single piano part with one tempo, key and time signature. The editor rebuilds the notation
-            without the original page layout, expression marks or pedal markings.
+            Use a single piano part with one key and time signature. Tempo changes must start a measure.
+            The editor rebuilds the notation without the original page layout, expression marks or pedal markings.
           </p>
           <p>Only open music you have permission to edit. The original file stays on this device.</p>
         </div>

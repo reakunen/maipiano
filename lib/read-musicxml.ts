@@ -1,3 +1,4 @@
+import { scoreSeconds } from './tempo'
 import { noteOrder, type Note } from './score-editor'
 import type { Score } from './score'
 
@@ -21,7 +22,7 @@ export function readMusicXML(text: string, filename: string): Score {
   const denominator = Number(content(first, 'time beat-type') ?? 4)
   const fifths = Number(content(first, 'key fifths') ?? 0)
   const bpm = Number(
-    part.querySelector('sound[tempo]')?.getAttribute('tempo') ?? content(first, 'per-minute') ?? 120,
+    first.querySelector('sound[tempo]')?.getAttribute('tempo') ?? content(first, 'per-minute') ?? 120,
   )
   if (
     !Number.isInteger(beats) ||
@@ -37,10 +38,10 @@ export function readMusicXML(text: string, filename: string): Score {
     [...part.querySelectorAll('time')].some(
       (el) => Number(content(el, 'beats')) !== beats || Number(content(el, 'beat-type')) !== denominator,
     ) ||
-    [...part.querySelectorAll('key')].some((el) => Number(content(el, 'fifths')) !== fifths) ||
-    [...part.querySelectorAll('sound[tempo]')].some((el) => Number(el.getAttribute('tempo')) !== bpm)
+    [...part.querySelectorAll('key')].some((el) => Number(content(el, 'fifths')) !== fifths)
   )
-    throw new Error('Choose a score with a single tempo, key and time signature.')
+    throw new Error('Choose a score with a single key and time signature.')
+  const tempos: NonNullable<Score['tempos']> = []
   let divisions = 0,
     barStart = 0
   const bar = (beats * 4) / denominator
@@ -54,6 +55,17 @@ export function readMusicXML(text: string, filename: string): Score {
       length = 0
     const initial = notes.length
     for (const element of measure.children) {
+      const marking = element.matches('sound[tempo]') ? element : element.querySelector('sound[tempo]')
+      if (marking) {
+        const next = Number(marking.getAttribute('tempo'))
+        if (next !== (tempos.at(-1)?.bpm ?? bpm)) {
+          if (cursor || length || Number(content(element, 'offset') ?? 0) ||
+              next < 25 || next > 350 || !Number.isFinite(next) || !barStart ||
+              tempos.length >= 120 || tempos.at(-1)?.start === barStart)
+            throw new Error('Use tempo changes at measure boundaries only.')
+          tempos.push({ start: barStart, bpm: next })
+        }
+      }
       if (element.localName === 'attributes') {
         divisions = Number(content(element, 'divisions') ?? divisions)
         continue
@@ -95,10 +107,10 @@ export function readMusicXML(text: string, filename: string): Score {
     if (length > bar) throw new Error('A measure exceeds the time signature.')
     if (pickup && measure === first) for (const note of notes.slice(initial)) note.start += bar - length
     barStart += bar
-    if (notes.length > 24000 || ((barStart - bar) * 60) / bpm > 310)
+    if (notes.length > 24000 || scoreSeconds({ bpm, tempos }, barStart - bar) > 310)
       throw new Error('Choose a shorter score.')
   }
-  if (ties.size || !notes.length || notes.some((n) => ((n.start + n.duration) * 60) / bpm > 310))
+  if (ties.size || !notes.length || notes.some((n) => scoreSeconds({ bpm, tempos }, n.start + n.duration) > 310))
     throw new Error('Choose a complete piano score up to five minutes long.')
   return {
     title: (
@@ -110,6 +122,7 @@ export function readMusicXML(text: string, filename: string): Score {
     composer: (content(root, 'creator[type="composer"]') || '').slice(0, 100),
     notes: notes.sort(noteOrder),
     bpm,
+    ...(tempos.length ? { tempos } : {}),
     beats,
     denominator,
     fifths,

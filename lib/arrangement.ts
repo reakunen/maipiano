@@ -1,3 +1,4 @@
+import { scoreSeconds } from './tempo'
 import { handSplit, type Score } from './score'
 
 type Note = Score['notes'][number]
@@ -18,7 +19,6 @@ function reduceScore(source: Score): Score {
   const pulse = score.denominator === 8 && score.beats % 3 === 0 ? 1.5 : 1
   const hasTreble = sorted.some((n) => (n.staff ? n.staff === 1 : n.pitch >= 60))
   const ends = (n: Note) => n.start + n.duration
-  const seconds = (beats: number) => (beats * 60) / score.bpm
 
   function play(staff: Staff, chord: Note[]) {
     // The upper line leads the right hand and the bass leads the left.
@@ -28,11 +28,11 @@ function reduceScore(source: Score): Score {
     const last = previous[staff]
     const time = lead.start
     if (beginner && last) {
-      const gap = time - last.start
+      const seconds = scoreSeconds(score, time) - scoreSeconds(score, last.start)
       // Keep downbeats, thin rapid runs, and avoid rapid octave jumps.
       if (
         time % bar !== 0 &&
-        (seconds(gap) < 0.18 || (Math.abs(lead.pitch - last.pitch) > 10 && seconds(gap) < 0.35))
+        (seconds < 0.18 || (Math.abs(lead.pitch - last.pitch) > 10 && seconds < 0.35))
       )
         return
       if (staff === 2 && hasTreble && Math.floor(time / pulse) === Math.floor(last.start / pulse)) return

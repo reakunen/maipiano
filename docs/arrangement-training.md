@@ -1,6 +1,61 @@
 # Training a two-hand piano arrangement
 
-**Decision for the next experiment, December 2026.** Rank melody and accompaniment candidates separately over two to four bars, then evaluate the complete piano part. Give it the notes and audio evidence the detector heard, including plausible alternatives. Let the player’s chosen level limit reach, speed and simultaneous notes. Keep the raw detection available. Keep the existing processing path for solo piano.
+## Piano Cover pilot
+
+**December 2026 · AWS training and local arrangement evaluation.** The optional mixed-recording method uses a new left-hand texture classifier, the existing melody ranker and a constrained search. It does not train on uploads, ratings, competitor scores or recordings. The acoustic detectors use existing weights. The browser default, solo detector, isolation method and faithful **Full song for piano** option remain available. See [training commands](backend.md#piano-cover-pilot) and [audio comparison](../inference/README.md#compare-piano-cover).
+
+The [December 31 follow-up](arrangement-sources.md) screens 153 more historical scores, identifies five possible recording and arrangement pairs and evaluates a separate staff classifier and timing check on 26 synthetic mixes and two historical recordings. This local study did not update the AWS inputs or the active worker model.
+
+### What was trained
+
+[Training](../scripts/train-cover.py) uses the historical voice and piano editions in the [existing split](../scripts/voice-sources.tsv), excluding the solo works, plus [26 validation scores](../scripts/cover-validation.tsv) from Schumann’s [Myrthen, Op. 25](https://imslp.org/wiki/Myrthen,_Op.25_(Schumann,_Robert)), Breitkopf & Härtel, plate R.S. 120, IMSLP 270905. The [OpenScore Lieder encodings](https://github.com/OpenScore/Lieder#license-and-acknowledgement) are CC0. The [edition metadata](https://github.com/OpenScore/Lieder/blob/38c5db510224d9facdc4b08d741fc788cfb58ea8/data/scores.yaml) and encodings share a pinned revision. Check work families and hashes before slicing. The private training snapshot includes the verified sources and manifests. The parser discards lyrics. No lyrics or source scores are bundled with the worker.
+
+Each two-quarter-note window has one lower-staff attack label. The classes are silence or a continuing hold, a single anchor, repetitions of one pitch, changing single pitches and chords. Eighteen features describe the sung line, piano upper staff, a simulated monophonic low tracker and neighboring activity. The bass proxy uses the lowest attack up to MIDI 54. This exposes some of the target rhythm and uses cleaner evidence than a live recording. A successful classification does not establish that a generated accompaniment sounds good.
+
+The [export](../lib/cover-model.json) contains 12 rounds of five depth-two gradient-boosted trees and smoothed transition counts. The [TypeScript evaluator](../lib/cover-texture.ts) checks feature and probability parity against a Python example. The [decoder](../lib/piano-cover.ts) keeps up to eight paths over two bars. It can prefer a previously chosen texture when the melodic contour returns. Each window still needs independent evidence. A new pattern requires a single, sustained low anchor, compatible third and fifth, reliable beat timing and space beneath the tune. Weak windows retain eligible detected attacks without embellishment. A missing hand or inadequate coverage can trigger the faithful path.
+
+| Development split | Works | Windows | Training majority accuracy | Classifier accuracy | Macro F1 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Schubert fit | 58 | 5,224 | 52.45% | 71.96% | .5013 |
+| Schumann validation | 26 | 1,550 | 60.32% | 61.23% | .3743 |
+| Schumann development test | 20 | 1,404 | 54.70% | 57.55% | .3528 |
+
+The majority rule always predicts chords. These groups informed development and model selection. The small gains outside the fitting set and low macro F1 warrant keeping the model as one preference within the search. A fresh, blind evaluation remains necessary.
+
+### AWS training
+
+The [training project](../training/README.md) fits this classifier on demand in Oregon. It checks both sets of exported weights against the same evaluation groups and two frozen synthetic controls. The report records runtime versions, all input digests, both model digests, per-split statistics, timing, coverage and playability. It always requires a separate release decision. No customer audio, edits, ratings, historical recordings or third-party transcription results enter the project.
+
+The first AWS run on December 30, 2026 Pacific time succeeded in about 80 seconds. It used Python 3.11.18, scikit-learn 1.9.1 and Node 22.23.5 on a small Linux CPU build. It returned `reproduced` with zero failed checks. The 3,678-byte model matched the local export exactly, including SHA-256 `9c99890fd355693b71127e2eab0d0c69158a81752976472318fe69c55965ad0f`. All split metrics agreed with the table above. The replays retained 45 and 44 of 45 melody attacks and all 30 bass anchors each. They also produced 29 and 27 extra lower attacks. This run verifies the training pipeline. It does not establish an improvement over the development model.
+
+To inspect that run without starting another build, use `python3 -B -m training.cloud report 6d5092b1-b7f3-40fc-a22c-72ea26ca8e34` from the repository root with the local MaiPiano AWS profile.
+
+### Detector comparison
+
+The [controlled multitrack](../scripts/cover-fixtures.py) renders an original study twice, with a constant pulse and a sustained tempo shift. It contains a synthetic vowel-like lead, repeated notes, an octave leap, an instrumental break, silence, bass, chords and percussion. These related controls were used to develop the pipeline. On full clips, Demucs six-source separation and CREPE tiny on the combined upper stems reached melody onset F1 of .938 and .989. Four-source separation gave .894 and .875. Neither isolated vocal stream captured the synthetic lead. This explains the need for the upper-line candidate and limits what the controls say about singers.
+
+On the six-source isolated bass, Basic Pitch gave onset F1 of .923 and .906. pYIN found the pitches but its onset lag put all 30 events on each clip outside the 50 ms tolerance. Refining onsets against the local rise in signal energy matched all 30 on each. Beat F1 was .992 and .946 for optional [Beat This!](https://github.com/CPJKU/beat_this#license), versus .985 and .899 for librosa. Keep checkpoint provenance and training-data review separate from code licensing. The [SOME releases](https://github.com/openvpi/SOME/releases) with noncommercial terms are excluded.
+
+For an additional stress test, the [historical manifest](../scripts/cover-history.tsv) pins sample-pack excerpts from the [Library of Congress Citizen DJ public-domain collection](https://citizen-dj.labs.loc.gov/loc-jukebox-popular/use/). The middle six seconds or less of each of 30 selections totaled 173.8 seconds. On six-source stems both CREPE variants returned vocal notes on 29 clips. Full used about 62.9 local CPU wall seconds per audio minute, tiny 5.2. Four-source separation with tiny returned notes on 27 clips. Neither separator yielded a usable pYIN bass event on this set. These are presence and runtime checks without aligned labels.
+
+### Sectioned worker comparison
+
+Each request used the same PCM, two overlapping sections, the worker’s scoring function, Adaptive and automatic exports. No GPT, manual edits or production jobs were involved. Timings include local inference and scoring and exclude rendering. Fresh inference and cached replay produced byte-identical MusicXML and MP3 files for each request. PDF layout was also checked visually. The source reference lists melody and bass attacks only. Each result aligns its first attack once. Exact pitch within 50 ms counts once. The melody is the highest right-hand attack and the bass is the lowest left-hand attack per onset.
+
+| Study | Request and pass | Seconds | Melody matches | Melody onset F1 | Melody release F1 | Bass matches | Extra lower attacks |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Steady, 39.20 s | Full song, raw | 24.8 | 4/45 | .075 | .000 | 30/30 | 16 |
+| Steady | Cover, phrase | 27.6 | 45/45 | 1.000 | .711 | 30/30 | 29 |
+| Tempo change, 36.32 s | Full song, raw | 17.8 | 2/45 | .038 | .000 | 3/30 | 43 |
+| Tempo change | Cover, phrase | 22.0 | 44/45 | .978 | .711 | 30/30 | 27 |
+
+Both covers used the upper-line fallback. The improvement combines detection, beat alignment and arrangement changes. It cannot be attributed to the trained classifier alone. The tempo change was marked at the ninth complete measure from 100 to 117.6 BPM. Both covers preserved the leap, reattacks and two long right-hand gaps, with no counted octave errors. Mean absolute melody release error was about 52 ms on matched notes. A first pass used nearly continuous eighth notes. Penalizing dense left-hand rhythms under busy melodic lines reduced extra attacks from 65 and 69 to 29 and 27 on replay, while preserving the reference bass anchors. The bass reference penalizes every new accompaniment attack. Bass onset F1 fell from .789 to .674 on the steady study and rose from .079 to .690 with the tempo change. Playing the correct anchors is insufficient evidence of a good reduction.
+
+To isolate the model’s influence, replay the same detections while replacing all five classifier probabilities with 0.2 and leaving transition counts and search costs fixed. That changed the selected texture in 6 of 33 windows on the steady study and 5 of 33 on the tempo change. Flattening the transition counts as well changed 3 and 2 windows relative to the trained version. The comparison confirms that the learned preferences affect the output. It does not measure listener preference.
+
+A full 30.39-second [historical vocal excerpt](https://citizen-dj.labs.loc.gov/loc-jukebox-popular/remix/?itemId=jukebox-133443) took 17.5 and 20.5 seconds. The cover request ran vocal cleanup, then fell back to faithful scoring. Listening and inspection found less rapid pitch flutter but remaining octave and rhythm errors, with no left-hand part. Across the six exports the bar duration, held span over an octave and crossing checks flagged no violations. A missing hand can pass all three checks.
+
+**Release decision.** Keep the flag disabled. Test fresh, authorized modern mixes paired with independent pianist reductions, including at least the 30-work pilot below. Measure attacks, releases, octave errors, silence, accompaniment density, hand coverage, reach, fallback rates and correction time by work. Blind-review matched playback and PDFs with pianists. Require a credible preference improvement without regression in melody, rests or playability, plus acceptable runtime and commercial clearance for each model. The current study cannot establish parity with Songscription.
 
 ## Two-hand phrase model
 

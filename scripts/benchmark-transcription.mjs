@@ -4,6 +4,7 @@ import * as tf from '@tensorflow/tfjs'
 import { z } from 'zod'
 import { detect } from '../lib/detection.ts'
 import { infer, inferenceEndpoint, inferSections } from '../lib/specialist.ts'
+import { specialistScore } from '../worker/pipeline.ts'
 import { clarifyMix } from '../lib/mix.ts'
 import { scorePerformance } from '../lib/performance.ts'
 import { specialists } from '../lib/notation.ts'
@@ -15,7 +16,7 @@ import { playingLevels } from '../lib/score.ts'
 import { compare, scoreMetrics } from './score-metrics.mjs'
 
 const endpoint = inferenceEndpoint()?.endpoint
-if (!endpoint || endpoint.hostname !== '127.0.0.1')
+if (process.env.PIANO_MODEL_ARN || !endpoint || endpoint.hostname !== '127.0.0.1')
   throw new Error('Start the local piano service on 127.0.0.1 first.')
 const manifest = process.argv[2]
 if (!manifest) throw new Error('Pass --synthetic or a local manifest. See inference/README.md.')
@@ -27,7 +28,7 @@ const spec = z
       channels: z.union([z.literal(1), z.literal(2)]),
       route: z.enum(specialists),
       level: z.enum(['Adaptive', ...playingLevels]).default('Adaptive'),
-      scoreOffsetSeconds: z.number().nonnegative().default(0),
+      scoreOffsetSeconds: z.number().min(-30).default(0),
       notes: z
         .array(
           z.object({
@@ -89,7 +90,7 @@ for (const [index, c] of cases.entries()) {
     return sum / (65536 * c.channels)
   })
   const seed = { title: 'Benchmark', composer: '', ...(c.level === 'Adaptive' ? { adaptive: true } : { level: c.level }) }
-  const mix = c.route === 'arrange'
+  const mix = c.route === 'arrange' || c.route === 'cover'
   for (const detector of ['basic', c.route]) {
     const start = performance.now()
     let raw
@@ -111,18 +112,24 @@ for (const [index, c] of cases.entries()) {
     const methods = detector === 'arrange' ? ['arrange-raw', 'arrange'] : [detector]
     for (const method of methods) {
       const beforeScore = performance.now()
-      let printed, arrangementApplied
+      let printed, arrangementApplied, diagnostics
       if (raw?.notes.length) {
         try {
           let score
           if (method === 'basic') {
             score = { ...seed, ...quantize(raw.notes) }
             if (c.route !== 'piano') score.notes = pianoReduction(score.notes)
+          } else if (method === 'cover') {
+            const draft = { ...seed, notes: [], bpm: 100, beats: 4, recordingType: 'mix' }
+            const result = specialistScore(pcm, draft, raw, method, c.channels)
+            score = result.score
+            diagnostics = result.diagnostics
+            arrangementApplied = diagnostics.mode === 'cover'
           } else {
-            const performance =
+            const events =
               method === 'arrange' && c.level !== 'Advanced' ? clarifyMix(raw, pcm, c.channels) : raw
-            if (method === 'arrange') arrangementApplied = performance !== raw
-            score = scorePerformance(seed, performance, mix)
+            if (method === 'arrange') arrangementApplied = events !== raw
+            score = scorePerformance(seed, events, mix)
           }
           printed = arrangeScore(resolveLevel(score))
         } catch (e) {
@@ -136,6 +143,7 @@ for (const [index, c] of cases.entries()) {
         method,
         requestedLevel: c.level,
         arrangementApplied,
+        diagnostics,
         resolvedLevel: printed?.level,
         seconds: (detectorMs + performance.now() - beforeScore) / 1000,
         printed: printed?.notes.length ?? 0,

@@ -78,9 +78,9 @@ Deploy the worker with `ScoreReadyEmails=1` before setting `SCORE_READY_EMAILS=1
 
 ### Optional piano service pilot
 
-Follow the [local service and benchmark instructions](../inference/README.md). Use a sandbox first. Keep both web switches off until the new worker, IAM changes and service are ready. For a local web test, enable `TRANSCRIPTION_V2=1` and set the inference URL and server-side token in the Next environment. Choose **One instrument** and **Solo piano**, or **Multiple instruments** and select the arrangement or isolation option. Specialist methods create the score with their own models and do not send an extra OpenAI passage. Browser-only processing sends no source audio.
+Follow the [local service and benchmark instructions](../inference/README.md). Use a sandbox first. Keep the pilot switches off until the new worker, IAM changes and service are ready. For a local web test, enable `TRANSCRIPTION_V2=1` and set the inference URL and server-side token in the Next environment. Choose **One instrument** and **Solo piano**, or **Multiple instruments** and select the arrangement or isolation option. Specialist methods create the score with their own models and do not send an extra OpenAI passage. Browser-only processing sends no source audio.
 
-For AWS, deploy the [private inference Lambda](../inference/README.md#private-aws-runtime) and supply its ARN to the background stack before enabling specialist requests. The web app needs neither the model ARN nor its runtime archive. For queued tests configure the [worker first](background-jobs.md#optional-version-2-jobs), then set `TRANSCRIPTION_V2=1` for recovery and `PIANO_SPECIALIST=1` for model selection in the web app. Never put the token in the browser. Run `npm run typecheck`, `npm test`, `npm run test:worker`, `npm run build`, `npm run test:accounts` and `npm run test:queue`. The integration suites use fixture responses, disable the browser detector for one paid retry and verify publication without a second checkout.
+For AWS, deploy the [private inference Lambda](../inference/README.md#private-aws-runtime) and supply its ARN to the background stack before enabling specialist requests. The web app needs neither the model ARN nor its runtime archive. For queued tests configure the [worker first](background-jobs.md#optional-version-2-jobs), then set `TRANSCRIPTION_V2=1` for recovery and `PIANO_SPECIALIST=1` for model selection in the web app. Never put the token in the browser. Run `npm run typecheck`, `npm test`, `npm run test:worker`, `npm run build`, `npm run test:accounts` and `npm run test:queue`. The integration suites use fixture responses, disable the browser detector for one paid retry and verify publication without a second checkout. The account suite simulates a site without cloud review for the two browser-only reader tests. Both suites select Piano Cover for a monthly recording and check the saved result.
 
 Run `node --import tsx --test tests/mix*.test.mjs` for stereo melody recovery, bass movement, chord spelling and beaming. For a listening comparison, select **Multiple instruments** and **Full song for piano**. Use the same authorized clip and timing offset for both versions. Compare melody and bass separately and inspect the printed rests and chord labels.
 
@@ -93,6 +93,24 @@ Run `node --import tsx --test tests/mix.test.mjs` to check phrase selection, bas
 Install the pinned inference requirements before running the local service. Run `"$PY" inference/test_vocals.py`, `npm test` and `npm run test:worker`. Repackage the Python runtime and inference handler together for changes to the pitch tracker. Deploy the TypeScript worker for arrangement and optional passage-review changes. Deploying the web app alone leaves those workers unchanged.
 
 Use an authorized multitrack mix longer than 30 seconds with a known pickup, repeated syllables and instrumental gaps. Run **Multiple instruments → Full song for piano** first. The [local benchmark](../inference/README.md) uses overlapping sections. Check the raw and arranged results separately, including whether the arranger abstained. Compare vocal onsets and pitches, repeated keys, bass gaps and reach. Listen to each hand and the combined result and inspect the PDF. Repeat with a tempo change to check the fallback. Never use a manually edited score as proof of automatic quality. Keep private recordings, intermediate stems, scores and customer details outside the repository.
+
+### Piano Cover pilot
+
+For the [local staff assignment experiment](arrangement-sources.md), follow the [reproduction steps](../training/README.md#local-source-and-audio-study). Use separate folders for the original and additional scores. Run `python3 -B -m unittest training.test_training training.test_screen` and `node --import tsx --test tests/lower-staff.test.mjs` for the offline checks. The study requires no AWS profile.
+
+The method is off by default. For local UI evaluation enable `PIANO_COVER=1` alongside the [specialist setup](#optional-piano-service-pilot), restart the app, sign in and choose **Multiple instruments → Piano Cover**. Keep the server-only flag off in production. The [local A/B runner](../inference/README.md#compare-piano-cover) can run without the app, a cloud account or payment. It exercises real detector sections, the worker scoring path and the three export formats. Replaying cached detections measures arrangement and engraving changes only. See [model results and rollout criteria](arrangement-training.md#piano-cover-pilot).
+
+The [AWS training runbook](../training/README.md) covers the deployed `maipiano-training-cover` project in `us-west-2`. Use `python3 -B -m training.cloud run` from the repo root to start one on-demand fit against the pinned S3 inputs. Use `python3 -B -m training.cloud report "$RUN_ID"` with the build UUID to retrieve and verify an existing result. Both commands use the local `maipiano` AWS profile. Neither changes the website, the worker or the flags. Run `python3 -B -m unittest training.test_training` offline with the trainer dependencies to check packaging, quality gates and report verification.
+
+Use Python 3.11 in a separate virtual environment for local training. The first command below installs the trainer dependencies. The trainer verifies both pinned source manifests. Omit `--fetch` for offline reruns. Add `--write` only to replace `lib/cover-model.json` after evaluating a new fit.
+
+```sh
+python3 -m pip install mido==1.3.3 scikit-learn==1.9.1
+python3 -B scripts/train-cover.py "$HOME/.cache/maipiano-cover/scores" --fetch
+node --import tsx --test tests/cover.test.mjs tests/score-metrics.test.mjs tests/arrangement.test.mjs
+```
+
+Run the specialist test matrix above and `npm run test:editor` against a local server. Check the saved method and the actual worker pass. Confirm the fallback when bass or beat evidence is missing and confirm the two tempo marks survive a MusicXML round trip. Use the [queue rollout order](background-jobs.md#optional-version-2-jobs).
 
 ### Two-hand phrase model
 

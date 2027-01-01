@@ -123,12 +123,17 @@ const sources = {
 const methods = {
   browser: { icon: Monitor, label: 'In browser', hint: 'Detect notes on this device with Basic Pitch.' },
   piano: { icon: Piano, label: 'Solo piano', hint: 'Capture both hands in a solo piano recording.' },
-  arrange: { icon: Music2, label: 'Full song for piano', hint: 'Arrange the melody and bass for two hands.' },
+  arrange: { icon: Music2, label: 'Full song for piano', hint: 'Follow the recorded melody and bass for two hands.' },
+  cover: {
+    icon: Piano,
+    label: 'Piano Cover',
+    hint: 'Keep the tune and write a new accompaniment. Uncertain passages use the detected notes.',
+  },
   isolate: { icon: Piano, label: 'Isolate piano', hint: 'Pick out just the piano from the mix.' },
 }
 
 const soloMethods = ['browser', 'piano'] as const
-const mixMethods = ['browser', 'arrange', 'isolate'] as const
+const mixMethods = ['browser', 'arrange', 'cover', 'isolate'] as const
 const formSteps = [
   { id: 'recording', label: 'Recording' },
   { id: 'sound', label: 'Sound' },
@@ -198,7 +203,7 @@ function RecordingForm({
   const [decodeError, setDecodeError] = useState('')
   const [recordingType, setRecordingType] = useState<RecordingType | undefined>(draft?.recordingType)
   const [specialist, setSpecialist] = useState<Draft['specialist']>(
-    store.specialist ? draft?.specialist : undefined,
+    store.specialist && (draft?.specialist !== 'cover' || store.cover) ? draft?.specialist : undefined,
   )
   const [discarding, setDiscarding] = useState(false)
   const [file, setFile] = useState<File | undefined>(draft?.file)
@@ -630,7 +635,10 @@ function RecordingForm({
           </legend>
           <p className={offer.stepHint}>Pick how MaiPiano should turn this recording into a piano score.</p>
           <div>
-            {(recordingType === 'solo' ? soloMethods : mixMethods).map((value) => (
+            {(recordingType === 'solo'
+              ? soloMethods
+              : mixMethods.filter((method) => method !== 'cover' || store.cover)
+            ).map((value) => (
               <RecordingChoice
                 key={value}
                 group="transcription-method"
